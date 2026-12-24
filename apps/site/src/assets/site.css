@@ -377,7 +377,7 @@ html[data-device='mobile'] .dl-phone { display: flex; }
 .lp-links a { padding: 20px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
 .lp-links a::after { content: '→'; float: right; color: var(--muted); }
 .lp-open { padding: 70px 0; }
-.lp-open .lp-actions { gap: 26px; font-size: 14px; flex-wrap: nowrap; }
+.lp-open .lp-actions { flex-shrink: 0; gap: 26px; font-size: 14px; flex-wrap: nowrap; white-space: nowrap; }
 .lp-faq { display: grid; grid-template-columns: 38% 1fr; align-items: start; }
 .lp-faq details { border-bottom: 1px solid var(--line); }
 .lp-faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 21px 0; font-weight: 600; font-size: 17px; cursor: pointer; list-style: none; }
