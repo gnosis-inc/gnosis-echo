@@ -336,7 +336,15 @@ test('home: JS がなくても、日英とも同じ並びで読め、画像は�
     assert.deepEqual([...html.matchAll(/<div class="lp-guide pet-(\w+)"/g)].map((m) => m[1]), ['working', 'waiting', 'happy']);
     const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
     // dl-title は準備中とダウンロード欄の 2 つが印つきで入っている（Worker が片方を残す）
-    assert.deepEqual([...main.matchAll(/<h[12] id="([\w-]+)-title">/g)].map((m) => m[1]), ['hero', 'troubles', 'flow', 'tools', 'start', 'cli', 'find', 'faq', 'open', 'dl', 'dl']);
+    assert.deepEqual([...main.matchAll(/<h[12] id="([\w-]+)-title">/g)].map((m) => m[1]), ['hero', 'troubles', 'flow', 'tools', 'start', 'cli', 'find', 'faq', 'open', 'roadmap', 'dl', 'dl']);
+    // ロードマップ: 月の帯を上から順に積み、その上に項目を載せる（全部の月を貫く 2 つには時期を書かない）
+    const road = main.match(/id="roadmap"[\s\S]*?<\/section>/)[0];
+    assert.deepEqual([...road.matchAll(/<div class="lp-month"><span>([^<]+)</g)].map((m) => m[1]), lang === 'ja' ? ['1月', '2月', '3月'] : ['Jan', 'Feb', 'Mar']);
+    assert.deepEqual([...road.matchAll(/<article class="lp-plan"><h3>([^<]+)(?:<span>([^<]+)<\/span>)?<\/h3>/g)].map((m) => m[1] + (m[2] ?? '')), lang === 'ja'
+      ? ['スマホアプリ版（リリース予定日：1月上旬）', '有料サーバー（リリース予定日：1月上旬）', 'GitHub 上での動作（リリース予定日：2〜3月）', '企業向けセルフホスト版（リリース予定日：2〜3月）', 'UI・バグの改善', 'セキュリティパッチ']
+      : ['Smartphone app (planned release: early January)', 'Paid server (planned release: early January)', 'echo on GitHub (planned release: February–March)', 'Self-hosted edition for companies (planned release: February–March)', 'UI improvements and bug fixes', 'Security patches']);
+    // 有料サーバーの中身はサーバー実行・メール・共有ストレージの 3 つ
+    assert.deepEqual([...road.matchAll(/<li><strong>([^<]+)</g)].map((m) => m[1]), lang === 'ja' ? ['サーバー実行', 'メール', '共有ストレージ'] : ['Server runs', 'Mail', 'Shared storage']);
     assert.equal(main.match(/<div class="lp-troubles">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 3);
     assert.equal(main.match(/<div class="lp-cards">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 8);
     // インストール → AI の接続 → テスト先の URL

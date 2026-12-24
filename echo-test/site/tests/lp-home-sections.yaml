@@ -1,6 +1,6 @@
 id: lp-home-sections
-title: LP のトップで、困りごと・できること・機能・始め方・よくある質問・相談の窓口を読む
-purpose: トップに困りごと 3 つ・できること 3 つ・機能 8 つ・始め方 3 ステップ・よくある質問 6 つが出て、導入の相談はメールで送れる
+title: LP のトップで、困りごと・できること・機能・始め方・よくある質問・ロードマップ・相談の窓口を読む
+purpose: トップに困りごと 3 つ・できること 3 つ・機能 8 つ・始め方 3 ステップ・よくある質問 6 つ・ロードマップが出て、導入の相談はメールで送れる
 features:
   - トップの紹介
 nodes:
@@ -49,6 +49,38 @@ nodes:
           describe: よくある質問が 6 つある
           selector: "#faq details"
           count: 6
+        - action: expectCount
+          describe: ロードマップに 1月・2月・3月 の帯が積まれている
+          selector: "#roadmap .lp-month"
+          count: 3
+        - action: expectVisible
+          describe: ロードマップに「スマホアプリ版」が出ている
+          role: heading
+          name: スマホアプリ版
+        - action: expectVisible
+          describe: ロードマップに「有料サーバー」が出ている
+          role: heading
+          name: 有料サーバー
+        - action: expectVisible
+          describe: ロードマップに「GitHub 上での動作」が出ている
+          role: heading
+          name: GitHub 上での動作
+        - action: expectVisible
+          describe: ロードマップに「企業向けセルフホスト版」が出ている
+          role: heading
+          name: 企業向けセルフホスト版
+        - action: expectVisible
+          describe: ロードマップに「UI・バグの改善」が出ている
+          role: heading
+          name: UI・バグの改善
+        - action: expectVisible
+          describe: ロードマップに「セキュリティパッチ」が出ている
+          role: heading
+          name: セキュリティパッチ
+        - action: expectCount
+          describe: 有料サーバーの中身が 3 つ並ぶ
+          selector: "#roadmap li"
+          count: 3
         - action: expectAttribute
           describe: 導入の相談はメールで送れる
           role: link
