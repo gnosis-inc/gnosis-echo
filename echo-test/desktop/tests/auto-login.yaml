@@ -215,3 +215,21 @@ nodes:
           page: 127.0.0.1:4390/home
           text: tester でログインしています
       causedBy: logout
+  - id: tidy
+    after:
+      - auto-in
+    steps:
+      - action: click
+        describe: 途中で足したタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-tab.on .bside-tab-close
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectCount
+          describe: 最初から開いていたタブだけが残っている
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: tidy
