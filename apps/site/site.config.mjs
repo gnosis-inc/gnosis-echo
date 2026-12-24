@@ -10,7 +10,7 @@ export const config = {
   // 無ければ「準備中」を出す（worker/index.mjs の homePage）。release ブランチの公開で置いた瞬間に出る
   // リポジトリを public にしたら true にする。false の間は GitHub へのリンク（ソース・Issue・Discussions・
   // リリースノート・過去のバージョン）を出さない
-  released: false,
+  released: true,
   // サーバー版の先行登録（Clerk の Account Portal の Waitlist ページ）。null の間はサーバー版の欄に
   // 「準備中」のボタンを出す。Clerk の本番インスタンスを作ったらその URL を入れる
   waitlistUrl: null,

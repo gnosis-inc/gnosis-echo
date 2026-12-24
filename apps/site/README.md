@@ -59,7 +59,7 @@ cd /tmp && CLOUDFLARE_ACCOUNT_ID=<gnosis のアカウント ID> npx wrangler@4 d
   ゾーンは同じ Cloudflare アカウントにあり、DNS レコードと証明書は deploy 時に作られる。
 - トップのダウンロード欄は、Worker が R2 を見て出し分ける（配布物があればダウンロード欄、無ければ「準備中」。`worker/index.mjs` の `homePage`）。
   静的なビルドには両方が印つきで入っていて、手元の `serve.mjs` は `SITE_DOWNLOADS=1` でダウンロード欄を出す。
-  リポジトリが private の間は `site.config.mjs` の `released: false`（GitHub へのリンクを出さない）。public にしたら `true` にする。
+  リポジトリは public なので `site.config.mjs` は `released: true`（GitHub へのリンクを出す）。
 - `_redirects`（`/download` → `/` など）と `_headers`（CSP など）は build が dist に書き出す。
 
 ## LP の実画面とペット
