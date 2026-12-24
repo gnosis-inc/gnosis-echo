@@ -56,9 +56,9 @@ function record(dir, images) {
 
 /**
  * 場面を 1600×1000 で撮って out に書く（同じ名前は上書き）。
- * - scenes: { name, width（撮るときの窓の幅。狭いほど字が大きい）, run(page), page（中に映すページの html を返す）, chat, pet, back, values（その場面だけの返り値） }
+ * - scenes: { name, width（撮るときの窓の幅。狭いほど字が大きい）, run(page), page（中に映すページの html を返す）, chat, pet, tools（会話・ペット・道具の窓の大きさや場所）, back, values（その場面だけの返り値） }
  * - pages(lang): デモのページの html（名前 → html）。写しにして demo に渡す
- * - film: 録画の見本に使うページの名前（順に）
+ * - film: 録画の見本に使うページの名前（順に。録画を写さないなら省く）
  * - demo(lang, shots, video): window.echo の返り値
  * - file(name, lang): できあがりのファイル名。.webp なら cwebp で縮める
  */
@@ -74,7 +74,7 @@ export async function shoot({ out, langs, scenes, pages, film, demo, now, file: 
       const images = {};
       for (const [key, html] of Object.entries(pages(lang))) images[key] = await png(browser, html, size);
       const shots = Object.fromEntries(Object.entries(images).map(([key, body]) => [key, `data:image/png;base64,${body.toString('base64')}`]));
-      const values = demo(lang, shots, record(tmp, film.map((key) => images[key])));
+      const values = demo(lang, shots, film ? record(tmp, film.map((key) => images[key])) : '');
       await Promise.all(scenes.map(async (scene) => {
         const height = (scene.width * 10) / 16;
         const page = await browser.newPage({ viewport: { width: scene.width, height }, deviceScaleFactor: WIDTH / scene.width, userAgent: UA.mac, locale: lang === 'ja' ? 'ja-JP' : 'en-US', timezoneId: 'Asia/Tokyo' });
@@ -83,7 +83,7 @@ export async function shoot({ out, langs, scenes, pages, film, demo, now, file: 
         page.on('console', (m) => m.type() === 'error' && errors.push(`${scene.name}/${lang}: ${m.text()}`));
         await page.clock.setFixedTime(new Date(now));
         await page.addInitScript(mock, { values: { ...values, ...scene.values?.(values) }, props: { lang } });
-        await page.addInitScript(({ shots, chat, pet }) => {
+        await page.addInitScript(({ shots, chat, pet, tools }) => {
           const echo = window.echo;
           window.echo = new Proxy(echo, { get: (target, name) => {
             if (name === 'browserBounds') return (rect) => { window.__page = rect; };
@@ -95,10 +95,11 @@ export async function shoot({ out, langs, scenes, pages, film, demo, now, file: 
             return target[name];
           } });
           if (pet) localStorage.setItem('echo.petPlace', JSON.stringify(pet));
+          if (tools) localStorage.setItem('echo.toolWindow', JSON.stringify({ ...tools, spot: null }));
           if (!chat) return;
           localStorage.setItem('echo.petOpen', '1');
           localStorage.setItem('echo.petSize', JSON.stringify(chat));
-        }, { shots, chat: scene.chat, pet: scene.pet });
+        }, { shots, chat: scene.chat, pet: scene.pet, tools: scene.tools });
         await page.goto(`http://127.0.0.1:${server.address().port}/`);
         await page.waitForLoadState('networkidle');
         await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
