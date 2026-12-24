@@ -104,7 +104,7 @@ npm run echo-test -- desktop --test <id>   # echo で echo を確かめる
 
 ```text
 apps/desktop          Electron + React のデスクトップアプリ
-apps/mobile           スマホの認証アプリ（PC の echo とつなぐ）
+apps/mobile           スマホの認証アプリ（ベータ版。機能はまだ少ない。PC の echo とつなぐ）
 apps/site             製品サイト・使い方の記事（gnosis-echo.com）
 apps/telemetry        匿名の利用状況の受け口（同意した人の分だけ）
 packages/core         テスト定義・プロジェクト・実行イベント
