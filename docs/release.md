@@ -139,7 +139,7 @@ main を release に入れる前に、**main の最新の CI が Windows も含�
   これはワークフローの中の確かめなので、release ブランチのワークフローそのものを書き換えた push には効かない。public にしたら Environment の承認と release の Ruleset を足す（#559）
 - 途中で落ちたら、直して version を上げ直すか、同じ run を Re-run する（R2 に置いた分は照らして飛ばす）
 - 不具合で前の版に戻すときは下の「前の版に戻す」
-- リポジトリが private の間は `site.config.mjs` の `released` は false のまま（GitHub へのリンクを出さない）。public にする日に true にする（#559）
+- リポジトリは public なので `site.config.mjs` の `released` は true（GitHub へのリンクを出す）
 - 実機でしか見られないのは Windows の SmartScreen の見え方だけ。サイトの案内（`apps/site/src/help/startup-warning.md`。`site.config.mjs` の `windowsSigned` で署名あり / なしを切り替える）と合っているかを、版を出した後に一度見る
 
 置き場（Environment「release」）:

@@ -84,10 +84,12 @@ test('build: ホームからダウンロード欄へ進めて、JS 無しでも 
   // ダウンロード欄はページの終わり近く（よくある質問の後）。最初の画面のボタンもファイルへ直接落とせる
   assert.ok(main.indexOf('id="download"') > main.indexOf('id="faq"'));
   assert.equal((main.match(/id="download"/g) ?? []).length, 1);
-  assert.match(main, /<h2[^>]*>echo をダウンロード<\/h2>/);
-  const hero = main.slice(main.indexOf('<section class="lp-hero"'), main.indexOf('id="features"'));
-  assert.match(hero, /class="lp-btn" href="\/dl\/latest\/dmg" data-asset="dmg" data-os-panel="mac">/);
-  assert.match(hero, /class="lp-btn" href="\/dl\/latest\/win-setup" data-asset="win-setup" data-os-panel="win" hidden>/);
+  assert.match(main, /<h2[^>]*>echo を<em>無料で始める<\/em><\/h2>/);
+  const hero = main.slice(main.indexOf('<section class="lp-hero"'), main.indexOf('id="troubles"'));
+  // 見ている人の OS に関係なく、Windows・Mac の順で両方を出す（下のダウンロード欄も同じ順）
+  assert.deepEqual([...hero.matchAll(/<a class="lp-btn" href="([^"]+)" data-asset="([^"]+)" data-os="([^"]+)">/g)].map((m) => m.slice(1)), [['/dl/latest/win-setup', 'win-setup', 'win'], ['/dl/latest/dmg', 'dmg', 'mac']]);
+  assert.deepEqual([...main.matchAll(/data-os-card="(\w+)"/g)].map((m) => m[1]), ['win', 'mac']);
+  assert.match(main, /Windows 版は動作確認を進めている段階です。/);
   assert.match(html, /<article class="lp-system" data-os-card="mac">[\s\S]*?class="lp-btn" href="\/dl\/latest\/dmg" data-asset="dmg"/);
   assert.match(html, /<article class="lp-system" data-os-card="win">[\s\S]*?class="lp-btn" href="\/dl\/latest\/win-setup" data-asset="win-setup"/);
   assert.match(html, /href="\/dl\/latest\/mac-zip" data-asset="mac-zip"/);
@@ -273,11 +275,10 @@ test('build + worker: ダウンロード欄は置いてある種類だけを案�
   await build(out, { released: false });
   const raw = await readFile(path.join(out, 'index.html'), 'utf8');
   const winOnly = pickDownloadSection(raw, ['win-setup']);
-  // 最初の画面のボタンは、残った OS の方が JS 無しでも見える
-  assert.match(winOnly, /data-os-panel="win">/);
-  assert.doesNotMatch(winOnly, /data-os-panel="win" hidden/);
+  // 最初の画面のボタンも、残った OS の方だけになる
+  assert.match(winOnly, /data-os="win">/);
   assert.match(winOnly, /data-os-card="win"/);
-  assert.doesNotMatch(winOnly, /data-os-card="mac"|data-os-panel="mac"|\/dl\/latest\/(dmg|mac-zip|win-portable)/);
+  assert.doesNotMatch(winOnly, /data-os-card="mac"|data-os="mac"|\/dl\/latest\/(dmg|mac-zip|win-portable)/);
   assert.match(winOnly, /href="\/dl\/latest\/win-setup"/);
   assert.match(winOnly, /<p class="dl-meta">/);
   assert.match(winOnly, /href="\/help\/install\/"/);
@@ -309,7 +310,7 @@ test('home: OSS 公開の前後で、日英とも公開予定と GitHub の案�
     const notice = lang === 'ja' ? '次のリリースで、デスクトップアプリのソースコードを Apache 2.0 ライセンスで公開予定です。' : 'We plan to publish the desktop app’s source code under the Apache 2.0 license with the next release.';
     assert.ok(before.includes(notice));
     assert.ok(!after.includes(notice));
-    // 見出しの下で「オープンソース」と言うので、公開前は公開予定を添え、公開後は消す
+    // 公開前は公開予定を添え、公開後は消す
     const soon = lang === 'ja' ? 'ソースコードは次のリリースで公開します。' : 'The source code will be published with the next release.';
     assert.match(before, new RegExp(`<p class="hero-note">${soon}</p>`));
     assert.ok(!after.includes(soon));
@@ -326,13 +327,19 @@ test('home: OSS 公開の前後で、日英とも公開予定と GitHub の案�
   }
 });
 
-test('home: JS がなくても、日英ともできること・機能・よくある質問を読め、画像は撮り直しの名前で置く', () => {
+test('home: JS がなくても、日英とも同じ並びで読め、画像は撮り直しの名前で置く', () => {
   for (const lang of ['ja', 'en']) {
     const html = homePage([], { lang, released: false });
     const flow = [...html.matchAll(/<div class="lp-flow">([\s\S]*?)<\/section>/g)][0]?.[1] ?? '';
-    for (const key of ['pick', 'read', 'look', 'keep']) assert.match(flow, new RegExp(`<img class="lp-shot" src="/assets/lp-step-${key}\\.${lang}\\.webp" alt="[^"]+"`));
+    for (const key of ['read', 'look', 'keep']) assert.match(flow, new RegExp(`<img class="lp-shot" src="/assets/lp-step-${key}\\.${lang}\\.webp" alt="[^"]+"`));
     assert.ok(html.includes(`/assets/lp-hero.${lang}.webp`));
-    assert.equal([...html.matchAll(/<div class="lp-guide pet-(idle|working|waiting|happy)"/g)].length, 4);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    // dl-title は準備中とダウンロード欄の 2 つが印つきで入っている（Worker が片方を残す）
+    assert.deepEqual([...main.matchAll(/<h[12] id="([\w-]+)-title">/g)].map((m) => m[1]), ['hero', 'troubles', 'flow', 'purposes', 'start', 'cli', 'find', 'faq', 'open', 'dl', 'dl']);
+    assert.equal(main.match(/<div class="lp-troubles">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 3);
+    assert.equal(main.match(/<div class="lp-cards">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 6);
+    // インストール → AI の接続 → テスト先の URL
+    assert.deepEqual([...main.match(/id="start"[\s\S]*?<\/section>/)[0].matchAll(/\/help\/([\w-]+)\//g)].map((m) => m[1]), ['install', 'ai-fix', 'first-test']);
     assert.equal([...html.matchAll(/<details><summary>/g)].length, 6);
     // 右下のペットは JS があるときだけ出す
     assert.match(html, /<div class="lp-companion" data-pet hidden>/);

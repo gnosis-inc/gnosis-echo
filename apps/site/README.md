@@ -59,12 +59,12 @@ cd /tmp && CLOUDFLARE_ACCOUNT_ID=<gnosis のアカウント ID> npx wrangler@4 d
   ゾーンは同じ Cloudflare アカウントにあり、DNS レコードと証明書は deploy 時に作られる。
 - トップのダウンロード欄は、Worker が R2 を見て出し分ける（配布物があればダウンロード欄、無ければ「準備中」。`worker/index.mjs` の `homePage`）。
   静的なビルドには両方が印つきで入っていて、手元の `serve.mjs` は `SITE_DOWNLOADS=1` でダウンロード欄を出す。
-  リポジトリが private の間は `site.config.mjs` の `released: false`（GitHub へのリンクを出さない）。public にしたら `true` にする。
+  リポジトリは public なので `site.config.mjs` は `released: true`（GitHub へのリンクを出す）。
 - `_redirects`（`/download` → `/` など）と `_headers`（CSP など）は build が dist に書き出す。
 
 ## LP の実画面とペット
 
-- トップの画面は `lp-hero.{ja,en}.webp`（最初の画面）と `lp-step-{pick,read,look,keep}.{ja,en}.webp`（「echo でできること」の 4 つ）。16:10 で、今の renderer を架空のサービスのデモで撮る。アプリの画面が変わったら `npm run build -w @gnosis-echo/desktop && node apps/desktop/scripts/lp-shots.mjs` で日英 10 枚を撮り直す（`cwebp` と `ffmpeg` が要る。写す中身は `apps/desktop/scripts/lp-demo.mjs`）。個人の実行中プロジェクトやアカウントは撮らない。写すものを変えたら `src/pages.mjs` の画像の説明（日英）も合わせる。
+- トップの画面は `lp-hero.{ja,en}.webp`（最初の画面）と `lp-step-{pick,read,look,keep}.{ja,en}.webp`（「echo の 3 つの機能」は read・look・keep の 3 つ。pick は今のトップでは使っていない）。16:10 で、今の renderer を架空のサービスのデモで撮る。アプリの画面が変わったら `npm run build -w @gnosis-echo/desktop && node apps/desktop/scripts/lp-shots.mjs` で日英 10 枚を撮り直す（`cwebp` と `ffmpeg` が要る。写す中身は `apps/desktop/scripts/lp-demo.mjs`）。個人の実行中プロジェクトやアカウントは撮らない。写すものを変えたら `src/pages.mjs` の画像の説明（日英）も合わせる。
 - 紹介記事の写真（6 枚・日本語）は同じ仕組みで `node apps/desktop/scripts/article-shots.mjs <出力フォルダ>` で撮る（写す中身は `article-demo.mjs`）。できた PNG は記事のページに置き、リポジトリには入れない。
-- 右下と 4 ステップの横にいるペットは、アプリ（`apps/desktop` の `Pet` と `.pet-*` の CSS）の写し。アプリの姿を描き直したら `src/pages.mjs` の `PET_SVG` と `site.css` の「ペット」も合わせる。右下のペットは JS があるときだけ出し、動きは画面に入ったとき 1 回だけ（動きを減らす設定では止める）。
+- 右下にいるペットは、アプリ（`apps/desktop` の `Pet` と `.pet-*` の CSS）の写し。アプリの姿を描き直したら `src/pages.mjs` の `PET_SVG` と `site.css` の「ペット」も合わせる。右下のペットは JS があるときだけ出し、動きは開いたとき 1 回だけ（動きを減らす設定では止める）。
 - 画像は 1 時間キャッシュされる。同じ名前で差し替えると、反映は最大 1 時間遅れる。

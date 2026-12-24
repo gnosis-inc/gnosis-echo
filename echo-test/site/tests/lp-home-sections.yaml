@@ -1,6 +1,6 @@
 id: lp-home-sections
-title: LP のトップで、できること・機能・よくある質問・相談の窓口を読む
-purpose: トップに 4 つのできること・8 つの機能・6 つのよくある質問が出て、導入の相談はメールで送れる
+title: LP のトップで、困りごと・3 つの機能・目的・始め方・よくある質問・相談の窓口を読む
+purpose: トップに困りごと 3 つ・機能 3 つ・目的 6 つ・始め方 3 ステップ・よくある質問 6 つが出て、導入の相談はメールで送れる
 features:
   - トップの紹介
 nodes:
@@ -17,21 +17,34 @@ nodes:
       confirms: トップの紹介
       steps:
         - action: expectVisible
-          describe: できることの見出しが出ている
+          describe: 最初の見出しが出ている
           role: heading
-          name: echo でできること
+          name: 確認を速く。
         - action: expectCount
-          describe: できることが 4 つ、画面つきで並ぶ
-          selector: "#features .lp-flow article img"
-          count: 4
+          describe: よくある困りごとのカードが 3 つある
+          selector: "#troubles .lp-troubles article"
+          count: 3
         - action: expectVisible
-          describe: 機能一覧の見出しが出ている
+          describe: 困りごとのカードの見出しが読める
           role: heading
-          name: 機能一覧
+          name: 差分が長くて、読むだけで時間がかかる
+          readable: true
+        - action: expectVisible
+          describe: 3 つの機能の見出しが出ている
+          role: heading
+          name: echo の 3 つの機能
         - action: expectCount
-          describe: 機能のカードが 8 つある
-          selector: "#tools .lp-cards article"
-          count: 8
+          describe: 機能が 3 つ、画面つきで並ぶ
+          selector: "#features .lp-flow article img"
+          count: 3
+        - action: expectCount
+          describe: 目的のカードが 6 つある
+          selector: "#purposes .lp-cards article"
+          count: 6
+        - action: expectCount
+          describe: 始め方が 3 ステップある
+          selector: "#start ol li"
+          count: 3
         - action: expectCount
           describe: よくある質問が 6 つある
           selector: "#faq details"
