@@ -60,13 +60,28 @@ nodes:
         describe: 最初から開いていたタブを閉じる
         role: button
         name: タブを閉じる
+  - id: one-left
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 閉じたタブが一覧から消え、残りは 1 つ（消える前に押すと同じタブを 2 回閉じてしまう）
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: tidy
+  - id: tidy-last
+    after:
+      - one-left
+    steps:
       - action: click
         describe: AI の確認用に開いたタブも閉じる
         role: button
         name: タブを閉じる
   - id: tidied
     after:
-      - tidy
+      - tidy-last
     check:
       confirms: 変更
       steps:
@@ -74,4 +89,4 @@ nodes:
           describe: タブは 1 つも残っていない
           selector: .bside-tab-item .bside-tab-close
           count: 0
-      causedBy: tidy
+      causedBy: tidy-last
