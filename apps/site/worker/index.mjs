@@ -259,7 +259,7 @@ const SECTION = (name) => new RegExp(`<!--echo:${name}-->[\\s\\S]*?<!--/echo:${n
 
 /**
  * ダウンロード欄を実際に置いてある配布物に合わせる。assets は置いてある種類（dmg・mac-zip・win-setup・win-portable）。
- * 1 つも無ければ「準備中」、あればダウンロード欄から無い種類の部分（最初の画面のボタン・OS の欄・別の形式のリンク）を消す。
+ * 1 つも無ければ「準備中」、あればダウンロード欄から無い種類の部分（OS のタブ・パネル・別の形式のリンク）を消す。
  * true は手元の確かめ用（全部ある）
  */
 export function pickDownloadSection(html, assets) {
@@ -268,9 +268,16 @@ export function pickDownloadSection(html, assets) {
   const ready = have.length > 0;
   let out = html.replace(SECTION(ready ? 'dl-soon' : 'dl-ready'), '').replace(/<!--\/?echo:dl-(?:ready|soon)-->/g, '');
   for (const kind of Object.keys(ASSET_KINDS)) if (!have.includes(kind)) out = out.replace(SECTION(`asset:${kind}`), '');
-  // OS の欄は、その OS の配布物が 1 つでもあれば残す
+  // OS の欄（タブ・パネル・あとの手順）は、その OS の配布物が 1 つでもあれば残す
   const osHave = [...new Set(have.map((k) => KIND_OS[k]).filter(Boolean))];
   for (const os of Object.values(KIND_OS)) if (!osHave.includes(os)) out = out.replace(SECTION(`os:${os}`), '');
+  // 最初の OS（mac）を消したときは、残った最初の OS の欄を JS 無しでも見えるようにし、そのタブを選ぶ
+  const first = ['mac', 'win'].find((os) => osHave.includes(os));
+  if (ready && first && first !== 'mac') {
+    out = out
+      .replaceAll(`data-os-panel="${first}" hidden`, `data-os-panel="${first}"`)
+      .replace(`data-os-tab="${first}" aria-selected="false"`, `data-os-tab="${first}" aria-selected="true"`);
+  }
   return out.replace(/<!--\/?echo:(?:asset|os):[\w-]+-->/g, '');
 }
 
