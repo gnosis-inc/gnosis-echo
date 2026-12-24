@@ -13,7 +13,7 @@ nodes:
       - action: expectVisible
         describe: 日本語の見出しが出ている
         role: heading
-        name: 変更を、AI と理解する
+        name: 書くのは速くなった。
   - id: switch
     after:
       - open
@@ -34,5 +34,5 @@ nodes:
         - action: expectVisible
           describe: 英語の見出しが出ている
           role: heading
-          name: Understand changes
+          name: Writing code got faster.
       causedBy: switch

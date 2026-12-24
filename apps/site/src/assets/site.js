@@ -26,8 +26,8 @@
         noResults: '見つかりませんでした。言いかえて探すか、GitHub で質問してください。',
       };
 
-  // ---- ペット（トップの右下・4 ステップの案内役）---------------------------------
-  // 右下のペットは JS があるときだけ出す。押すと案内が開き、Esc・×・ペットをもう一度押すと閉じる（ページを読みながら開いておける）。案内役は画面に入ったら 1 回だけ動く
+  // ---- ペット（トップの右下）-----------------------------------------------------
+  // 右下のペットは JS があるときだけ出す。押すと案内が開き、Esc・×・ペットをもう一度押すと閉じる（ページを読みながら開いておける）
   const pet = document.querySelector('[data-pet]');
   if (pet) {
     const toggle = pet.querySelector('[data-pet-toggle]');
@@ -45,12 +45,6 @@
     pet.querySelectorAll('[data-pet-close]').forEach((b) => b.addEventListener('click', () => setOpen(false, b.tagName === 'BUTTON')));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) setOpen(false); });
     pet.hidden = false;
-  }
-  if ('IntersectionObserver' in window) {
-    const seen = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('awake'); seen.unobserve(e.target); }
-    }, { threshold: 0.6 });
-    document.querySelectorAll('.lp-guide').forEach((g) => seen.observe(g));
   }
 
   // ---- 端末と OS ------------------------------------------------------------
@@ -73,7 +67,6 @@
     os = next;
     if (remember) store.set('echo-os', next);
     document.querySelectorAll('[data-os-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.osTab === os)));
-    document.querySelectorAll('[data-os-panel]').forEach((p) => { p.hidden = p.dataset.osPanel !== os; });
     document.querySelectorAll('.os-block').forEach((p) => { p.hidden = p.dataset.os !== os; });
   }
   document.querySelectorAll('[data-os-tab]').forEach((b) => b.addEventListener('click', () => applyOs(b.dataset.osTab, true)));
@@ -133,7 +126,7 @@
   document.querySelectorAll('[data-asset]').forEach((a) =>
     a.addEventListener('click', () =>
       track('download_click', {
-        os: a.closest('[data-os-card]')?.dataset.osCard ?? a.dataset.osPanel ?? os,
+        os: a.closest('[data-os-card]')?.dataset.osCard ?? a.dataset.os ?? os,
         asset: a.dataset.asset,
         version: document.querySelector('[data-release-version]')?.textContent ?? '',
         direct: /\/dl\//.test(a.href),
