@@ -29,8 +29,8 @@ const issuesNew = github(config.sourceRepo, '/issues/new');
 const discussions = github(config.sourceRepo, '/discussions');
 const mailto = `mailto:${config.supportEmail}`;
 
-/** 文言の中の <code>…</code> だけを残してほかはエスケープする（TEXT は手で書いた固定の文なので、許すのはこの 1 つだけ）。 */
-const withCode = (s) => esc(s).replace(/&lt;(\/?)code&gt;/g, '<$1code>');
+/** 文言の中の <code>（コマンド・パス）と <em>（紫にする言葉）だけを残してほかはエスケープする（TEXT は手で書いた固定の文なので、許すのはこの 2 つだけ）。 */
+const rich = (s) => esc(s).replace(/&lt;(\/?)(code|em)&gt;/g, '<$1$2>');
 
 const TEXT = {
   ja: {
@@ -57,7 +57,7 @@ const TEXT = {
     report: '不具合を報告',
     otherFormats: 'ほかの形式',
     pastVersions: '過去のバージョン',
-    downloadTitle: 'echo をダウンロード',
+    downloadTitle: 'echo を<em>無料で始める</em>',
     soonLead: '公開に向けて準備しています。',
     latest: '最新版',
     releaseNotes: 'この版の変更点',
@@ -69,19 +69,19 @@ const TEXT = {
     seeSteps: '手順を見る',
     kind: (k) => `（${k}）`,
     downloads: {
-      mac: {
-        button: 'Mac 版をダウンロード',
-        kind: '.dmg',
-        meta: 'macOS 13 以降・Apple Silicon（M1 以降）· 自動更新あり',
-        alts: [{ asset: 'mac-zip', name: '.zip', note: '展開してそのまま使う' }],
-        limit: 'Intel Mac には対応していません。',
-      },
       win: {
         button: 'Windows 版をダウンロード',
         kind: 'インストーラ .exe',
         meta: 'Windows 10 / 11（x64）· 管理者権限は不要 · 自動更新あり',
         alts: [{ asset: 'win-portable', name: 'ポータブル版 .exe', note: 'インストール不要・更新は手動' }],
         limit: 'Windows 版は動作確認を進めている段階です。',
+      },
+      mac: {
+        button: 'Mac 版をダウンロード',
+        kind: '.dmg',
+        meta: 'macOS 13 以降・Apple Silicon（M1 以降）· 自動更新あり',
+        alts: [{ asset: 'mac-zip', name: '.zip', note: '展開してそのまま使う' }],
+        limit: 'Intel Mac には対応していません。',
       },
     },
     goals: [
@@ -109,12 +109,17 @@ const TEXT = {
     heroOther: 'ほかの OS・形式',
     heroNoteSoon: 'ソースコードは次のリリースで公開します。',
     heroAlt: '変更を開いた echo の画面。確認の結果と変わった画面が並び、右下の echo のペットと変更について会話している',
+    troublesTitle: 'よくある困りごと',
+    troubles: [
+      ['差分が長くて、<em>読むだけで時間がかかる</em>', 'ファイルをまたいだ変更を上から順に追っていると、何が変わったのかをつかむ前に時間が過ぎてしまいます。'],
+      ['<em>どの画面に影響するのか</em>、分からない', 'コードを読んでも、実際の画面のどこが変わるのかは見えません。確かめる画面を探すところから始まります。'],
+      ['<em>同じ確認</em>を、毎回手作業で繰り返す', '変更のたびにログインして、画面を開いて、同じ操作をする。忙しいときほど、確認が後回しになります。'],
+    ],
     flowTitle: 'echo でできること',
     flow: [
-      ['pick', 'idle', '変更を拾う', 'コミット、PR / MR、ブランチ間の差分から、確かめたい変更を選びます。GitHub と GitLab に対応しています。', 'PR とコミットが並ぶ変更の一覧。上に比較範囲、行ごとに確認の状態がある'],
-      ['read', 'working', 'AI が読む', 'AI が差分を読み、何が変わったのか、どの画面に関係するのかをわかりやすい言葉でまとめます。', '何が変わったかの要約と、変わった画面ごとの AI の確認結果'],
-      ['look', 'waiting', '画面で確かめる', '「画面を開く」を押すと、保存したログイン状態のまま、echo のブラウザに対象の画面が開きます。操作を AI に任せることもできます。', '変更に関係する画面を echo のブラウザで開き、下の欄で想定どおりかを判断するところ'],
-      ['keep', 'happy', 'テストに残す', '確かめた操作はテストとして残り、次からは同じ手順を自動で実行できます。録画・スクリーンショット・trace で結果を見返せます。', 'テストの一覧と、そのうち 1 本の結果。実行の履歴、録画、trace を開くボタンがある'],
+      ['read', 'working', '変更の内容を、<em>AI の説明でつかむ</em>', 'AI が差分を読み、何が変わったのか、どの画面に関係するのかをわかりやすい言葉でまとめます。', '何が変わったかの要約と、変わった画面ごとの AI の確認結果'],
+      ['look', 'waiting', '関係する画面を開いて、<em>動きを確かめる</em>', '保存したログイン状態のまま、echo のブラウザに対象の画面が開きます。操作を AI に任せることもできます。', '変更に関係する画面を echo のブラウザで開き、下の欄で想定どおりかを判断するところ'],
+      ['keep', 'happy', '確かめた操作を、<em>テストに残す</em>', '確かめた操作はテストとして残り、次からは同じ手順を自動で実行できます。録画やスクリーンショットで結果を見返せます。', 'テストの一覧と、そのうち 1 本の結果。実行の履歴、録画、trace を開くボタンがある'],
     ],
     toolsTitle: '機能一覧',
     tools: [
@@ -127,28 +132,25 @@ const TEXT = {
       ['folder', 'テストはファイルで', 'テストはリポジトリの <code>echo-test/</code> に保存。コードと一緒に Git で管理・レビューできます。', 'share'],
       ['terminal', 'CLI と CI', '同じテストを端末や Linux の CI から実行できます。結果は JSON で受け取れます。', 'cli'],
     ],
-    startTitle: '3 ステップで始める',
+    startTitle: '<em>3 ステップ</em>で始める',
+    startLead: 'AI の接続を先に済ませておくと、最初のテスト作りから AI に任せられます。',
     steps: [
       ['echo をインストールする', 'install'],
-      ['echo を開き、テスト先の URL を入力する', 'first-test'],
       ['AI の接続を登録する', 'ai-fix'],
+      ['テスト先の URL を入力する', 'first-test'],
     ],
-    cliTitle: 'AI エージェントや CI からも',
-    cliBody: [
-      'Claude Code などの AI エージェントが <code>agent-context</code> を読み、テストを書いて <code>run</code> で実行できます。',
-      'CLI はアプリに同梱。「設定 → コマンドライン」からインストールします。GitHub Actions など Linux の CI でも使えます。',
-    ],
+    cliTitle: '<em>AI や CI</em> からも使える',
+    cliBody: 'Claude Code などの AI エージェントが、テストを書いて実行できます。GitHub Actions など Linux の CI でも使えます。',
     cliLink: 'CLI の使い方',
     cliComments: ['LLM 向けの要約（JSON）', '全部実行して、結果を JSON で', 'タグ smoke のテストだけ'],
-    cliExit: '終了コード　0 = 全部成功　/　1 = 失敗あり',
-    findTitle: '使い方を探す',
-    openTitle: 'オープンソース',
-    openReady: 'echo は Apache 2.0 ライセンスで公開しています。使ってみた感想も、改善の提案も、コードの貢献も歓迎します。',
+    findTitle: '<em>使い方</em>を探す',
+    openTitle: '<em>オープンソース</em>',
+    openReady: 'echo は Apache 2.0 ライセンスで公開しています。中身を確かめてから使うことも、自分の環境に合わせて直すこともできます。感想や改善の提案、コードの貢献も歓迎します。',
     openSoon: '次のリリースで、デスクトップアプリのソースコードを Apache 2.0 ライセンスで公開予定です。',
     openSource: 'ソースを見る',
     openReport: '不具合を報告',
     openAsk: '質問する',
-    faqTitle: 'よくある質問',
+    faqTitle: 'よくある<em>質問</em>',
     faq: [
       ['無料ですか？', 'はい、アプリは無料で使えます。今後、有料版も提供する予定ですが、有料版だけに機能を追加することはありません。有料になるのは、サーバーや API の運用に費用がかかるものだけです。同様の機能は、セルフホストすればご自身の環境でも使えるように設計しています。'],
       ['データはどこに置かれますか？', 'テストはリポジトリの <code>echo-test/</code> か、アプリの設定用フォルダに保存します。録画・ログイン状態・パスキーはこの PC にだけ保存します。利用状況やクラッシュの要約は既定では送らず、送ると選んだときだけ送ります。', 'data-location', '保存場所と外に送るもの'],
@@ -211,7 +213,7 @@ const TEXT = {
     report: 'Report a bug',
     otherFormats: 'Other formats',
     pastVersions: 'Previous versions',
-    downloadTitle: 'Download echo',
+    downloadTitle: 'Get started with echo <em>for free</em>',
     soonLead: 'We are getting ready for the first release.',
     latest: 'Latest',
     releaseNotes: "What's new in this version",
@@ -223,19 +225,19 @@ const TEXT = {
     seeSteps: 'See how',
     kind: (k) => ` (${k})`,
     downloads: {
-      mac: {
-        button: 'Download for Mac',
-        kind: '.dmg',
-        meta: 'macOS 13+ · Apple Silicon (M1 or later) · Auto-updates',
-        alts: [{ asset: 'mac-zip', name: '.zip', note: 'Unzip and run' }],
-        limit: 'Intel Macs are not supported.',
-      },
       win: {
         button: 'Download for Windows',
         kind: 'installer .exe',
         meta: 'Windows 10 / 11 (x64) · No admin rights needed · Auto-updates',
         alts: [{ asset: 'win-portable', name: 'Portable .exe', note: 'No install · Update manually' }],
         limit: 'The Windows version is still being verified.',
+      },
+      mac: {
+        button: 'Download for Mac',
+        kind: '.dmg',
+        meta: 'macOS 13+ · Apple Silicon (M1 or later) · Auto-updates',
+        alts: [{ asset: 'mac-zip', name: '.zip', note: 'Unzip and run' }],
+        limit: 'Intel Macs are not supported.',
       },
     },
     goals: [
@@ -263,12 +265,17 @@ const TEXT = {
     heroOther: 'Other systems and formats',
     heroNoteSoon: 'The source code will be published with the next release.',
     heroAlt: 'echo with a change open: the check results and the changed screens, and a chat about the change with the echo pet at the bottom right',
+    troublesTitle: 'Sound familiar?',
+    troubles: [
+      ['The diff is so long that <em>just reading it takes ages</em>', 'You follow a change from file to file, top to bottom, and the time is gone before you have worked out what actually changed.'],
+      ['You can’t tell <em>which screens are affected</em>', 'Reading the code doesn’t show you what will look different on screen. Checking starts with finding the right screen to check.'],
+      ['You repeat <em>the same checks</em> by hand every time', 'For every change, you sign in, open the screen and go through the same steps. The busier you are, the more checking gets put off.'],
+    ],
     flowTitle: 'What echo does',
     flow: [
-      ['pick', 'idle', 'Pick up a change', 'Choose the change to check from a commit, a PR / MR, or the difference between branches. Works with GitHub and GitLab.', 'The list of changes with PRs and a commit, the comparison range above, and the check status on each row'],
-      ['read', 'working', 'AI reads it', 'AI reads the diff and sums up, in plain words, what changed and which screens it touches.', 'A summary of what changed, and AI’s result for each changed screen'],
-      ['look', 'waiting', 'See it on screen', 'Press “Open screen” and the page opens in the echo browser, still signed in. You can also let AI do the clicking.', 'An affected screen opened in the echo browser, with a bar below to judge whether it works as expected'],
-      ['keep', 'happy', 'Keep it as a test', 'What you checked is kept as a test, so next time the same steps run on their own. Look back with recordings, screenshots and traces.', 'The list of tests and the result of one: past runs, the recording and a button to open the trace'],
+      ['read', 'working', 'Grasp the change with <em>AI’s explanation</em>', 'AI reads the diff and sums up, in plain words, what changed and which screens it touches.', 'A summary of what changed, and AI’s result for each changed screen'],
+      ['look', 'waiting', 'Open the affected screen and <em>see how it behaves</em>', 'The page opens in the echo browser, still signed in with your saved login. You can also let AI do the clicking.', 'An affected screen opened in the echo browser, with a bar below to judge whether it works as expected'],
+      ['keep', 'happy', 'Keep what you checked <em>as a test</em>', 'What you checked is kept as a test, so next time the same steps run on their own. Look back at the results with recordings and screenshots.', 'The list of tests and the result of one: past runs, the recording and a button to open the trace'],
     ],
     toolsTitle: 'Features',
     tools: [
@@ -281,28 +288,25 @@ const TEXT = {
       ['folder', 'Tests are files', 'Tests live in <code>echo-test/</code> in your repository, managed and reviewed in Git with the code.', 'share'],
       ['terminal', 'CLI and CI', 'Run the same tests from a terminal or Linux CI, with results in JSON.', 'cli'],
     ],
-    startTitle: 'Start in 3 steps',
+    startTitle: 'Get started in <em>3 steps</em>',
+    startLead: 'Connect an AI provider first, and you can leave the work to AI from your very first test.',
     steps: [
       ['Install echo', 'install'],
-      ['Open echo and enter the URL to test', 'first-test'],
       ['Connect an AI provider', 'ai-fix'],
+      ['Enter the URL to test', 'first-test'],
     ],
-    cliTitle: 'From AI agents and CI, too',
-    cliBody: [
-      'AI agents such as Claude Code read <code>agent-context</code>, write tests, and run them with <code>run</code>.',
-      'The CLI ships with the app — install it from Settings → Command line. It also works in Linux CI such as GitHub Actions.',
-    ],
+    cliTitle: 'Works from <em>AI agents and CI</em>, too',
+    cliBody: 'AI agents such as Claude Code can write and run tests. It also works in Linux CI such as GitHub Actions.',
     cliLink: 'Using the CLI',
     cliComments: ['Summary for LLMs (JSON)', 'Run everything, results as JSON', 'Only tests tagged smoke'],
-    cliExit: 'Exit code   0 = all passed   /   1 = something failed',
-    findTitle: 'Find help',
-    openTitle: 'Open source',
-    openReady: 'echo is published under the Apache 2.0 license. Feedback, suggestions and code contributions are all welcome.',
+    findTitle: 'Find <em>how-to guides</em>',
+    openTitle: '<em>Open source</em>',
+    openReady: 'echo is published under the Apache 2.0 license. Look inside before you use it, or adapt it to your own environment. Feedback, suggestions and code contributions are all welcome.',
     openSoon: 'We plan to publish the desktop app’s source code under the Apache 2.0 license with the next release.',
     openSource: 'View source',
     openReport: 'Report a bug',
     openAsk: 'Ask a question',
-    faqTitle: 'FAQ',
+    faqTitle: 'Common <em>questions</em>',
     faq: [
       ['Is it free?', 'Yes, the app is free to use. We plan to offer a paid version, but we won’t add features just for it. You’d pay only for things that cost us money to run, such as servers and APIs. We’re designing these so you can also get similar functionality by self-hosting in your own environment.'],
       ['Where is my data kept?', 'Tests are saved in <code>echo-test/</code> in your repository or in the app’s settings folder. Recordings, sign-ins and passkeys stay on this computer. Usage data and crash summaries are not sent unless you choose to send them.', 'data-location', 'Where data is kept and what is sent'],
@@ -443,7 +447,7 @@ function downloadSoon(site) {
   return `
 <section class="dl dl-soon" aria-labelledby="dl-title">
   <div class="dl-main" id="download">
-    <h2 id="dl-title">${esc(t.downloadTitle)}</h2>
+    <h2 id="dl-title">${rich(t.downloadTitle)}</h2>
     <p class="dl-soon-lead">${esc(t.soonLead)}</p>
     <ul class="dl-soon-os">
       ${Object.entries(t.downloads).map(([id, d]) => `<li><strong>${esc(OS_LABELS[id])}</strong><span>${esc(d.meta.split(' · ')[0])}</span></li>`).join('\n      ')}
@@ -455,7 +459,7 @@ function downloadSoon(site) {
 /** 今の版のファイルへ転送する固定の URL（Worker の /dl/latest/<種類>）。JS が無くても落とせる。 */
 const latestFile = (kind) => `/dl/latest/${kind}`;
 
-/** OS ごとのダウンロード欄（Mac と Windows を並べる）。ボタンは /dl/latest/<種類>、版・公開日・大きさは site.js が /api/release から足す。 */
+/** OS ごとのダウンロード欄（Windows と Mac を並べる）。ボタンは /dl/latest/<種類>、版・公開日・大きさは site.js が /api/release から足す。 */
 function downloadBox(site) {
   const t = textOf(site);
   const lang = langOf(site);
@@ -475,7 +479,7 @@ function downloadBox(site) {
   return `
 <section class="lp-download" data-download aria-labelledby="dl-title">
   <div class="lp-in" id="download">
-    <h2 id="dl-title">${esc(t.downloadTitle)}</h2>
+    <h2 id="dl-title">${rich(t.downloadTitle)}</h2>
     <p class="dl-version"><span data-release-version>${esc(t.latest)}</span><span data-release-date></span>${site.released ? ` · <a href="${esc(releasesLatest)}">${esc(t.releaseNotes)}</a> · <a href="${esc(releasesAll)}">${esc(t.pastVersions)}</a>` : ''}</p>
     <div class="lp-systems dl-desktop">${cards}
     </div>
@@ -513,7 +517,6 @@ const ICON_PATHS = {
   doc: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4',
   folder: 'M2 5h7l2 3h11v12H2zM2 11h20',
   terminal: 'M2 4h20v16H2zM6 9l3 3-3 3m6 0h5',
-  search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6',
 };
 const ICON = Object.fromEntries(Object.entries(ICON_PATHS).map(([k, d]) => [k, `<svg class="lp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`]));
 /** GitHub のマーク。形は assets/github-mark.svg（数字が多いので本文に書かない）を CSS の mask で文字色に塗る */
@@ -575,11 +578,20 @@ ${PET_DEFS}
   <figure class="lp-shot lp-hero-shot"><img src="/assets/lp-hero.${lang}.webp" alt="${esc(t.heroAlt)}" width="1600" height="1000" fetchpriority="high"></figure>
 </section>
 
-<section class="lp-flow-wrap lp-in" id="features" aria-labelledby="flow-title">
+<section class="lp-band" id="troubles" aria-labelledby="troubles-title">
+<div class="lp-in">
+  <h2 id="troubles-title">${esc(t.troublesTitle)}</h2>
+  <div class="lp-troubles">${t.troubles.map(([title, text]) => `
+    <article><h3>${rich(title)}</h3><p>${esc(text)}</p></article>`).join('')}
+  </div>
+</div>
+</section>
+
+<section class="lp-in" id="features" aria-labelledby="flow-title">
   <h2 id="flow-title">${esc(t.flowTitle)}</h2>
   <div class="lp-flow">${t.flow.map(([key, mood, title, text, alt], i) => `
     <article>
-      <div><div class="lp-guide pet-${mood}" aria-hidden="true">${PET_SVG}</div><span class="lp-num">0${i + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></div>
+      <div><div class="lp-guide pet-${mood}" aria-hidden="true">${PET_SVG}</div><span class="lp-num">0${i + 1}</span><h3>${rich(title)}</h3><p>${esc(text)}</p></div>
       <img class="lp-shot" src="/assets/lp-step-${key}.${lang}.webp" alt="${esc(alt)}" width="1600" height="1000" loading="lazy">
     </article>`).join('')}
   </div>
@@ -588,35 +600,35 @@ ${PET_DEFS}
 <section class="lp-in lp-rule" id="tools" aria-labelledby="tools-title">
   <h2 id="tools-title">${esc(t.toolsTitle)}</h2>
   <div class="lp-cards">${t.tools.map(([icon, title, text, slug]) => `
-    <article>${ICON[icon]}<h3>${slug ? `<a href="${help(slug)}">${esc(title)}</a>` : esc(title)}</h3><p>${withCode(text)}</p></article>`).join('')}
+    <article>${ICON[icon]}<h3>${slug ? `<a href="${help(slug)}">${esc(title)}</a>` : esc(title)}</h3><p>${rich(text)}</p></article>`).join('')}
   </div>
 </section>
 
 <div class="lp-wash">
 <section class="lp-in lp-start" id="start" aria-labelledby="start-title">
-  <h2 id="start-title">${esc(t.startTitle)}</h2>
+  <div><h2 id="start-title">${rich(t.startTitle)}</h2><p class="lp-sub">${esc(t.startLead)}</p></div>
   <ol>${t.steps.map(([text, slug]) => `<li><span>${esc(text)}</span><a href="${help(slug)}">${esc(t.seeSteps)} →</a></li>`).join('')}</ol>
 </section>
 </div>
 
 <section class="lp-in lp-cli" id="cli" aria-labelledby="cli-title">
-  <div><h2 id="cli-title">${esc(t.cliTitle)}</h2>${t.cliBody.map((p) => `<p>${withCode(p)}</p>`).join('')}<a class="lp-more" href="${help('cli')}">${esc(t.cliLink)} →</a></div>
-  <div class="lp-terminal"><pre><code>${['agent-context', 'run --all --json', 'run --tag smoke --json'].map((cmd, i) => `<span># ${esc(t.cliComments[i])}</span>\ngnosis-echo ${cmd}`).join('\n\n')}</code></pre><p>${esc(t.cliExit)}</p></div>
+  <div><h2 id="cli-title">${rich(t.cliTitle)}</h2><p class="lp-sub">${esc(t.cliBody)}</p><a class="lp-more" href="${help('cli')}">${esc(t.cliLink)} →</a></div>
+  <div class="lp-terminal"><pre><code>${['agent-context', 'run --all --json', 'run --tag smoke --json'].map((cmd, i) => `<span># ${esc(t.cliComments[i])}</span>\ngnosis-echo ${cmd}`).join('\n\n')}</code></pre></div>
 </section>
 
 <section class="lp-in lp-rule lp-find" id="help" aria-labelledby="find-title">
-  <div class="lp-find-head"><h2 id="find-title">${esc(t.findTitle)}</h2>${searchBox(t, 'find')}</div>
+  <div class="lp-find-head"><h2 id="find-title">${rich(t.findTitle)}</h2>${searchBox(t, 'find')}</div>
   <div class="lp-links">${t.goals.map(([slug, title]) => `<a href="${help(slug)}">${esc(title)}</a>`).join('')}</div>
 </section>
 
-<section class="lp-in lp-rule lp-open" id="source" aria-labelledby="open-title">
-  <div><h2 id="open-title">${esc(t.openTitle)}</h2><p>${esc(site.released ? t.openReady : t.openSoon)}</p></div>
-  ${site.released ? `<div class="lp-actions"><a class="lp-btn lp-outline" href="${esc(sourceUrl)}">${GITHUB_MARK}${esc(t.openSource)}</a><a href="${esc(issuesNew)}">${esc(t.openReport)} ↗</a><a href="${esc(discussions)}">${esc(t.openAsk)} ↗</a></div>` : ''}
+<section class="lp-in lp-rule lp-faq" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">${rich(t.faqTitle)}</h2>
+  <div>${t.faq.map(([q, a, slug, label]) => `<details><summary>${esc(q)}</summary><p>${rich(a)}${slug ? `<br><a href="${help(slug)}">${esc(label)} →</a>` : ''}</p></details>`).join('')}</div>
 </section>
 
-<section class="lp-in lp-rule lp-faq" id="faq" aria-labelledby="faq-title">
-  <h2 id="faq-title">${esc(t.faqTitle)}</h2>
-  <div>${t.faq.map(([q, a, slug, label]) => `<details><summary>${esc(q)}</summary><p>${withCode(a)}${slug ? `<br><a href="${help(slug)}">${esc(label)} →</a>` : ''}</p></details>`).join('')}</div>
+<section class="lp-in lp-rule lp-open" id="source" aria-labelledby="open-title">
+  <div><h2 id="open-title">${rich(t.openTitle)}</h2><p class="lp-sub">${esc(site.released ? t.openReady : t.openSoon)}</p></div>
+  ${site.released ? `<div class="lp-actions"><a class="lp-btn lp-outline" href="${esc(sourceUrl)}">${GITHUB_MARK}${esc(t.openSource)}</a><a href="${esc(issuesNew)}">${esc(t.openReport)} ↗</a><a href="${esc(discussions)}">${esc(t.openAsk)} ↗</a></div>` : ''}
 </section>
 
 <div class="lp-wash">

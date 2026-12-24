@@ -84,10 +84,11 @@ test('build: ホームからダウンロード欄へ進めて、JS 無しでも 
   // ダウンロード欄はページの終わり近く（よくある質問の後）。最初の画面のボタンもファイルへ直接落とせる
   assert.ok(main.indexOf('id="download"') > main.indexOf('id="faq"'));
   assert.equal((main.match(/id="download"/g) ?? []).length, 1);
-  assert.match(main, /<h2[^>]*>echo をダウンロード<\/h2>/);
-  const hero = main.slice(main.indexOf('<section class="lp-hero"'), main.indexOf('id="features"'));
+  assert.match(main, /<h2[^>]*>echo を<em>無料で始める<\/em><\/h2>/);
+  const hero = main.slice(main.indexOf('<section class="lp-hero"'), main.indexOf('id="troubles"'));
   assert.match(hero, /class="lp-btn" href="\/dl\/latest\/dmg" data-asset="dmg" data-os-panel="mac">/);
   assert.match(hero, /class="lp-btn" href="\/dl\/latest\/win-setup" data-asset="win-setup" data-os-panel="win" hidden>/);
+  assert.deepEqual([...main.matchAll(/data-os-card="(\w+)"/g)].map((m) => m[1]), ['win', 'mac']);
   assert.match(html, /<article class="lp-system" data-os-card="mac">[\s\S]*?class="lp-btn" href="\/dl\/latest\/dmg" data-asset="dmg"/);
   assert.match(html, /<article class="lp-system" data-os-card="win">[\s\S]*?class="lp-btn" href="\/dl\/latest\/win-setup" data-asset="win-setup"/);
   assert.match(html, /href="\/dl\/latest\/mac-zip" data-asset="mac-zip"/);
@@ -326,13 +327,20 @@ test('home: OSS 公開の前後で、日英とも公開予定と GitHub の案�
   }
 });
 
-test('home: JS がなくても、日英ともできること・機能・よくある質問を読め、画像は撮り直しの名前で置く', () => {
+test('home: JS がなくても、日英とも同じ並びで読め、画像は撮り直しの名前で置く', () => {
   for (const lang of ['ja', 'en']) {
     const html = homePage([], { lang, released: false });
     const flow = [...html.matchAll(/<div class="lp-flow">([\s\S]*?)<\/section>/g)][0]?.[1] ?? '';
-    for (const key of ['pick', 'read', 'look', 'keep']) assert.match(flow, new RegExp(`<img class="lp-shot" src="/assets/lp-step-${key}\\.${lang}\\.webp" alt="[^"]+"`));
+    for (const key of ['read', 'look', 'keep']) assert.match(flow, new RegExp(`<img class="lp-shot" src="/assets/lp-step-${key}\\.${lang}\\.webp" alt="[^"]+"`));
     assert.ok(html.includes(`/assets/lp-hero.${lang}.webp`));
-    assert.equal([...html.matchAll(/<div class="lp-guide pet-(idle|working|waiting|happy)"/g)].length, 4);
+    assert.deepEqual([...html.matchAll(/<div class="lp-guide pet-(\w+)"/g)].map((m) => m[1]), ['working', 'waiting', 'happy']);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    // dl-title は準備中とダウンロード欄の 2 つが印つきで入っている（Worker が片方を残す）
+    assert.deepEqual([...main.matchAll(/<h[12] id="([\w-]+)-title">/g)].map((m) => m[1]), ['hero', 'troubles', 'flow', 'tools', 'start', 'cli', 'find', 'faq', 'open', 'dl', 'dl']);
+    assert.equal(main.match(/<div class="lp-troubles">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 3);
+    assert.equal(main.match(/<div class="lp-cards">[\s\S]*?<\/div>/)[0].match(/<article>/g).length, 8);
+    // インストール → AI の接続 → テスト先の URL
+    assert.deepEqual([...main.match(/id="start"[\s\S]*?<\/section>/)[0].matchAll(/\/help\/([\w-]+)\//g)].map((m) => m[1]), ['install', 'ai-fix', 'first-test']);
     assert.equal([...html.matchAll(/<details><summary>/g)].length, 6);
     // 右下のペットは JS があるときだけ出す
     assert.match(html, /<div class="lp-companion" data-pet hidden>/);
