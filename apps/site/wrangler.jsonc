@@ -1,0 +1,27 @@
+// Cloudflare Workers の静的配信（Static Assets）で dist/ をそのまま配る。_headers / _redirects は build が dist に書き出したものが効く。
+// Worker のコード（worker/index.mjs）が受けるのは /api/*（アプリの初回起動のアンケート → D1）と /dl/*・/update/*（配布物 → R2）。
+// D1 の表は migrations/。足したら `wrangler d1 migrations apply gnosis-echo-survey --remote` を deploy の前に。
+{
+  "name": "gnosis-echo-site",
+  "compatibility_date": "2026-09-01",
+  "main": "./worker/index.mjs",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/en", "/en/", "/api/*", "/dl/*", "/update/*"],
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  // workers.dev はアカウント共通のサブドメイン（個人名）が URL に出るので使わない。
+  // 公開は routes の独自ドメインだけ。custom_domain は deploy 時に DNS レコードと証明書を作る
+  // （gnosis-echo.com のゾーンは同じ Cloudflare アカウントにある）
+  "routes": [
+    { "pattern": "gnosis-echo.com", "custom_domain": true },
+    { "pattern": "www.gnosis-echo.com", "custom_domain": true }
+  ],
+  "d1_databases": [{ "binding": "DB", "database_name": "gnosis-echo-survey", "database_id": "6eb5ad28-c572-48b4-a012-98f6d3e8fd61" }],
+  // 配布物（dmg・zip・exe・latest*.yml）。バケットは公開せず、Worker の /dl/・/update/ からだけ返す（回数を数えるため）
+  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "gnosis-echo-releases" }],
+  "workers_dev": false,
+  "preview_urls": false
+}

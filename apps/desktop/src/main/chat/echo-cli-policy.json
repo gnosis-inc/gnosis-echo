@@ -1,0 +1,37 @@
+{
+  "allow": {
+    "help": [], "schema": [], "agent-context": [], "list": [], "runs": [], "show": [], "diagnose": [],
+    "test": ["add", "check", "show", "rm", "tags", "devices"],
+    "checks": ["screens"],
+    "model": ["show", "screen", "connect", "move", "hand"],
+    "notes": ["show", "list", "add", "share", "delete"],
+    "agent": ["list", "get", "delete", "connection"],
+    "app": ["status", "run", "explore", "cancel", "open", "schedule", "telemetry", "side", "jobs", "job", "settings", "update", "account", "sync", "authenticators", "ai", "prompts", "recents", "diagnostics", "logins", "targets", "config"],
+    "browser": ["status", "tabs", "tab", "open", "close", "move", "autologin", "net", "passkeys", "save-login", "history", "console", "storage", "audit", "memory", "timings", "speed", "fill", "mark", "rule", "conditions", "bookmark", "ai"],
+    "review": ["checks", "add", "edit", "rm", "prepare", "flow"],
+    "changes": ["list", "stop", "takeover", "rm", "auto", "seen"],
+    "accounts": ["list", "add", "update", "rm", "forget", "logout"],
+    "inbox": ["list", "add", "rm", "try", "probe", "workspaces", "check", "address", "status", "disconnect"],
+    "files": ["list", "keep", "rename", "rm", "track", "pull"],
+    "ref": ["list", "sync", "search", "show", "save"],
+    "connect": ["status", "test", "rm"],
+    "secret": ["status", "check", "mv", "rm"],
+    "net": ["list", "check", "rm"],
+    "git": ["catch-up", "diff", "show", "stage", "unstage", "undo", "fetch", "pull", "sync", "stash", "abort", "continue"],
+    "ci": ["status", "pause", "resume"],
+    "mobile": ["doctor"]
+  },
+  "confirm": ["secret rm", "accounts rm", "accounts forget", "accounts logout", "test rm", "app logins forget", "app logins unlink"],
+  "human": [
+    "accept-terms", "init", "secret set", "secret allow", "ref allow", "connect set", "connect login", "net add", "notes confirm", "inbox connect",
+    "files add", "files place", "files store", "app sync vault", "app authenticators add", "app continue", "app input", "app prepare",
+    "app config electron", "app prompts set", "app prompts delete", "app telemetry on", "app telemetry off", "app telemetry crash", "agent start", "changes start", "changes hook", "git discard"
+  ],
+  "tool": {
+    "run": "echo", "look": "look_screen", "login": "login",
+    "browser read": "browser_read", "browser act": "browser_act", "browser login": "browser_login", "browser totp": "browser_totp", "browser shot": "browser_read",
+    "git status": "git_status", "git log": "git_log", "git branch": "git_branch", "git commit": "git_commit",
+    "git push": "git_push", "git pr": "git_pr", "git issue": "git_issue"
+  },
+  "outside": ["mcp", "watch", "code-review", "agent send", "agent cancel", "model import", "browser apps", "browser smoke", "inbox wait", "mobile setup", "ci tick", "ci handoff", "ci install", "ci uninstall"]
+}

@@ -1,0 +1,83 @@
+id: ai-connection-cloud
+title: Bedrock と Vertex AI の接続を選ぶと、それぞれの欄が出る
+purpose: 設定の AI の接続で Amazon Bedrock と Vertex AI を選べ、リージョン・プロジェクト・認証の欄が種類に合わせて替わる
+features:
+  - AI の接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: bedrock
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: Amazon Bedrock のカードを選ぶ
+        role: radio
+        name: Amazon Bedrock
+  - id: bedrock-fields
+    after:
+      - bedrock
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: リージョンの欄が出ている
+          role: textbox
+          name: リージョン
+        - action: expectVisible
+          describe: モデル ID の欄が出ている
+          role: textbox
+          name: モデル ID
+      causedBy: bedrock
+  - id: vertex
+    after:
+      - bedrock-fields
+    steps:
+      - action: click
+        describe: Vertex AI のカードを選ぶ
+        role: radio
+        name: Vertex AI
+  - id: vertex-fields
+    after:
+      - vertex
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: プロジェクト ID とリージョンの欄が出ている
+          role: textbox
+          name: プロジェクト ID / リージョン
+        - action: expectVisible
+          describe: 認証の JSON の欄が出ている
+          role: textbox
+          name: 認証の JSON
+      causedBy: vertex

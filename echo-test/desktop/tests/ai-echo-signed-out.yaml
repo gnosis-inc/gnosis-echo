@@ -1,0 +1,71 @@
+id: ai-echo-signed-out
+title: サインインしていないと echo の AI は AI の接続に出ない
+purpose: echo の AI
+  はサーバーの一覧がモデルを返すワークスペースでだけ自動で出る。サインインしていなければ一覧にも追加の種類にも無く、ほかの種類は今までどおり選べる
+features:
+  - AI の接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: listed
+    after:
+      - open
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: 接続がまだ無いと出ている
+          text: 接続がありません
+        - action: expectHidden
+          describe: echo の AI の行（クレジットへのボタン）は無い
+          role: button
+          name: クレジット
+      causedBy: open
+  - id: add
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+  - id: kinds
+    after:
+      - add
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: Claude API のカードがある
+          role: radio
+          name: Claude API
+        - action: expectHidden
+          describe: echo の AI は追加の種類に無い
+          role: radio
+          name: echo の AI
+      causedBy: add

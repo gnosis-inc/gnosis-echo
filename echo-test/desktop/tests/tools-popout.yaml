@@ -1,0 +1,50 @@
+id: tools-popout
+title: 道具を別窓に出しても、元の窓を続けて使える
+purpose: 道具の窓を別窓に出したあとも、元の窓の操作が続けられ、元の窓に道具の欄も右端の帯も残らない（#1580）
+features:
+  - 道具
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 下の列の「データ」を押して道具の窓を開く
+        role: button
+        name: データ
+        exact: true
+  - id: popout
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 道具の窓を別窓に出す
+        page: about:blank#echo-tools
+        role: button
+        name: 別窓で開く
+      - action: click
+        describe: 元の窓の下の列の「通信」を押す
+        role: button
+        name: 通信
+  - id: stays
+    after:
+      - popout
+    check:
+      confirms: 道具
+      steps:
+        - action: expectCount
+          describe: 元の窓に道具の欄も帯も残っていない
+          selector: .side-tabs
+          count: 0
+      causedBy: popout

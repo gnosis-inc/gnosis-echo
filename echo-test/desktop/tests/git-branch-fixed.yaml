@@ -1,0 +1,44 @@
+id: git-branch-fixed
+title: git の欄はブランチを見せるだけで切り替えない
+purpose: git の欄に今のブランチの名前が出て、ブランチを切り替えるボタンは無い（echo は追うブランチ 1 本で動く）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: git-tab
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左のテスト先の見出しの git を押して、道具の窓に git を出す
+        selector: '[data-tool="git"]'
+  - id: shown
+    after:
+      - git-tab
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 今のブランチの名前が出ている
+          text: main
+          page: about:blank#echo-tools
+        - action: expectHidden
+          describe: ブランチを切り替えるボタンは無い
+          role: button
+          name: ブランチを切り替える
+          page: about:blank#echo-tools
+      causedBy: git-tab

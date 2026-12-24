@@ -1,0 +1,112 @@
+id: change-find
+title: 「変更」の一覧を言葉とマージ前・マージ済みで絞り込む
+purpose: 変更が多くても、題などの言葉や、マージ前・マージ済み・確認の状態で絞って目当ての変更を見つけられる
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: search
+    after:
+      - open
+    steps:
+      - action: fill
+        describe: 探す欄に題の言葉を入れる
+        role: searchbox
+        name: 変更を探す
+        value: 土台
+  - id: searched
+    after:
+      - search
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 言葉に合う変更が出ている
+          role: button
+          name: 土台
+          exact: true
+        - action: expectHidden
+          describe: 言葉に合わない変更は隠れている
+          role: button
+          name: 最初
+          exact: true
+      causedBy: search
+  - id: merged
+    after:
+      - searched
+    steps:
+      - action: click
+        describe: 絞り込みを外す
+        role: button
+        name: 絞り込みを外す
+      - action: click
+        describe: マージ済みだけにする
+        role: button
+        name: マージ済み
+  - id: merged-only
+    after:
+      - merged
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: マージ済みの変更は無いと出る（手元のコミットはマージ前）
+          text: 条件に合う変更がありません
+        - action: expectHidden
+          describe: マージ前の変更は隠れている
+          role: button
+          name: 最初
+          exact: true
+      causedBy: merged
+  - id: state
+    after:
+      - merged-only
+    steps:
+      - action: click
+        describe: マージ前に戻す
+        role: button
+        name: マージ前
+      - action: click
+        describe: 確認済みの数を押してその状態だけにする
+        role: button
+        name: 確認済み
+  - id: state-only
+    after:
+      - state
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 確認済みの変更が出ている
+          role: button
+          name: 最初
+          exact: true
+        - action: expectHidden
+          describe: 未確認の変更は隠れている
+          role: button
+          name: 土台
+          exact: true
+      causedBy: state

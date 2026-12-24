@@ -1,0 +1,88 @@
+id: try-url-take
+title: 試すページの節を URL から取り、戻る・進むと別の画面からの goto で戻る
+purpose: 開いた画面の URL から値を取り出し、戻る・進むで履歴を行き来し、別の画面へ移った後でも取った値で同じ画面に戻れる
+features:
+  - URL から取った値で戻る
+nodes:
+  - id: open-drag
+    after: []
+    steps:
+      - action: goto
+        describe: 試すページのフォームを開く
+        path: /try/#form
+      - action: click
+        describe: 目次からドラッグ＆ドロップの節を開く
+        selector: .try-toc a[href="#drag"]
+      - action: expectUrl
+        describe: 開いた節の名前を URL から取る
+        take:
+          name: section
+          pattern: "#([a-z]+)$"
+  - id: on-drag
+    after:
+      - open-drag
+    check:
+      confirms: URL から取った値で戻る
+      steps:
+        - action: expectVisible
+          describe: ドラッグ＆ドロップの板が出る
+          selector: "[data-try-board]"
+      causedBy: open-drag
+  - id: back
+    after:
+      - on-drag
+    steps:
+      - action: goBack
+        describe: ブラウザの戻るで前の節へ戻る
+  - id: on-form
+    after:
+      - back
+    check:
+      confirms: URL から取った値で戻る
+      steps:
+        - action: expectUrl
+          describe: URL がフォームの節に戻る
+          contains: "#form"
+        - action: expectVisible
+          describe: フォームが出る
+          selector: "[data-try-form]"
+      causedBy: back
+  - id: forward
+    after:
+      - on-form
+    steps:
+      - action: goForward
+        describe: ブラウザの進むでドラッグ＆ドロップの節へ進む
+  - id: on-drag-again
+    after:
+      - forward
+    check:
+      confirms: URL から取った値で戻る
+      steps:
+        - action: expectUrl
+          describe: URL がドラッグ＆ドロップの節になる
+          contains: "#drag"
+      causedBy: forward
+  - id: return
+    after:
+      - on-drag-again
+    steps:
+      - action: goto
+        describe: 別の画面（LP のトップ）へ移る
+        path: /
+      - action: goto
+        describe: 取った節の名前で試すページの同じ節へ戻る
+        path: /try/#{{section}}
+  - id: returned
+    after:
+      - return
+    check:
+      confirms: URL から取った値で戻る
+      steps:
+        - action: expectVisible
+          describe: ドラッグ＆ドロップの板がまた出る
+          selector: "[data-try-board]"
+        - action: expectHidden
+          describe: フォームの節は出ない
+          selector: "[data-try-form]"
+      causedBy: return

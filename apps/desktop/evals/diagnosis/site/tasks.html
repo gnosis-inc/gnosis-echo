@@ -1,0 +1,21 @@
+<h1>タスク</h1>
+<div class="toolbar">
+  <input type="text" aria-label="タスク名" placeholder="タスク名">
+  <button type="button" id="add">追加</button>
+</div>
+<ul id="list">
+  <li>週次レポートを書く</li>
+  <li>請求データの確認</li>
+  <li>新機能のレビュー</li>
+  <li>顧客への返信</li>
+  <li>月末の締め処理</li>
+</ul>
+<script>
+  document.getElementById('add').addEventListener('click', () => {
+    const box = document.createElement('div');
+    box.className = 'error';
+    box.setAttribute('role', 'alert');
+    box.textContent = "TypeError: Cannot read properties of undefined (reading 'id')";
+    document.querySelector('main').appendChild(box);
+  });
+</script>

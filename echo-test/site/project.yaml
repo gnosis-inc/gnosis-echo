@@ -1,0 +1,14 @@
+baseUrl: http://127.0.0.1:4321
+browser: chromium
+headed: false
+viewport:
+  width: 1280
+  height: 720
+devices:
+  - pc
+stepTimeoutMs: 15000
+trackers:
+  hosts: []
+name: gnosis-echo-site
+accounts: []
+references: []

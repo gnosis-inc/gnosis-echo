@@ -1,0 +1,15 @@
+{
+  "name": "@gnosis-echo/telemetry",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "同意した人の匿名の利用状況を受け取って BigQuery に追記する小さなサービス（Cloud Run）",
+  "type": "module",
+  "scripts": {
+    "bundle": "esbuild src/index.mjs --bundle --platform=node --target=node22 --format=cjs --outfile=dist/index.js",
+    "test": "tsc -b ../../packages/core && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@gnosis-echo/core": "*"
+  }
+}

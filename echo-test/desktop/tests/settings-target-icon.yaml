@@ -1,0 +1,104 @@
+id: settings-target-icon
+title: 設定でテスト先のアイコンに色と文字を付けられる
+purpose: テスト先の設定「対象サービス」の「アイコン」で、stg・dev のように同じ画像のテスト先を見分ける文字の札を書いて保存でき、元に戻せる（#1470）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: アイコンの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: アイコン
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: アイコンの見本が出ている
+          role: img
+          name: アイコンの見本
+        - action: expectVisible
+          describe: 札の文字を書く欄が出ている
+          role: textbox
+          name: 札の文字
+      causedBy: open
+  - id: save
+    after:
+      - shown
+    steps:
+      - action: fill
+        describe: 札の文字に STG と書く
+        role: textbox
+        name: 札の文字
+        value: STG
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+  - id: saved
+    after:
+      - save
+    check:
+      confirms: 変更
+      steps:
+        - action: expectValue
+          describe: 札の文字に STG が残っている
+          role: textbox
+          name: 札の文字
+          value: STG
+        - action: expectVisible
+          describe: 既定に戻すボタンが出ている
+          role: button
+          name: 既定に戻す
+          exact: true
+      causedBy: save
+  - id: reset
+    after:
+      - saved
+    steps:
+      - action: click
+        describe: 既定に戻す
+        role: button
+        name: 既定に戻す
+        exact: true
+  - id: cleared
+    after:
+      - reset
+    check:
+      confirms: 変更
+      steps:
+        - action: expectValue
+          describe: 札の文字が空に戻っている
+          role: textbox
+          name: 札の文字
+          value: ""
+      causedBy: reset

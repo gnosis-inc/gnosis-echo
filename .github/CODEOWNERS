@@ -1,0 +1,34 @@
+# 最初の行は全体の受け手（どこにも当たらない変更もレビューを頼むため。消さない）
+* @lydiassssz
+
+# 特に見る場所: CI と配布、秘密・ログイン・パスキー・セッション、開かせないサイト、AI のプロンプト、規約、依存、レビュー役
+# ここに当たる PR は、npm run review で必ずリスク高（承認が要る）になる（scripts/review.mjs）
+/.github/                                   @lydiassssz
+/.gitleaks.toml                             @lydiassssz
+/.npmrc                                     @lydiassssz
+/scripts/ci.mjs                             @lydiassssz
+/apps/desktop/electron-builder*             @lydiassssz
+/packages/core/legal/                       @lydiassssz
+/packages/core/src/blocked-sites*           @lydiassssz
+/packages/protocol/                         @lydiassssz
+/packages/ai/src/system-prompts.ts @lydiassssz
+/scripts/                                   @lydiassssz
+/packages/code-review/                      @lydiassssz
+/docs/review/                               @lydiassssz
+/package-lock.json                          @lydiassssz
+/apps/desktop/src/preload/                  @lydiassssz
+/apps/desktop/src/main/app/auth.ts          @lydiassssz
+/packages/core/src/secrets.ts               @lydiassssz
+/packages/core/src/project-secrets.ts       @lydiassssz
+/packages/core/src/passkeys.ts              @lydiassssz
+/packages/core/src/webauthn-ctap.ts         @lydiassssz
+/apps/desktop/src/main/browser/passkey-guard.ts @lydiassssz
+/packages/core/src/common-sessions.ts        @lydiassssz
+/.githooks/                                 @lydiassssz
+/AGENTS.md                                  @lydiassssz
+/CLAUDE.md                                  @lydiassssz
+/SECURITY.md                                @lydiassssz
+/CODE_OF_CONDUCT.md                         @lydiassssz
+/TRADEMARKS.md                              @lydiassssz
+/LICENSE                                    @lydiassssz
+/NOTICE                                     @lydiassssz

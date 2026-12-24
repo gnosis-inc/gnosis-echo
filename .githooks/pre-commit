@@ -1,0 +1,22 @@
+#!/bin/sh
+# ステージした差分に秘密情報（API キー・トークン等）が無いかを gitleaks で確かめる。
+# 有効化は `npm install`（package.json の prepare が core.hooksPath を .githooks に向ける）。
+# 誤検知なら .gitleaks.toml の説明に従って許可する。どうしても今だけ通すなら `git commit --no-verify`。
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks が見つかりません。秘密情報の検査ができないのでコミットを止めました。" >&2
+  echo "  macOS: brew install gitleaks" >&2
+  echo "  その他: https://github.com/gitleaks/gitleaks#installing" >&2
+  exit 1
+fi
+
+# このブランチのリスク（npm run review の 0 / 1 / 3。ユースケースを壊しうるかを AI が付ける。docs/review/README.md）を知らせる。
+# 止めはしない。AI を呼ぶので数十秒かかる。今だけ飛ばすなら GNOSIS_ECHO_RISK=off git commit …
+if [ "$GNOSIS_ECHO_RISK" != "off" ]; then
+  echo "gnosis-echo: このブランチのリスクを付けています（数十秒。飛ばすなら GNOSIS_ECHO_RISK=off）" >&2
+  # GIT_INDEX_FILE は外す。追加の worktree の中のコミットでは git がこれを絶対パスで渡すので、review.mjs が作る一時的な worktree が
+  # それを受け継ぎ、コミットに使う index を HEAD の中身で上書きしてしまう（ステージした変更がコミットから消える。マージのコミットで起きた）
+  (unset GIT_INDEX_FILE; node scripts/review.mjs --local --risk) 2>/dev/null | sed 's/^/gnosis-echo: このブランチの/' >&2 || true
+fi
+
+exec gitleaks git --pre-commit --staged --redact --no-banner --verbose

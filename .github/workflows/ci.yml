@@ -1,0 +1,371 @@
+# PR と main のビルド・型・テスト。中身は scripts/ci.mjs にあり、手元の `npm run ci` と同じ。
+#
+# 変わったファイルから走らせる範囲（core / runner / cli / desktop / site）を最初の plan ジョブで決め、
+# 関係のない範囲は飛ばす。判定できないとき（知らない場所・差分が空・比べる先が無い）は all にして全部走らせる。
+# Windows は core・runner・cli・desktop の main 側を触ったときだけ（Windows でだけ出る不具合がある。
+# 画面だけの変更は ubuntu で足りる）。さらに PR と main への push では、Windows 用の分岐（win32）の辺りの行を
+# 変えたとき（この ci.yml は丸ごと。scripts/ci.mjs の windowsCodeIn）か、PR にラベル ci:windows が付いているときだけ回す
+# （#1057・#1221。11 月の Windows 分の 8 割が PR の push ごとの Windows だった。ファイル単位で見ていた間は、win32 のある大きなファイルを
+# 触るだけで回り、1 日の Actions 代の半分近くになっていた）。手動実行・merge queue は必ず回し、
+# Windows でだけ壊れたら main-red の Issue で分かる。ラベルを付けただけでは CI は起きないので、付けてから push する
+# （labeled をきっかけにすると、risk/*・size/* が付くたびに CI 全体が起きて、走っている CI を取り消してしまう）。
+#
+# リポジトリが公開（public）なら、Linux・Windows とも GitHub のマシンで回す（無料。社内の PC のランナーのグループは公開のリポジトリを
+# 受け付けないので、振るとジョブが待ち続ける）。以下は private の間だけの振り分け。
+# Linux・Windows は、社内の PC（セルフホストランナー。準備は .github/self-hosted-runner/）が 1 台でも起きていればそちらで、
+# 全部止まっていれば GitHub のマシンで回す（#1221。plan が組織のランナー一覧を読み、matrix の行に runner を足す）。
+# 一覧を読むトークンは secret ECHO_RUNNER_READ_TOKEN（組織の Self-hosted runners: Read-only だけ）。無ければ GitHub のマシン。
+# fork からの PR にはトークンを渡さず GitHub のマシンに振る。ただし fork は ci.yml ごと書き換えられるので、締め出す境界は
+# GitHub の設定（private の fork PR を動かさない・ランナーグループに公開リポジトリを入れない。.github/self-hosted-runner/README.md）。
+# 社内の PC で落ちた行は、同じ CI の中で GitHub のマシン（同じ OS）でやり直し、そちらの結果を採る（#1390。retry-plan → retry。
+# PC の調子による時間切れで PR が止まるのを避ける）。Windows でだけ出る本当の不具合はやり直しでも落ちるので隠れない。
+# やり直して通ったことは result の warning と summary に残す。社内で回していない行の失敗・取り消しがあれば、やり直さず失敗。
+# 同じ OS の中も repo / runner / desktop に分け、重いテストを別のマシンで同時に回す。
+#
+# ブランチの保護（Ruleset）で必須にするのは最後の result ジョブだけ。範囲が飛ばされても result は
+# 成功になるので、必須チェックの名前を範囲ごとに足し引きしなくてよい。
+#
+# fork からの PR でも安全なように、ここは pull_request（読み取りだけ・秘密なし）で動かす。
+# PR の中身を秘密や書き込み権限のある所で動かさない（pull_request_target は使わない）。
+#
+# main が壊れたら知らせる（#916）: main の push で落ちたら、最後の main-red ジョブが Issue 1 本（ラベル main-red）に
+# 落ちたテストの名前と入った PR を書き、直ったら閉じる（scripts/main-red.mjs）。PR の CI はその Issue を読み、
+# 落ちたテストのうち「今の main でも落ちている」ものを要約で分けて出す。どちらも見せるだけで、止めはしない。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      areas: ${{ steps.plan.outputs.areas }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      actionlint: ${{ steps.plan.outputs.actionlint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # 比べる先。手動実行と、新しいブランチの最初の push（before が 0 の列）は無いので全部走る
+      # checkout は persist-credentials: false（鍵を残さない）なので、fetch にだけ読むための token を付ける（private でも取れる）。
+      # PR 側のコード（scripts/ci.mjs）は token の無い次のステップで動かす
+      - name: Fetch base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$BASE" ] && ! [[ "$BASE" =~ ^0+$ ]]; then
+            auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+            git -c "http.https://github.com/.extraheader=$auth" fetch --no-tags --depth=1 origin "$BASE" || echo "::warning::${BASE} を取れませんでした。全部走らせます"
+          fi
+
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          ECHO_CI_EVENT: ${{ github.event_name }}
+          ECHO_CI_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          # 社内の PC が起きているかを読むためだけのトークン。fork の PR には渡さない（社内の PC に振らせない）
+          ECHO_RUNNER_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ECHO_RUNNER_READ_TOKEN || '' }}
+          # 社内の PC で回すグループ（repo,runner,desktop をカンマで）。空なら全部。社内の PC でだけ落ちるグループを GitHub に戻すとき
+          ECHO_SELF_HOSTED_GROUPS: ${{ vars.ECHO_SELF_HOSTED_GROUPS }}
+          # 公開のリポジトリは社内の PC に振らない（ランナーのグループが受け付けず、ジョブが待ち続ける）
+          ECHO_REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: node scripts/ci.mjs plan --base "$BASE"
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.areas != ''
+    name: test (${{ matrix.os }}, ${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # runner は社内の PC のラベル（plan が、起きている社内の PC があるときだけ足す）。無ければ GitHub のマシン
+    runs-on: ${{ matrix.runner || matrix.os }}
+    # GitHub の Windows では runner と desktop は後処理までに 30 分を超えることがある（#1392）。desktop は Linux でも 29〜31 分かかり、途中で切られる（#1554）
+    timeout-minutes: &test-timeout ${{ !matrix.runner && (matrix.group == 'desktop' || (matrix.os == 'windows-latest' && matrix.group == 'runner')) && 45 || 30 }}
+    permissions:
+      contents: read
+      issues: read # 今の main の赤（Issue main-red）を読む
+    defaults:
+      run:
+        shell: bash
+    # retry（社内の PC で落ちた行を GitHub のマシンでやり直す）も同じ手順を使う。行に retry が付いているかだけが違う
+    steps: &test-steps
+      # 今の main の赤を読んでおく。PR のコードを何も動かす前（checkout・npm ci より前）に、token を使うのはここだけ
+      - name: Read main-red issue
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue list -R "$GITHUB_REPOSITORY" --label main-red --state open --json number,body --limit 1 > "$RUNNER_TEMP/main-red.json" || echo "::warning::main-red の Issue を読めませんでした"
+
+      # 社内の Windows の PC では、前のジョブが残したプロセス（echo-test の Electron など）が作業フォルダのファイルを掴んだままだと、
+      # checkout が中身を消せずに毎回落ちる（#1273）。後片付けのフック（cleanup.ps1）の PC の写しが古くても回るよう、checkout の前にも止める。
+      # 止めるのは、この作業フォルダの中の実行ファイルか、コマンドラインにこのフォルダが出てくるものだけ（ジョブと同じ gnosis-runner のプロセスしか止められない）
+      - name: Stop leftover processes (self-hosted Windows)
+        if: runner.os == 'Windows' && matrix.runner
+        shell: powershell
+        run: |
+          $dir = $env:RUNNER_WORKSPACE.TrimEnd('\') + '\'
+          $left = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.ProcessId -ne $PID -and (
+              ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase)) -or
+              ($_.CommandLine -and $_.CommandLine.IndexOf($dir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0))
+          }
+          foreach ($p in $left) {
+            Write-Output "止める: $($p.ProcessId) $($p.Name)"
+            Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+          }
+          if ($left) { Start-Sleep -Seconds 2 }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # 同梱の echo-net（packages/net）は Go で作る。npm run build が作り、packages/net のテストは go test
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: packages/net/go.mod
+          cache-dependency-path: packages/net/go.sum
+
+      # Electron 本体はテストでは起動しない（electron-vite build にも要らない）
+      - name: Install dependencies
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+      # ランナーと CLI のテスト、desktop の画面の確かめ、LP に echo のテストを当てる dogfood は headless の Chromium を本当に起動する
+      - name: Install Chromium
+        if: matrix.group != 'repo' || contains(needs.plan.outputs.areas, 'all') || contains(needs.plan.outputs.areas, 'cli') || contains(needs.plan.outputs.areas, 'dogfood')
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+
+      # Electron 本体の zip（約 100MB）を GitHub Releases から毎回取ると、相手の 502 / 504 で落ちる
+      # （11/1〜11/9 に 15 回。main と 0.2.0 の PR も止まった）。
+      # 版ごとに取っておき、取り直すのは版が変わったときだけにする。中身は install.js が
+      # electron の checksums.json と照らすので、別の PR が置いたものでも食い違えば使われない
+      - name: Cache Electron
+        if: matrix.group == 'desktop'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/electron/package.json') }}
+
+      # 性能の約束（scripts/perf.mjs）・クラッシュ送信のテスト・echo-test/desktop は desktop の範囲で本物の Electron を起動するので、そのときだけ Electron 本体と、Linux なら画面の代わり（xvfb）を入れる
+      # 取ってなければ取りに行く。相手の一時的な失敗（5xx）で CI を落とさないよう、間を空けて 3 回まで
+      - name: Install Electron
+        if: matrix.group == 'desktop'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+        run: |
+          for i in 1 2 3; do
+            node node_modules/electron/install.js && break
+            if [ "$i" = 3 ]; then echo "::error::Electron 本体を 3 回取れませんでした"; exit 1; fi
+            echo "::warning::Electron 本体を取れませんでした（${i} 回目）。$((i * 20)) 秒後にもう一度"
+            sleep $((i * 20))
+          done
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get install -y xvfb
+            # ubuntu では名前空間の sandbox が使えず SUID の chrome-sandbox に頼るので、root・4755 にする（sandbox は外さない #709）
+            sandbox="$(node -p "require('path').join(require('path').dirname(require.resolve('electron/package.json')), 'dist', 'chrome-sandbox')")"
+            sudo chown root:root "$sandbox" && sudo chmod 4755 "$sandbox"
+          fi
+        shell: bash
+
+      - name: Build, typecheck and test
+        env:
+          ECHO_CI_RESULT: ${{ runner.temp }}/ci-result.json
+          ECHO_CI_EVIDENCE: ${{ runner.temp }}/echo-test-evidence
+          ECHO_CI_OS: ${{ matrix.os }}
+          ECHO_MAIN_RED: ${{ github.event_name == 'pull_request' && format('{0}/main-red.json', runner.temp) || '' }}
+          AREAS: ${{ needs.plan.outputs.areas }}
+          GROUP: ${{ matrix.group }}
+        run: node scripts/ci.mjs run --areas "$AREAS" --group "$GROUP"
+
+      # echo-test（echo で echo を試すテスト）が落ちたら、その証拠（各手の画面写し・録画・trace・試したアプリのログ）を残す。
+      # CI では使い捨ての HOME ごと消すので、ここに上げないと CI でだけ落ちたときに原因を追えない。中身は echo-test の試験の画面だけ（試験の値だけで、本物の秘密は入らない）
+      - name: Upload echo-test evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: echo-test-evidence-${{ matrix.os }}-${{ matrix.group }}${{ matrix.retry && '-retry' || '' }}
+          path: ${{ runner.temp }}/echo-test-evidence
+          # 証拠は使い捨ての HOME の .config/ の形のまま写すので、隠しフォルダも上げる（既定では外されて、何も上がらなかった）
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # main の結果を main-red ジョブに渡す（範囲・落ちたテスト・落ちた段）
+      - name: Upload CI result
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-result-${{ matrix.os }}-${{ matrix.group }}
+          path: ${{ runner.temp }}/ci-result.json
+          # やり直した行は、社内の PC の結果をやり直しの結果で置き換える（main-red はやり直しの結果を読む）
+          overwrite: ${{ matrix.retry == true }}
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 社内の PC で落ちた行だけを GitHub のマシンでやり直す（#1390）。PC の調子（時間切れなど）で落ちて、人が回し直すまで PR が止まるのを避ける。
+  # matrix のジョブは行ごとの結果を後ろに渡せないので、この実行のジョブ一覧から、社内の PC で failure だった行を読む
+  # （PC が途中で落ちて切れた行も failure で見える）。社内で回していない行の失敗・取り消しがあれば、やり直しても通らないので何もしない
+  retry-plan:
+    needs: [plan, test]
+    if: always() && needs.test.result == 'failure' && contains(needs.plan.outputs.matrix, '"runner"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # この実行のジョブ一覧を読む
+    outputs:
+      matrix: ${{ steps.retry.outputs.matrix }}
+      covered: ${{ steps.retry.outputs.covered }}
+      failed: ${{ steps.retry.outputs.failed }}
+    steps:
+      # token を使うのは、PR のコードを何も動かす前のここだけ（plan と同じ形）
+      - name: Read jobs of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[] | {name, conclusion}' | jq -s . > "$RUNNER_TEMP/jobs.json"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - id: retry
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: node scripts/ci.mjs retry --matrix "$MATRIX" --jobs "$RUNNER_TEMP/jobs.json"
+
+  retry:
+    needs: [plan, retry-plan]
+    if: always() && needs.retry-plan.outputs.covered == 'true'
+    name: retry (${{ matrix.os }}, ${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.retry-plan.outputs.matrix) }}
+    # 行に runner は無いので、いつも GitHub のマシン
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: *test-timeout
+    permissions:
+      contents: read
+      issues: read
+    defaults:
+      run:
+        shell: bash
+    steps: *test-steps
+
+  actionlint:
+    needs: plan
+    if: needs.plan.outputs.actionlint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" actionlint
+          rm -f "$archive"
+
+      - run: ./actionlint -color
+
+  # 必須チェックにするのはこれだけ。飛ばされた範囲は成功扱い、失敗・取り消しがあれば失敗。
+  # test の失敗は、落ちた行が全部社内の PC のもので、GitHub のマシンでのやり直し（retry）が通ったときだけ成功に数える（#1390）
+  result:
+    needs: [plan, test, retry-plan, retry, actionlint]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          TEST: ${{ needs.test.result }}
+          RETRY_PLAN: ${{ needs.retry-plan.result }}
+          RETRY: ${{ needs.retry.result }}
+          ACTIONLINT: ${{ needs.actionlint.result }}
+          COVERED: ${{ needs.retry-plan.outputs.covered }}
+          FAILED: ${{ needs.retry-plan.outputs.failed }}
+        run: |
+          echo "結果: plan=${PLAN} test=${TEST} retry-plan=${RETRY_PLAN} retry=${RETRY} actionlint=${ACTIONLINT}"
+          ok() { case "$1" in success|skipped) return 0 ;; *) return 1 ;; esac; }
+          bad=""
+          for r in "plan=$PLAN" "retry-plan=$RETRY_PLAN" "retry=$RETRY" "actionlint=$ACTIONLINT"; do ok "${r#*=}" || bad="$bad $r"; done
+          if ! ok "$TEST"; then
+            if [ "$TEST" = failure ] && [ "$COVERED" = true ] && [ "$RETRY" = success ]; then
+              msg="社内の PC で落ちた ${FAILED} は、GitHub のマシンでのやり直しで通りました。続くなら PC の調子を見てください"
+              echo "::warning title=社内の PC で落ちたテスト::${msg}"
+              printf '### 社内の PC で落ちたテスト\n\n%s。\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+            else
+              bad="$bad test=$TEST"
+            fi
+          fi
+          if [ -n "$bad" ]; then echo "::error::失敗したジョブがあります（${bad# }）"; exit 1; fi
+
+  # main が落ちたら Issue（main-red）に書き、直ったら閉じる。main の push と、main での手動実行だけ（PR のコードはここで動かない）。
+  # 手動実行も数えるのは、Windows に関係の無い push では Windows が回らず、直したことを手動実行で確かめるため（#1221）
+  main-red:
+    needs: [plan, test, retry-plan, retry, actionlint, result]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read # どの PR のマージかを引く（commits/<sha>/pulls）
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ci-result-*
+          path: ${{ runner.temp }}/ci-results
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CONCLUSION: ${{ needs.result.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # 予定されたテストのジョブと範囲（結果の届かなかったジョブも、直ったと言うのに要る範囲に入れる）
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          AREAS: ${{ needs.plan.outputs.areas }}
+        run: node scripts/main-red.mjs report --results "$RUNNER_TEMP/ci-results" --conclusion "$CONCLUSION" --sha "$GITHUB_SHA" --run-url "$RUN_URL" --expected "$MATRIX" --areas "$AREAS"

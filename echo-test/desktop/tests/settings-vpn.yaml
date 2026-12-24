@@ -1,0 +1,73 @@
+id: settings-vpn
+title: 設定で VPN の接続を取り込む画面と、テスト先の VPN 接続を開く
+purpose: IP 制限のあるテスト先へ通す VPN（WireGuard）を、設定の「VPN」で取り込め、テスト先の「対象サービス」で選べる（#1141）
+features:
+  - VPN の接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: 設定の「VPN」を開く
+        role: button
+        name: VPN
+        exact: true
+  - id: vpn-shown
+    after:
+      - open
+    check:
+      confirms: VPN の接続
+      steps:
+        - action: expectVisible
+          describe: 接続の名前を入れる欄が出ている
+          role: textbox
+          name: 接続の名前
+        - action: expectVisible
+          describe: 設定ファイルを取り込むボタンが出ている
+          role: button
+          name: 設定ファイルを取り込む
+      causedBy: open
+  - id: service
+    after:
+      - vpn-shown
+    steps:
+      - action: click
+        describe: テスト先の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+  - id: select-shown
+    after:
+      - service
+    check:
+      confirms: VPN の接続
+      steps:
+        - action: expectVisible
+          describe: VPN 接続を選ぶ欄が出ている
+          role: combobox
+          name: VPN 接続
+      causedBy: service

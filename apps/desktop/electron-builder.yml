@@ -1,0 +1,168 @@
+# 配布パッケージの定義。
+#
+# アプリ本体(asar)には electron-vite の成果物(out/)だけを入れ、
+# ランナー・Playwright・ブラウザ実体は Resources/ 直下に置く。
+# ランナーは子プロセス(ELECTRON_RUN_AS_NODE)が直接ファイルパスで読むので、
+# asar の中に入れると動かない。
+appId: jp.gnosis.echo
+productName: gnosis-echo
+# サインインの戻り（gnosis-echo://auth/callback）を受け取るスキーム。src/main/app/auth.ts の AUTH_SCHEME と揃える
+protocols:
+  - name: gnosis-echo
+    schemes:
+      - gnosis-echo
+# モノレポの hoist された node_modules からはバージョン解決できないため明記する。
+# devDependencies の electron を上げたらここも合わせる
+electronVersion: 44.9.3
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  # esbuild で1ファイルに束ねたランナー(playwright と @napi-rs/keyring だけ external)
+  - from: ../../packages/runner/bundle
+    to: runner
+  # CLI（esbuild で1ファイルに束ねたもの）。runner.cjs の隣に置くことで、runner/node_modules
+  # （playwright・@napi-rs/keyring）をそのまま共有し、ランナーも同じフォルダから見つける。
+  # 呼び出しは Resources/bin のランチャー（下の mac/win/linux の extraResources）経由
+  - from: ../../packages/cli/bundle/cli.cjs
+    to: runner/cli.cjs
+  # ランナーが require する playwright 本体。cli.js は Trace Viewer 起動にも使う
+  - from: ../../node_modules/playwright
+    to: runner/node_modules/playwright
+  - from: ../../node_modules/playwright-core
+    to: runner/node_modules/playwright-core
+  # ダウンロードした PDF の文字を読む pdfjs（ESM だけで配られるので束ねずに置く。runner/src/pdf-text.ts）。
+  # 文字の取り出しに要るのは本体・worker・文字の対応表（cmaps）・標準フォント。
+  # ページを画像にする（runner/src/pdf-look.ts）には、スキャンの画像（JBIG2・JPEG 2000）と色の扱いの読み手（wasm・iccs）も要る。
+  # PDF の中のスクリプトは動かさないので quickjs は入れない
+  - from: ../../node_modules/pdfjs-dist
+    to: runner/node_modules/pdfjs-dist
+    filter:
+      - package.json
+      - LICENSE
+      - legacy/build/pdf.mjs
+      - legacy/build/pdf.worker.mjs
+      - cmaps/**
+      - standard_fonts/**
+      - iccs/**
+      - wasm/LICENSE_*
+      - wasm/jbig2*
+      - wasm/openjpeg*
+      - wasm/qcms*
+      - "!wasm/*QUICKJS*"
+  # 秘密(valueFrom)を OS キーチェーンから読むネイティブモジュール。.node ファイルは
+  # esbuild で束ねられないので external にして同梱する。keyring-<platform> は
+  # パッケージを作る OS のものだけが node_modules に入っている（無ければ env にフォールバック）
+  - from: ../../node_modules/@napi-rs
+    to: runner/node_modules/@napi-rs
+    filter:
+      - keyring/**
+      - keyring-*/**
+  # スマホのパスキー（QR を読んだスマホの Bluetooth の合図を拾う。main/browser/hybrid-session.ts）の noble。
+  # .node（N-API の prebuilds）は束ねられないので、動くのに要るものだけ Resources/ble/node_modules に置いて main が読む
+  - from: ../../node_modules/@stoprocent/noble
+    to: ble/node_modules/@stoprocent/noble
+    filter:
+      - package.json
+      - LICENSE
+      - index.js
+      - lib/**
+      - prebuilds/darwin-*/**
+      - prebuilds/win32-*/**
+  - from: ../../node_modules/node-gyp-build
+    to: ble/node_modules/node-gyp-build
+  - from: ../../node_modules/debug
+    to: ble/node_modules/debug
+  - from: ../../node_modules/ms
+    to: ble/node_modules/ms
+  # echo-net（packages/net の Go。echo の中だけで WireGuard を張る中継口）。OS・CPU ごとに作ったものから、
+  # この配布物の分だけを Resources/net に置く（core の net-relay.ts が探す）。事前に `npm run bundle -w @gnosis-echo/net`
+  - from: ../../packages/net/bin/${os}-${arch}
+    to: net
+    filter:
+      - echo-net
+      - echo-net.exe
+      - THIRD_PARTY_NOTICES.txt
+  # ブラウザ実体(chromium / headless shell / ffmpeg)。
+  # 利用者のPCでダウンロードさせない(外部通信が絞られた社内環境の前提)ため同梱する。
+  # 事前に `npm run stage:browsers -w @gnosis-echo/desktop` で用意する
+  - from: vendor/ms-playwright
+    to: ms-playwright
+# Electron Fuses（実行ファイルに焼き込む機能スイッチ。設計書 6）。
+# 配布物の electron 本体に対してだけ効き、`npm run dev` の electron には影響しない。
+electronFuses:
+  # 残す: ランナー・録画・ログイン・AI の子プロセスは process.execPath を
+  # ELECTRON_RUN_AS_NODE=1 で起動している（main/run-controller.ts ほか）。
+  # 同梱 CLI（設計書 3）も同じ方式。無効化するなら utilityProcess への移行が先。
+  runAsNode: true
+  # 無効化: --inspect / SIGUSR1 で配布アプリにデバッガを繋げないようにする
+  enableNodeCliInspectArguments: false
+  # app.asar の改ざん検知（macOS / Windows）と、asar 以外からアプリコードを読まない設定。
+  # 対象は app.asar（out/ = main・preload・renderer）のみ。Resources/runner などの
+  # extraResources は検証対象外（同梱物のハッシュ検証は別途。設計書 6 の未決事項）。
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # 残す: 社内の TLS 検査プロキシ環境では NODE_EXTRA_CA_CERTS が必要になりうる
+  # （このフューズは NODE_OPTIONS と NODE_EXTRA_CA_CERTS をまとめて切る）
+  enableNodeOptionsEnvironmentVariable: true
+  # 残す: renderer を loadFile(file://) で読んでいる。カスタムプロトコルへ移行したら無効化する
+  grantFileProtocolExtraPrivileges: true
+  # 未署名(identity: null)の mac ビルドはフューズ書き換えで ad-hoc 署名が壊れ、
+  # Apple Silicon で起動できなくなるため、書き換え後に ad-hoc 署名し直す
+  resetAdHocDarwinSignature: true
+
+mac:
+  icon: build/icon.icns
+  target:
+    - dmg
+  # CLI ランチャー。設定の「コマンドライン」から /usr/local/bin にリンクを張る
+  extraResources:
+    - from: resources/bin/gnosis-echo
+      to: bin/gnosis-echo
+  # 署名・公証は未導入(Phase 0 のスコープ外)。identity: null で明示的にスキップする
+  identity: null
+
+win:
+  icon: build/icon.ico
+  target:
+    - nsis      # インストーラ
+    - portable  # インストール不要の単体exe（社内配布で権限が取れない相手向け）
+  # CLI ランチャー。設定の「コマンドライン」からユーザー PATH に resources\bin を足す
+  extraResources:
+    - from: resources/bin/gnosis-echo.cmd
+      to: bin/gnosis-echo.cmd
+  # 署名は electron-builder.config.cjs が環境変数を見て足す（Artifact Signing。docs/release.md）。
+
+nsis:
+  # 既定の Program Files ではなく **ユーザー配下**にインストールする。
+  # 理由が2つある:
+  #   1. 管理者権限を要求しない（社内PCで管理者権限が無い相手にも配れる）
+  #   2. Windows のパス長制限(260文字)を避ける。同梱ブラウザは
+  #      resources/ms-playwright/chromium-<rev>/chrome-win/... と深く、
+  #      Program Files 配下だと上限に当たりやすい
+  perMachine: false
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  icon: build/icons
+  # 省略すると package.json の name（@gnosis-echo/desktop）から作ろうとして、AppImage の組み立てで弾かれる
+  executableName: gnosis-echo
+  # 開発機が Linux/WSL のこともあるため、動作確認用に AppImage も出せるようにしておく
+  target:
+    - AppImage
+  category: Development
+  extraResources:
+    - from: resources/bin/gnosis-echo
+      to: bin/gnosis-echo
+# Windows で mac 用ブラウザを同梱してしまう事故を防ぐための注意:
+# vendor/ms-playwright の中身は **OS ごとに別物**。パッケージを作る OS 上で
+# `npm run stage:browsers -w @gnosis-echo/desktop` を実行すること。
+# CI(.github/workflows/package.yml)では macos / windows のランナーそれぞれで実行している。
+# mac から Windows 版を作るときは `make package-win`（対象 OS 用のブラウザを別の置き場に用意して使う）。
+
+# ワークスペース(モノレポ)の node_modules 収集は不要。実行時依存はすべて
+# out/ にバンドル済みか extraResources で同梱するため、production 依存の解決を切る
+npmRebuild: false

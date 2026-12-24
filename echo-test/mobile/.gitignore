@@ -1,0 +1,5 @@
+# Files written by gnosis-echo that are not committed to git
+# _local/ … settings for this PC only (such as per-branch target URL overrides) and local notes (_local/notes; notes confirmed by a person move to notes/ and into git)
+# runs/   … recordings, traces and screenshots written by older versions (now stored by the app)
+_local/
+runs/

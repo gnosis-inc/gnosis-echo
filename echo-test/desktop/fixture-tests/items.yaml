@@ -1,0 +1,62 @@
+id: items
+title: 作った案件の番号を URL から取り、戻る・進む・再読み込みのあとで開き直す
+purpose: 作った案件の画面に、再読み込み・戻る・進むや別の画面を挟んでも、URL から取った番号で戻れる
+features:
+  - 作った案件に戻る
+nodes:
+  - id: create
+    after: []
+    steps:
+      - action: goto
+        describe: 案件を作る画面を開く
+        path: /items/new
+      - action: click
+        describe: 作るを押す
+        role: button
+        name: 作る
+      - action: expectUrl
+        describe: 作った案件の番号を URL から取る
+        take:
+          name: itemId
+          pattern: /items/(\d+)
+  - id: created
+    after:
+      - create
+    check:
+      confirms: 作った案件に戻る
+      steps:
+        - action: expectText
+          describe: 作った案件が出る
+          role: heading
+          contains: 案件 {{itemId}}
+      causedBy: create
+  - id: nav
+    after:
+      - created
+    steps:
+      - action: reload
+        describe: 再読み込みする
+      - action: goBack
+        describe: 作る画面へ戻る
+      - action: expectUrl
+        describe: 作る画面に戻った
+        contains: /items/new
+      - action: goForward
+        describe: 作った案件へ進む
+      - action: goto
+        describe: 別の画面（トップ）へ移る
+        path: /
+      - action: goto
+        describe: 取った番号で作った案件を開き直す
+        path: /items/{{itemId}}
+  - id: reopened
+    after:
+      - nav
+    check:
+      confirms: 作った案件に戻る
+      steps:
+        - action: expectText
+          describe: 作った案件がまた出る
+          role: heading
+          contains: 案件 {{itemId}}
+      causedBy: nav

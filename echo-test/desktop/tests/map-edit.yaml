@@ -1,0 +1,169 @@
+id: map-edit
+title: 遷移図に人が画面を足し、名前とパスを直し、画面どうしを線でつなぎ、消せる
+purpose: 探検していない画面でも、人が遷移図に画面を描いて名前・パスを付け、移動の線を引いて画面遷移図として使える
+features:
+  - 遷移図
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先の設定の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: click
+        describe: 「遷移図を開く」を押す
+        role: button
+        name: 遷移図を開く
+        exact: true
+  - id: add-first
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 上の「画面を足す」を押す
+        role: button
+        name: 画面を足す
+        exact: true
+      - action: fill
+        describe: 画面の名前の欄に「設計中の注文画面」と入れる
+        role: textbox
+        name: 画面の名前
+        value: 設計中の注文画面
+      - action: press
+        describe: Enter で名前を決める
+        role: textbox
+        name: 画面の名前
+        key: Enter
+      - action: fill
+        describe: 画面のパスの欄に「orders/new」と入れる
+        role: textbox
+        name: 画面のパス
+        value: orders/new
+      - action: press
+        describe: Enter でパスを決める
+        role: textbox
+        name: 画面のパス
+        key: Enter
+  - id: first-saved
+    after:
+      - add-first
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectValue
+          describe: 画面の名前が「設計中の注文画面」になっている
+          role: textbox
+          name: 画面の名前
+          value: 設計中の注文画面
+        - action: expectValue
+          describe: パスは先頭に / が付いて「/orders/new」になっている
+          role: textbox
+          name: 画面のパス
+          value: /orders/new
+      causedBy: add-first
+  - id: add-second
+    after:
+      - first-saved
+    steps:
+      - action: click
+        describe: もう一度「画面を足す」を押す
+        role: button
+        name: 画面を足す
+        exact: true
+      - action: fill
+        describe: 画面の名前の欄に「注文の完了」と入れる
+        role: textbox
+        name: 画面の名前
+        value: 注文の完了
+      - action: press
+        describe: Enter で名前を決める
+        role: textbox
+        name: 画面の名前
+        key: Enter
+  - id: connect
+    after:
+      - add-second
+    steps:
+      - action: select
+        describe: 「行き先を足す」で「設計中の注文画面」を選んで線を引く
+        role: combobox
+        name: 行き先を足す
+        value: 設計中の注文画面
+  - id: connected
+    after:
+      - connect
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectValue
+          describe: 「ここから行ける」に、行き先が「設計中の注文画面」の移動が並ぶ
+          role: combobox
+          name: 行き先
+          exact: true
+          value: → 設計中の注文画面
+        - action: expectValue
+          describe: 押すものは、まだ要素の無い画面なので「URL を開く」になっている
+          role: combobox
+          name: 押すもの
+          value: URL を開く
+        - action: expectValue
+          describe: 移動の名前は行き先の名前から付いている
+          role: textbox
+          name: 移動の名前
+          value: 設計中の注文画面 へ
+      causedBy: connect
+  - id: remove
+    after:
+      - connected
+    steps:
+      - action: click
+        describe: 「画面を消す」を押す
+        role: button
+        name: 画面を消す
+        exact: true
+      - action: click
+        describe: 「本当に消す」を押して「注文の完了」を消す
+        role: button
+        name: 本当に消す
+        exact: true
+  - id: removed
+    after:
+      - remove
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectHidden
+          describe: 消した画面の詳しい情報（名前の欄）は閉じている
+          role: textbox
+          name: 画面の名前
+      causedBy: remove

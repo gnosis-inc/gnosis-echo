@@ -1,0 +1,147 @@
+id: middle-click-close-target
+title: テスト先の名前を中ボタンで押すと、そのテスト先だけ閉じる
+purpose: 開いたテスト先を左の欄から 1 つずつ片付けられることを確かめる（#1555）。登録は残り、左上のアイコンからまた開ける
+features:
+  - プロジェクトを開く
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: two
+    after:
+      - open
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 足したテスト先が前に出ている
+          selector: .bside-target[aria-current="true"] .stree-name[title="127.0.0.1"]
+        - action: expectVisible
+          describe: 元のテスト先も左の欄に並んでいる
+          selector: .bside-target .stree-name[title="fixture-target"]
+      causedBy: open
+  - id: close-current
+    after:
+      - two
+    steps:
+      - action: click
+        describe: 前に出しているテスト先の名前を中ボタンで押す
+        role: button
+        name: 127.0.0.1
+        exact: true
+        button: middle
+  - id: moved
+    after:
+      - close-current
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 残ったテスト先が前に出る
+          selector: .bside-target[aria-current="true"] .stree-name[title="fixture-target"]
+        - action: expectHidden
+          describe: 閉じたテスト先は左の欄から消える
+          selector: .bside-target .stree-name[title="127.0.0.1"]
+        - action: expectVisible
+          describe: 登録は残り、左上のアイコンは出たまま
+          role: button
+          name: 127.0.0.1に切り替える
+      causedBy: close-current
+  - id: reopen
+    after:
+      - moved
+    steps:
+      - action: click
+        describe: 閉じたテスト先をアイコンから開き直す
+        role: button
+        name: 127.0.0.1に切り替える
+  - id: reopened
+    after:
+      - reopen
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 開き直したテスト先が前に出る
+          selector: .bside-target[aria-current="true"] .stree-name[title="127.0.0.1"]
+      causedBy: reopen
+  - id: close-behind
+    after:
+      - reopened
+    steps:
+      - action: click
+        describe: 前に出していないテスト先の名前を中ボタンで押す
+        role: button
+        name: fixture-target
+        exact: true
+        button: middle
+  - id: stays
+    after:
+      - close-behind
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectHidden
+          describe: 前に出していないテスト先だけが消える
+          selector: .bside-target .stree-name[title="fixture-target"]
+        - action: expectVisible
+          describe: 前に出しているテスト先はそのまま
+          selector: .bside-target[aria-current="true"] .stree-name[title="127.0.0.1"]
+      causedBy: close-behind
+  - id: close-last
+    after:
+      - stays
+    steps:
+      - action: click
+        describe: 最後のテスト先の名前を中ボタンで押す
+        role: button
+        name: 127.0.0.1
+        exact: true
+        button: middle
+  - id: none
+    after:
+      - close-last
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectHidden
+          describe: 左の欄に開いているテスト先が無くなる
+          selector: .bside-target
+        - action: expectVisible
+          describe: アイコンは残っている
+          role: button
+          name: fixture-targetに切り替える
+      causedBy: close-last

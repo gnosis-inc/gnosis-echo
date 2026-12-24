@@ -1,0 +1,17 @@
+#!/bin/sh
+# gnosis-echo の CLI（Linux 向けの配布物 gnosis-echo-cli-<版>-linux-x64.tar.gz）。
+# 同じ配布物の lib/cli.cjs を、PATH の node（22.13 以降）で動かす。GNOSIS_ECHO_NODE で node を選べる。
+# 作り方は packages/cli/scripts/pack-linux.mjs、CI での使い方は https://gnosis-echo.com/help/cli/
+set -e
+self=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)
+node=${GNOSIS_ECHO_NODE:-node}
+if ! command -v "$node" >/dev/null 2>&1; then
+  echo "gnosis-echo: Node.js 22.13 以降が要ります（node が見つかりません） / Node.js 22.13+ is required (node not found)" >&2
+  exit 2
+fi
+if ! "$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 13) ? 0 : 1)'; then
+  echo "gnosis-echo: Node.js 22.13 以降が要ります（今は $("$node" -v)） / Node.js 22.13+ is required (found $("$node" -v))" >&2
+  exit 2
+fi
+GNOSIS_ECHO_PLAIN_NODE=1 exec "$node" "$root/lib/cli.cjs" "$@"

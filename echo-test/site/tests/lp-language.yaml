@@ -1,0 +1,38 @@
+id: lp-language
+title: LP を英語に切り替える
+purpose: 日本語の LP から「English」で英語の LP に移れる
+features:
+  - 英語の LP
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+      - action: expectVisible
+        describe: 日本語の見出しが出ている
+        role: heading
+        name: 変更を、AI と理解する
+  - id: switch
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 上の「English」を押す
+        role: link
+        name: English
+  - id: english
+    after:
+      - switch
+    check:
+      confirms: 英語の LP
+      steps:
+        - action: expectUrl
+          describe: URL が /en/ になっている
+          contains: /en/
+        - action: expectVisible
+          describe: 英語の見出しが出ている
+          role: heading
+          name: Understand changes
+      causedBy: switch

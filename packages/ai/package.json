@@ -1,0 +1,26 @@
+{
+  "name": "@gnosis-echo/ai",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "gnosis-echo の AI まわり（AI の呼び出し・指示文・テストの実行中の判断）。アプリと CLI が使う",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && tsc -p tsconfig.test.json && node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.0",
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@anthropic-ai/vertex-sdk": "^1.2.2",
+    "@gnosis-echo/core": "*",
+    "google-auth-library": "^10.9.1",
+    "openai": "^7.77.0",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

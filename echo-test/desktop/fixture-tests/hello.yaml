@@ -1,0 +1,27 @@
+id: hello
+title: 試験のサイトを開く
+purpose: 試験のサイトが開き、押すと結果が出る
+features:
+  - 試験のサイト
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試験のサイトを開く
+        path: /
+      - action: click
+        describe: 押すを押す
+        role: button
+        name: 押す
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 試験のサイト
+      steps:
+        - action: expectText
+          describe: 押した結果が出ている
+          text: 押された
+          contains: 押された
+      causedBy: open

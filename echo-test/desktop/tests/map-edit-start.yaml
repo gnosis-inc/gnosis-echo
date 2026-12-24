@@ -1,0 +1,107 @@
+id: map-edit-start
+title: 開始画面は「画面を消す」を押しても消えず、理由が出る
+purpose: ほかに画面があるとき、開始画面を消そうとすると消さずに「先に別の画面を開始画面にする」と理由を出す
+features:
+  - 遷移図
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先の設定の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: click
+        describe: 「遷移図を開く」を押す
+        role: button
+        name: 遷移図を開く
+        exact: true
+  - id: add-two
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 「画面を足す」を押す
+        role: button
+        name: 画面を足す
+        exact: true
+      - action: fill
+        describe: 名前を「前からある画面」にする
+        role: textbox
+        name: 画面の名前
+        value: 前からある画面
+      - action: press
+        describe: Enter で名前を決める
+        role: textbox
+        name: 画面の名前
+        key: Enter
+      - action: click
+        describe: もう一度「画面を足す」を押す
+        role: button
+        name: 画面を足す
+        exact: true
+      - action: fill
+        describe: 名前を「新しい開始画面」にする
+        role: textbox
+        name: 画面の名前
+        value: 新しい開始画面
+      - action: press
+        describe: Enter で名前を決める
+        role: textbox
+        name: 画面の名前
+        key: Enter
+      - action: click
+        describe: この画面を開始画面にする
+        role: button
+        name: 開始画面にする
+        exact: true
+      - action: click
+        describe: 開始画面になった画面の「画面を消す」を押す
+        role: button
+        name: 画面を消す
+        exact: true
+  - id: refused
+    after:
+      - add-two
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectText
+          describe: 開始画面は消せない理由が出る
+          text: 開始画面は消せません
+          contains: 開始画面は消せません
+        - action: expectValue
+          describe: 開始画面は消えずに開いたまま
+          role: textbox
+          name: 画面の名前
+          value: 新しい開始画面
+      causedBy: add-two

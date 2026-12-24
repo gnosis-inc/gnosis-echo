@@ -1,0 +1,95 @@
+id: task-write
+title: 「タスク」で Issue を作り、着手中へ動かす
+purpose: タスクの画面から Issue を作ると未着手の列に出て、「操作」から着手中へ動かすと自分が担当に入る（#1489。試験の偽の GitHub API に当てる）
+features:
+  - タスク
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「タスク」を押す
+        role: button
+        name: タスク
+        exact: true
+  - id: create
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 「Issue を作る」を押す
+        role: button
+        name: Issue を作る
+        exact: true
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: Issue の題
+        value: 画面の文字が重なる
+      - action: fill
+        describe: 本文を書く
+        role: textbox
+        name: Issue の本文
+        value: 設定の画面で保存ボタンと文字が重なる
+      - action: click
+        describe: 「作る」を押す
+        role: button
+        name: 作る
+        exact: true
+  - id: created
+    after:
+      - create
+    check:
+      confirms: タスク
+      steps:
+        - action: expectVisible
+          describe: 作った Issue のカードに操作のボタンが出る
+          role: button
+          name: "操作: 画面の文字が重なる"
+          exact: true
+      causedBy: create
+  - id: move
+    after:
+      - created
+    steps:
+      - action: click
+        describe: カードの「操作」を開く
+        role: button
+        name: "操作: 画面の文字が重なる"
+        exact: true
+      - action: click
+        describe: 着手中へ動かす
+        role: button
+        name: 自分が着手する
+        exact: true
+  - id: moved
+    after:
+      - move
+    check:
+      confirms: タスク
+      steps:
+        - action: expectVisible
+          describe: 着手中に移り、戻す先が未着手になる
+          role: button
+          name: 未着手へ戻す
+          exact: true
+        - action: expectVisible
+          describe: 自分が担当に入る
+          text: "@tester"
+      causedBy: move

@@ -1,0 +1,48 @@
+id: task-board
+title: 「タスク」で Issue・PR のボードを開く
+purpose: 左の「タスク」で Issue・PR の 4 列のボードが出る
+features:
+  - タスク
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「タスク」を押す
+        role: button
+        name: タスク
+        exact: true
+  - id: board
+    after:
+      - open
+    check:
+      confirms: タスク
+      steps:
+        - action: expectVisible
+          describe: 未着手の列が出ている
+          role: heading
+          name: 未着手
+        - action: expectVisible
+          describe: レビュー待ちの列が出ている
+          role: heading
+          name: レビュー待ち
+        - action: expectVisible
+          describe: カードに本文の書き出しが出る
+          text: 列を増やすと右端まで動かさないと見えない
+      causedBy: open

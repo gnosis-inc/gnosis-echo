@@ -1,0 +1,62 @@
+id: diff-back-to-browser
+title: git の差分を閉じると、開く前のブラウザに戻る
+purpose: ブラウザを見ているときに開いた差分を閉じると、遷移図でなく見ていたブラウザに戻る（#1544）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open-diff
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左のテスト先の見出しの git を押す
+        selector: '[data-tool="git"]'
+      - action: click
+        describe: 変更のあるファイルを押して差分を開く
+        page: about:blank#echo-tools
+        selector: .gx-file >> nth=0
+  - id: diff-shown
+    after:
+      - open-diff
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 差分が本文に出ている
+          selector: main .gd-head
+      causedBy: open-diff
+  - id: back
+    after:
+      - diff-shown
+    steps:
+      - action: click
+        describe: 差分の「← 戻る」を押す
+        selector: main .gd-head button.link
+  - id: browser-again
+    after:
+      - back
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 本文がブラウザに戻っている
+          selector: "[data-nav=browser][aria-current=page]"
+        - action: expectHidden
+          describe: 遷移図は出ていない
+          selector: main.stage-map
+      causedBy: back

@@ -1,0 +1,149 @@
+id: review-side-panel
+title: AI の確認を開くと、道具の窓に今の状態・画面の一覧・選んだ画面の中身が見える
+purpose: 変更の「AI のタブを見る」で AI
+  の確認のタブを開くと、道具の窓の一番上に結果ごとの数と続けるボタン、その下にいつも見える画面の一覧、選んだ画面の AI
+  が見たことが出る。一覧で別の画面を押すと、その画面の中身に変わる。開いたままのタブで押し直しても、AI の確認の結果が出る
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: AI の確認がある最初のコミットを開く
+        role: button
+        name: 最初
+        exact: true
+      - action: click
+        describe: AI のタブを見るを押す
+        role: button
+        name: AI のタブを見る
+  - id: opened
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 一番上に結果ごとの数が出ている
+          selector: "[data-review-summary] .review-count.is-different"
+          page: about:blank#echo-tools
+        - action: expectVisible
+          describe: 続きから確認させるボタンが一番上にある
+          selector: "[data-review-summary] button:has-text('AI に続きから確認させる')"
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 確かめる画面 3 つが一覧に並んでいる
+          selector: .review-target-list button
+          count: 3
+          page: about:blank#echo-tools
+        - action: expectVisible
+          describe: 最初の画面「設定」で見たこと（最後の判断の結果）が出ている
+          selector: .review-target-detail[aria-label='設定'] .review-observed
+          page: about:blank#echo-tools
+      causedBy: open
+  - id: pick
+    after:
+      - opened
+    steps:
+      - action: click
+        describe: 一覧の「プロフィール」を押す
+        selector: .review-target-list button:has-text('プロフィール')
+        page: about:blank#echo-tools
+  - id: picked
+    after:
+      - pick
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 選んだ画面「プロフィール」の中身に変わる
+          role: region
+          name: プロフィール
+          exact: true
+          page: about:blank#echo-tools
+        - action: expectHidden
+          describe: 前の画面「設定」の中身は消える
+          selector: .review-target-detail[aria-label='設定']
+          page: about:blank#echo-tools
+      causedBy: pick
+  - id: reopen
+    after:
+      - picked
+    steps:
+      - action: click
+        describe: 道具の窓の「‹」で確認項目へ戻る（タブから AI の確認を外す）
+        role: button
+        name: 結果を記録する確認項目
+        exact: true
+        page: about:blank#echo-tools
+      - action: click
+        describe: 変更の画面に戻る
+        selector: "[data-nav=change]"
+      - action: click
+        describe: もう一度 AI のタブを見るを押す（タブは開いたまま。変更の画面は最初のコミットを開いたまま）
+        role: button
+        name: AI のタブを見る
+  - id: reopened
+    after:
+      - reopen
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 開いていたタブでも、道具の窓に AI の確認の数が出る（空の確認項目にならない）
+          selector: "[data-review-summary] .review-counts"
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 確かめる画面 3 つが一覧に並んでいる
+          selector: .review-target-list button
+          count: 3
+          page: about:blank#echo-tools
+      causedBy: reopen
+  - id: tidy
+    after:
+      - reopened
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: AI の確認のタブを閉じる（後のテストに並びを持ち越さない）
+        role: button
+        name: タブを閉じる
+      - action: click
+        describe: 残りのタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy

@@ -1,0 +1,11 @@
+#!/bin/sh
+# gnosis-echo の CLI が使うブラウザを、同梱の playwright（CLI と同じ版）で入れる。
+#   install-browsers --with-deps chromium   # CI（ubuntu）。OS の部品も apt で入れる（sudo が要る）
+#   install-browsers                        # 引数なしは chromium だけ
+# 置き場所は playwright の既定（~/.cache/ms-playwright）か PLAYWRIGHT_BROWSERS_PATH。run のときも同じ値にする
+set -e
+self=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)
+node=${GNOSIS_ECHO_NODE:-node}
+if [ "$#" -eq 0 ]; then set -- chromium; fi
+exec "$node" "$root/lib/node_modules/playwright/cli.js" install "$@"

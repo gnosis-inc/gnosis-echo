@@ -1,0 +1,82 @@
+id: target-menu-switch
+title: テスト先の見出しでメニューキーを押し、別のテスト先へ切り替える
+purpose: テスト先が2件あるときに Shift+F10 で切り替え先の一覧を選べることを確認する
+features:
+  - プロジェクトを開く
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 新しいテスト先の見出しが出ている
+          role: heading
+          name: 新しいテスト先
+      causedBy: open
+  - id: switch
+    after:
+      - shown
+    steps:
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+      - action: press
+        describe: 2件目の見出しでメニューを開く
+        role: button
+        name: 127.0.0.1
+        exact: true
+        key: Shift+F10
+      - action: click
+        describe: 切り替え先を表示する
+        role: menuitem
+        name: テスト先を切り替える
+      - action: click
+        describe: 元のテスト先を選ぶ
+        role: menuitem
+        name: fixture-target
+        exact: true
+  - id: switched
+    after:
+      - switch
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先が選ばれた
+          selector: .bside-target[aria-current="true"] .stree-name[title="fixture-target"]
+      causedBy: switch

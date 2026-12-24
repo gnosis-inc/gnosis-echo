@@ -1,0 +1,13 @@
+{
+  "name": "@gnosis-echo/net",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "echo-net: echo の中だけで WireGuard を張り、127.0.0.1 の合言葉つきの中継口から VPN の中へ通す同梱プログラム（Go）",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "bundle": "node build.mjs --all",
+    "test": "node test.mjs"
+  }
+}

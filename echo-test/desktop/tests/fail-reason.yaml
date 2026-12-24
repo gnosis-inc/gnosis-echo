@@ -1,0 +1,118 @@
+id: fail-reason
+title: 落ちたテストの理由と証拠を見る
+purpose: わざと落ちるテストを流すと、落ちたと分かり、どの手で落ちたかと理由の分類・録画が見られる
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 落ちる試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 無い文字
+      - action: click
+        describe: 落ちる試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: back-to-list
+    after:
+      - run
+    steps:
+      - action: expectText
+        describe: 通知に終わったと出るまで待つ
+        timeoutMs: 120000
+        selector: '[data-testid="run-bar"]'
+        contains: 終了
+        page: about:blank#echo-notice
+      - action: click
+        describe: 左の欄のテストの一覧に戻る
+        role: button
+        name: テスト
+        exact: true
+  - id: listed
+    after:
+      - back-to-list
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 結果が出ている
+          timeoutMs: 120000
+          role: button
+          name: 結果
+        - action: expectVisible
+          describe: 落ちた理由の分類が出ている
+          text: 確認の不一致
+      causedBy: run
+  - id: open-result
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 結果を開く
+        role: button
+        name: 結果
+        exact: true
+  - id: shown
+    after:
+      - open-result
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 結果が失敗と出ている
+          text: 失敗
+          exact: true
+        - action: expectVisible
+          describe: 落ちた手が分かる
+          text: × 無い文字が出ている
+        - action: expectVisible
+          describe: 録画が見られる
+          selector: video
+        - action: expectVisible
+          describe: trace を開く入口がある
+          role: button
+          name: trace を開く
+        - action: expectHidden
+          describe: 試験のテスト先の手元のパスが出ていない
+          text: .fixture
+        - action: expectHidden
+          describe: 使い捨ての HOME のパスが出ていない
+          text: gnosis-echo-dogfood
+        - action: expectHidden
+          describe: ほかのテストと共有していない節で落ちたので、共有部分の失敗とは出ていない
+          text: 共有部分
+      causedBy: open-result

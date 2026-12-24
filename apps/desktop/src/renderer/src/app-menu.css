@@ -1,0 +1,79 @@
+/* Windows / Linux のヘッダーの ☰ から開くアプリメニュー（Zed と同じく自前で描く） */
+.appmenu {
+  position: relative;
+  flex: 0 0 auto;
+}
+.am-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  min-width: 220px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(20, 30, 50, 0.16);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+.am-list.sub {
+  top: -5px;
+  left: calc(100% + 2px);
+}
+.am-row {
+  position: relative;
+}
+.am-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.am-item:not(:disabled):hover,
+.am-item.on {
+  background: var(--panel2);
+}
+.am-item:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.am-check {
+  width: 14px;
+  text-align: center;
+  color: var(--accent);
+}
+.am-label {
+  flex: 1 1 auto;
+}
+.am-key {
+  margin-left: 24px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.am-arrow {
+  color: var(--muted);
+}
+.am-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+/* ページの上に重ねた view の中（OverPage）。view はボタンの下から敷いているので、左上がボタンの左下 */
+body.over .appmenu-host > div {
+  position: absolute;
+  inset: 0;
+}
+body.over .appmenu-host > div > .am-list {
+  top: 6px;
+}

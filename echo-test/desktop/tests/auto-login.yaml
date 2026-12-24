@@ -1,0 +1,217 @@
+id: auto-login
+title: 保存したログインと認証アプリの鍵で入る
+purpose: 一度ログインすると、次からはパスワードと認証コードが自動で入ってログインできる
+features:
+  - 自動ログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: first-login
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のログイン画面の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/login
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: ユーザー名を入れる
+        page: 127.0.0.1:4390/login
+        role: textbox
+        name: ユーザー名
+        value: tester
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/login
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: 127.0.0.1:4390/login
+        role: button
+        name: ログイン
+        exact: true
+  - id: register-key
+    after:
+      - first-login
+    steps:
+      - action: click
+        describe: 認証アプリの鍵を手で入れる
+        page: about:blank#echo-tools
+        role: button
+        name: 鍵を手で入れる
+      - action: fill
+        describe: サイトの URL を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: サイトの URL
+        value: http://127.0.0.1:4390
+      - action: fill
+        describe: ログイン ID を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: ログイン ID
+        value: tester
+      - action: fill
+        describe: 認証アプリの鍵を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: 認証アプリの鍵
+        value: JBSWY3DPEHPK3PXP
+      - action: click
+        describe: 鍵を登録する
+        page: about:blank#echo-tools
+        role: button
+        name: 入れる
+        exact: true
+  - id: type-code
+    after:
+      - register-key
+    steps:
+      - action: click
+        describe: 認証アプリのコードを入れる
+        page: about:blank#echo-tools
+        role: button
+        name: コードを入れる
+        exact: true
+      - action: expectVisible
+        describe: 認証コードの欄に 6 桁が入るまで待つ（コードの切り替わりを待つことがある）
+        timeoutMs: 60000
+        page: 127.0.0.1:4390/mfa
+        selector: input[name=code]:valid
+      - action: click
+        describe: 認証コードを確認する
+        page: 127.0.0.1:4390/mfa
+        role: button
+        name: 確認
+        exact: true
+  - id: logged-in
+    after:
+      - type-code
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: ログインできて、ようこそが出ている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectVisible
+          describe: ログインが保存された（アカウントに「ログインを忘れる」が出る）
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          text: ログインを忘れる
+          exact: true
+      causedBy: type-code
+  - id: stale-code-page
+    after:
+      - logged-in
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のサイトのトップの URL を入れる（いまのタブをようこその画面から外す）
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: テスト先の ⋯ を押す
+        role: button
+        name: fixture-targetのメニュー
+      - action: click
+        describe: 新しいタブを選ぶ
+        role: menuitem
+        name: 新しいタブ
+        exact: true
+      - action: click
+        describe: 新しいタブの URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログインが切れたままコードの画面を開く URL を入れる（開き直したタブがコードの画面のまま戻ってきたときと同じ）
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/logout-mfa
+      - action: press
+        describe: 開く（コードの画面が一瞬出て、ログイン画面に戻される）
+        role: textbox
+        name: URL
+        key: Enter
+  - id: stale-auto-in
+    after:
+      - stale-code-page
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: コードの画面からログイン画面に戻されても、続けて保存したログインで入れている（1 分待たされない）
+          timeoutMs: 50000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectHidden
+          describe: echo がログインできたことを見届けて「ログインしています」が消える（見届ける前にログアウトしない）
+          timeoutMs: 30000
+          page: about:blank#echo-notice
+          text: ログインしています
+          exact: true
+      causedBy: stale-code-page
+  - id: logout
+    after:
+      - stale-auto-in
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログアウトの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/logout
+      - action: press
+        describe: 開く（ログアウトしてログイン画面に戻る）
+        role: textbox
+        name: URL
+        key: Enter
+  - id: auto-in
+    after:
+      - logout
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 何も入れなくても、保存したログインと認証アプリの鍵で入れている
+          timeoutMs: 60000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+      causedBy: logout

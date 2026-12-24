@@ -1,0 +1,114 @@
+id: chat-runs-echo
+title: 会話の AI が echo の設定を変え、テストを走らせて結果を返す
+purpose: 会話で頼むと、AI が echo 自身の機能（設定・テストの実行）を使い、終わるまで待って結果を返す（#1563）
+features:
+  - 会話
+  - テストの実行
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: ask
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 設定の変更とテストの実行、設定を戻すところまでを頼む
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 同時に走らせる数を 2 にして、hello のテストを流して。終わったら 1 に戻して
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+    cleanup:
+      - action: click
+        describe: テストの実行で開いたタブを閉じる（テスト先のタブの並びに残し、次のテストに持ち越さない）
+        selector: .bside-tab-item:has(.bside-tab-name[title="http://127.0.0.1:4390/"])
+          .bside-tab-close
+  - id: replied
+    after:
+      - ask
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: 設定を変え、テストが成功し、設定を戻し、画面の機能も呼べたと返事が出る
+          timeoutMs: 120000
+          page: about:blank#echo-chat
+          text: 設定は変えました。hello は成功しました。設定は戻しました。窓は出ています
+      causedBy: ask
+  - id: ran
+    after:
+      - replied
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: アプリの中でテストが走り、終わった結果が帯に出ている
+          page: about:blank#echo-notice
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+      causedBy: ask

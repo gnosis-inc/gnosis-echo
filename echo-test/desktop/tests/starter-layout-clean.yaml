@@ -1,0 +1,125 @@
+id: starter-layout-clean
+title: 崩れていない画面で初期テストが通る
+purpose: 装飾の重なり（aria-hidden）と意図した無効の矢印だけがある画面では、初期テストが成功になる（#1435）
+features:
+  - 初期テスト
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: create
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: fill
+        describe: 試験のサイトの崩れていない画面の URL を入れる
+        selector: input.add-url
+        value: http://127.0.0.1:4390/clean-layout
+      - action: click
+        describe: 新しいテスト先を始める
+        role: button
+        name: 始める
+        exact: true
+  - id: run
+    after:
+      - create
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 初期テストに絞る
+        role: textbox
+        name: テストを探す
+        value: 押せないボタンや文字の重なり
+      - action: click
+        describe: 初期テストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: back-to-list
+    after:
+      - run
+    steps:
+      - action: expectText
+        describe: 通知に終わったと出るまで待つ
+        timeoutMs: 120000
+        selector: '[data-testid="run-bar"]'
+        contains: 終了
+        page: about:blank#echo-notice
+      - action: click
+        describe: 左の欄のテストの一覧に戻る
+        role: button
+        name: テスト
+        exact: true
+  - id: listed
+    after:
+      - back-to-list
+    check:
+      confirms: 初期テスト
+      steps:
+        - action: expectVisible
+          describe: 結果が出ている
+          timeoutMs: 120000
+          role: button
+          name: 結果
+      causedBy: run
+  - id: open-result
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 結果を開く
+        role: button
+        name: 結果
+        exact: true
+  - id: shown
+    after:
+      - open-result
+    check:
+      confirms: 初期テスト
+      steps:
+        - action: expectVisible
+          describe: 結果が成功と出ている
+          text: 成功
+          exact: true
+      causedBy: open-result

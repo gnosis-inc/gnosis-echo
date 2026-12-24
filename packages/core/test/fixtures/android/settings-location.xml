@@ -1,0 +1,79 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy class="hierarchy" width="1080" height="2400">
+  <android.widget.FrameLayout class="android.widget.FrameLayout" clickable="false" enabled="true" bounds="[0,0][1080,2400]" displayed="true">
+    <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[0,0][1080,2400]" displayed="true">
+      <android.widget.FrameLayout class="android.widget.FrameLayout" resource-id="android:id/content" clickable="false" enabled="true" bounds="[0,0][1080,2400]" displayed="true">
+        <android.widget.ScrollView class="android.widget.ScrollView" resource-id="com.android.settings:id/content_parent" clickable="false" enabled="true" scrollable="true" bounds="[0,74][1080,2337]" displayed="true">
+          <android.widget.LinearLayout class="android.widget.LinearLayout" resource-id="com.android.settings:id/app_bar" clickable="false" enabled="true" bounds="[0,74][1080,221]" displayed="true">
+            <android.widget.FrameLayout class="android.widget.FrameLayout" content-desc="Location services" resource-id="com.android.settings:id/collapsing_toolbar" clickable="false" enabled="true" bounds="[0,74][1080,221]" displayed="true">
+              <android.view.ViewGroup class="android.view.ViewGroup" resource-id="com.android.settings:id/action_bar" clickable="false" enabled="true" bounds="[0,74][1080,221]" displayed="true">
+                <android.widget.ImageButton class="android.widget.ImageButton" content-desc="Navigate up" clickable="true" enabled="true" bounds="[0,74][147,221]" displayed="true"/>
+                <android.view.View class="android.view.View" clickable="false" enabled="true" bounds="[189,74][1080,221]" displayed="true"/>
+              </android.view.ViewGroup>
+            </android.widget.FrameLayout>
+          </android.widget.LinearLayout>
+          <android.widget.FrameLayout class="android.widget.FrameLayout" resource-id="com.android.settings:id/content_frame" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+            <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+              <android.widget.FrameLayout class="android.widget.FrameLayout" resource-id="com.android.settings:id/main_content" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+                <android.widget.LinearLayout class="android.widget.LinearLayout" resource-id="com.android.settings:id/container_material" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+                  <android.widget.FrameLayout class="android.widget.FrameLayout" resource-id="android:id/list_container" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+                    <androidx.recyclerview.widget.RecyclerView class="androidx.recyclerview.widget.RecyclerView" resource-id="com.android.settings:id/recycler_view" clickable="false" enabled="true" bounds="[0,221][1080,1869]" displayed="true">
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,221][1080,427]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,221][1038,427]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Crisis Alerts" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,263][349,334]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="On" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,334][1038,385]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,427][1080,633]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,427][1038,633]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Earthquake alerts" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,469][477,540]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="On" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,540][1038,591]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,633][1080,839]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,633][1038,839]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Google Location Sharing" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,675][640,746]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Off" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,746][1038,797]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,839][1080,1045]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,839][1038,1045]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Location Accuracy" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,881][500,952]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Off" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,952][1038,1003]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,1045][1080,1251]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,1045][1038,1251]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Timeline" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,1087][265,1158]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Tap to manage" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,1158][1038,1209]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,1251][1080,1457]" displayed="true">
+                        <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="false" enabled="true" bounds="[63,1251][1038,1457]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Trusted places" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,1293][411,1364]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Tap to manage" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,1364][1038,1415]" displayed="true"/>
+                        </android.widget.LinearLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,1457][1080,1663]" displayed="true">
+                        <android.widget.RelativeLayout class="android.widget.RelativeLayout" clickable="false" enabled="true" bounds="[63,1457][1038,1663]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Wi‑Fi scanning" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,1499][407,1570]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Off" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,1570][114,1621]" displayed="true"/>
+                        </android.widget.RelativeLayout>
+                      </android.widget.LinearLayout>
+                      <android.widget.LinearLayout class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[0,1663][1080,1869]" displayed="true">
+                        <android.widget.RelativeLayout class="android.widget.RelativeLayout" clickable="false" enabled="true" bounds="[63,1663][1038,1869]" displayed="true">
+                          <android.widget.TextView class="android.widget.TextView" text="Bluetooth scanning" resource-id="android:id/title" clickable="false" enabled="true" bounds="[63,1705][516,1776]" displayed="true"/>
+                          <android.widget.TextView class="android.widget.TextView" text="Off" resource-id="android:id/summary" clickable="false" enabled="true" bounds="[63,1776][114,1827]" displayed="true"/>
+                        </android.widget.RelativeLayout>
+                      </android.widget.LinearLayout>
+                    </androidx.recyclerview.widget.RecyclerView>
+                  </android.widget.FrameLayout>
+                </android.widget.LinearLayout>
+              </android.widget.FrameLayout>
+            </android.widget.LinearLayout>
+          </android.widget.FrameLayout>
+        </android.widget.ScrollView>
+      </android.widget.FrameLayout>
+    </android.widget.LinearLayout>
+  </android.widget.FrameLayout>
+</hierarchy>

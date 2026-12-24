@@ -1,0 +1,140 @@
+id: vpn-stop
+title: VPN の接続がつながらないテスト先では、テストを始めずに理由を出す
+purpose: 貼って取り込んだ接続をテスト先の「VPN 接続」に選ぶと実行がその接続を通り、相手が答えなければテストを始めずに理由が出る（#1141）
+features:
+  - VPN の接続
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: import
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: 設定の「VPN」を開く
+        role: button
+        name: VPN
+        exact: true
+      - action: fill
+        describe: 接続の名前を入れる
+        role: textbox
+        name: 接続の名前
+        value: silent-vpn
+      - action: fill
+        describe: 誰も待っていない入口の WireGuard の設定を貼る
+        role: textbox
+        name: 接続の設定の中身
+        value: |
+          [Interface]
+          PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          Address = 10.99.0.2/32
+
+          [Peer]
+          PublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=
+          Endpoint = 127.0.0.1:9
+          AllowedIPs = 10.99.0.0/24
+      - action: click
+        describe: 貼った中身を取り込む
+        role: button
+        name: 貼った中身を取り込む
+  - id: imported
+    after:
+      - import
+    check:
+      confirms: VPN の接続
+      steps:
+        - action: expectVisible
+          describe: 取り込んだ接続が一覧に出る
+          text: silent-vpn
+      causedBy: import
+  - id: choose
+    after:
+      - imported
+    steps:
+      - action: click
+        describe: テスト先の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: select
+        describe: VPN 接続に取り込んだ接続を選ぶ
+        role: combobox
+        name: VPN 接続
+        value: silent-vpn
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトを開く
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: select
+        describe: VPN 接続を通常の接続に戻す（ほかのテストのテスト先を変えたままにしない）
+        role: combobox
+        name: VPN 接続
+        value: 通常の接続
+  - id: stopped
+    after:
+      - choose
+    check:
+      confirms: VPN の接続
+      steps:
+        - action: expectVisible
+          describe: テストを始めずに、接続の名前と理由が出る
+          timeoutMs: 60000
+          text: 接続を使えないので、テストを始めません
+      causedBy: choose

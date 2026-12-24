@@ -1,0 +1,60 @@
+id: connections-one-screen
+title: AI と外部サービスの接続を 1 つの画面で扱う
+purpose: 設定の接続の画面に AI の接続と外部サービスが並び、サービスアカウントの欄は押したときに開く
+features:
+  - 接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: form
+    after:
+      - open
+    steps:
+      - action: click
+        describe: Google Drive のサービスアカウントの欄を開く
+        role: button
+        name: サービスアカウント
+  - id: shown
+    after:
+      - form
+    check:
+      confirms: 接続
+      steps:
+        - action: expectVisible
+          describe: 同じ画面に AI の接続を足すボタンがある
+          role: button
+          name: ＋ 接続を追加
+        - action: expectVisible
+          describe: 外部サービスの見出しが出ている
+          role: heading
+          name: 外部サービス
+        - action: expectVisible
+          describe: サービスアカウントを入れる欄が開いている
+          role: textbox
+          name: サービスアカウント
+      causedBy: form

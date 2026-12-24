@@ -1,0 +1,133 @@
+id: notice-over-page
+title: 通知が出ても消えても、ページの大きさは変わらない
+purpose: ブラウザの通知はページの左下に重ねて浮かせる。出ても閉じてもページを縮めないので、見ているページの並びが崩れない（#1547）
+features:
+  - ブラウザの通知
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトを開く
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: noticed
+    after:
+      - run
+    check:
+      confirms: ブラウザの通知
+      steps:
+        - action: expectText
+          describe: 終わった結果の通知が、ページの上に出ている
+          timeoutMs: 120000
+          page: about:blank#echo-notice
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+      causedBy: run
+  - id: counting
+    after:
+      - noticed
+    steps:
+      - action: click
+        describe: テストのタブではない、ふつうのタブを見る
+        selector: ul:not(.bside-group-tabs) > li.bside-tab-item .bside-tab-name
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 自分の大きさが変わった回数を数えるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>数えるページ</title><h1>数えるページ</h1><p
+          id=n>変わった回数 0 回</p><button
+          onclick="c=0;show()">数え直す</button><script>var c=0;function
+          show(){document.getElementById('n').textContent='変わった回数 '+c+'
+          回'}onresize=function(){c++;show()}</script>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 通知が出たまま、回数を 0 にする
+        page: data:text/html
+        role: button
+        name: 数え直す
+  - id: move
+    after:
+      - counting
+    steps:
+      - action: draw
+        describe: 通知をつまんで右上へ動かす
+        page: about:blank#echo-notice
+        selector: '[data-testid="run-bar"]'
+        path:
+          - x: 0.5
+            y: 0.5
+          - x: 0.7
+            y: 0.1
+          - x: 0.9
+            y: 0.1
+  - id: close
+    after:
+      - move
+    steps:
+      - action: click
+        describe: 通知を閉じる
+        page: about:blank#echo-notice
+        role: button
+        name: 閉じる
+        exact: true
+  - id: same-size
+    after:
+      - close
+    check:
+      confirms: ブラウザの通知
+      steps:
+        - action: expectCount
+          describe: 通知が消えている
+          page: about:blank#echo-notice
+          selector: '[data-testid="run-bar"]'
+          count: 0
+        - action: expectVisible
+          describe: ページの大きさは一度も変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: close

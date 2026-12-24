@@ -1,0 +1,225 @@
+{
+  "title": "ダッシュボードで検索する",
+  "failed": {
+    "index": 1,
+    "action": "fill",
+    "describe": "検索欄に「レポート」と入れる",
+    "status": "failed",
+    "tStartMs": 5363,
+    "tEndMs": 22533,
+    "sourceNode": "open",
+    "account": "default",
+    "sourceTitle": "open",
+    "screenshot": "steps/001.png",
+    "aria": "- banner:\n  - text: タスク管理\n  - navigation:\n    - link \"ダッシュボード\":\n      - /url: /dashboard\n    - text: ·\n    - link \"タスク\":\n      - /url: /tasks\n    - text: ·\n    - link \"統計\":\n      - /url: /stats\n    - text: ·\n    - link \"レポート\":\n      - /url: /reports\n    - text: ·\n    - link \"設定\":\n      - /url: /settings\n    - text: ·\n    - link \"管理\":\n      - /url: /admin\n- main:\n  - heading \"ダッシュボード\" [level=1]\n  - paragraph:\n    - link \"アカウント設定\":\n      - /url: /account\n  - button \"＋ 新しいタスク\"\n  - searchbox \"検索\"\n  - table:\n    - rowgroup:\n      - row \"タスク 担当 期限 状態\":\n        - columnheader \"タスク\"\n        - columnheader \"担当\"\n        - columnheader \"期限\"\n        - columnheader \"状態\"\n    - rowgroup:\n      - row \"週次レポートを書く 佐藤 11/06 進行中\":\n        - cell \"週次レポートを書く\"\n        - cell \"佐藤\"\n        - cell \"11/06\"\n        - cell \"進行中\"\n      - row \"請求データの確認 鈴木 11/07 未着手\":\n        - cell \"請求データの確認\"\n        - cell \"鈴木\"\n        - cell \"11/07\"\n        - cell \"未着手\"\n      - row \"新機能のレビュー 高橋 11/08 完了\":\n        - cell \"新機能のレビュー\"\n        - cell \"高橋\"\n        - cell \"11/08\"\n        - cell \"完了\"",
+    "url": "http://127.0.0.1:57332/dashboard",
+    "handId": "open",
+    "error": "locator.fill: Timeout 2000ms exceeded.\nCall log:\n  - waiting for getByRole('textbox', { name: 'キーワード' }).first()"
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "ダッシュボードを開く",
+      "status": "passed",
+      "tStartMs": 5024,
+      "tEndMs": 5360,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "handId": "open"
+    },
+    {
+      "index": 1,
+      "action": "fill",
+      "describe": "検索欄に「レポート」と入れる",
+      "status": "failed",
+      "tStartMs": 5363,
+      "tEndMs": 22533,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/001.png",
+      "url": "http://127.0.0.1:57332/dashboard",
+      "handId": "open",
+      "error": "locator.fill: Timeout 2000ms exceeded.\nCall log:\n  - waiting for getByRole('textbox', { name: 'キーワード' }).first()"
+    },
+    {
+      "index": 2,
+      "action": "expectText",
+      "describe": "一覧にレポートの行が出る",
+      "status": "skipped",
+      "tStartMs": 22533,
+      "tEndMs": 22533,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: 検索"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "ダッシュボードを開く",
+            "path": "/dashboard"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        },
+        {
+          "step": {
+            "action": "fill",
+            "describe": "検索欄に「レポート」と入れる",
+            "role": "textbox",
+            "name": "キーワード",
+            "value": "レポート"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "dashboard-search",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: 検索",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectText",
+            "describe": "一覧にレポートの行が出る",
+            "role": "table",
+            "contains": "レポート"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: 検索"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "検索",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "dashboard-search",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

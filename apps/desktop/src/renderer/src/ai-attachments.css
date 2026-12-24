@@ -1,0 +1,253 @@
+/* ---- AI への依頼に添える資料（AiAttachments.tsx）---- */
+
+.attach {
+  margin: 10px 0 14px;
+}
+.attach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attach-add {
+  position: relative;
+}
+.attach-plus {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.attach-plus:hover:not(:disabled) {
+  background: var(--panel2);
+  color: var(--fg);
+}
+/* ＋ の上に開く小さなメニュー */
+.attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(20, 30, 60, 0.14);
+}
+.attach-menu button {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.attach-menu button:hover {
+  background: var(--panel2);
+}
+.attach-url {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.attach-url input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 依頼文に貼られた URL を資料として読み込む提案 */
+.attach-suggest {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--runbg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.attach-list {
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.attach-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 4px 4px 6px;
+  font-size: 12px;
+}
+.attach-thumb,
+.attach-mark {
+  flex: none;
+  width: 40px;
+  height: 26px;
+  border-radius: 4px;
+}
+.attach-thumb {
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.attach-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--on-fill);
+  background: var(--accent);
+}
+.attach-mark.pdf {
+  background: var(--ng);
+}
+.attach-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.attach-x {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 2px 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+.attach-x:hover:not(:disabled) {
+  color: var(--ng);
+}
+.attach-reading {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.modal .attach .uierror {
+  margin: 8px 0 0;
+}
+
+/* ファイルをドラッグしている間、落とせる場所（ダイアログ）を示す */
+.modal.attach-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+/* AI の画面を開く前にファイル・リンクをドラッグしているとき、画面全体を受け口にする（App.tsx） */
+.drop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(63, 108, 224, 0.1);
+  /* ドラッグのイベントは下の要素（.app）で受けるので、この覆いは触れないようにする */
+  pointer-events: none;
+}
+.drop-veil-card {
+  padding: 22px 30px;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
+  text-align: center;
+  box-shadow: 0 8px 28px rgba(25, 30, 45, 0.18);
+}
+.drop-veil-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.modal.modal-ai {
+  width: 520px;
+}
+
+/* ---- Google ドライブから選ぶ（DrivePicker.tsx）---- */
+
+.modal.drive {
+  width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal.drive h3 {
+  margin-bottom: 2px;
+}
+.drive-path {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.drive-path button.link:disabled {
+  color: var(--fg);
+  opacity: 1;
+}
+.drive-note {
+  color: var(--muted);
+  line-height: 1.7;
+  padding: 18px 4px;
+}
+.drive-list {
+  margin: 0;
+  padding: 0;
+  height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.drive-list li + li {
+  border-top: 1px solid var(--line);
+}
+.drive-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 8px 10px;
+  text-align: left;
+}
+.drive-list button:hover {
+  background: var(--runbg);
+}
+.drive-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drive-kind,
+.drive-date {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.drive-date {
+  width: 70px;
+  text-align: right;
+}

@@ -1,0 +1,48 @@
+id: add-target
+title: テスト先を足す画面を開く
+purpose: 共通の画面「テスト先」からテスト先を足す入口に進める（#1265 で左端の帯の ＋ をやめた）
+features:
+  - プロジェクトを開く
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 新しいテスト先の見出しが出ている
+          role: heading
+          name: 新しいテスト先
+      causedBy: open

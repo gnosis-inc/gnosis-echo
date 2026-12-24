@@ -1,0 +1,34 @@
+id: lp-joined
+title: 招待を受け入れたあとのページから echo を開ける
+purpose: 招待の受け入れ・ブラウザでのサインインのあとに着く /joined/ で、済んだことが分かり、アプリを開くボタンとダウンロードへの道がある（#1405）
+features:
+  - 招待の受け入れ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 招待を受け入れたあとに着くページを開く
+        path: /joined/
+  - id: joined
+    after:
+      - open
+    check:
+      confirms: 招待の受け入れ
+      steps:
+        - action: expectVisible
+          describe: 済んだことが見出しで分かる
+          role: heading
+          name: サインインが済みました
+        - action: expectAttribute
+          describe: 「echo を開く」がアプリのワークスペースの欄を開くリンクになっている
+          role: link
+          name: echo を開く
+          attribute: href
+          value: gnosis-echo://workspaces
+        - action: expectVisible
+          describe: アプリをまだ入れていない人向けにダウンロードへの道がある
+          role: link
+          name: ダウンロード
+          exact: true
+      causedBy: open

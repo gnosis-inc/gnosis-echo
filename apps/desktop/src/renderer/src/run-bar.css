@@ -1,0 +1,55 @@
+/* テストの実行の帯（#1420）。置き場は NoticeLayer（ブラウザでは浮かせ、ほかは上端の行）。状態の色は一覧・下部バーと同じ */
+.run-bar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+.run-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 12px;
+}
+.run-bar-row .sp { flex: 1 1 auto; }
+.run-bar-head {
+  flex: 0 0 auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.run-bar-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.run-bar-prog {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.run-bar-row button.link {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.run-bar.run .run-bar-head { color: var(--run); }
+.run-bar.ng .run-bar-head { color: var(--ng); }
+.run-bar.ok .run-bar-head { color: var(--ok); }
+.run-bar.wait {
+  background: var(--warnbg);
+  border-bottom-color: var(--warnline);
+}
+.run-bar.wait .run-bar-head { color: var(--warn); }
+.run-bar .await.compact {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--warnline);
+  border-radius: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.run-bar .await.compact p { margin: 4px 0 0; }
+.run-bar .await.compact .await-input { margin-top: 6px; max-width: 480px; }

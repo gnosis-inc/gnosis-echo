@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1980" viewBox="0 0 1500 1980" role="img" aria-labelledby="title desc"><title id="title">echo のシステム構成</title><desc id="desc">PC 内の Electron、CLI、runner、保存先と、AI、OIDC、同期、配布、利用状況収集への接続。詳細と出典は同じフォルダの README。</desc>
+<rect width="1500" height="1980" fill="white"/>
+<rect x="30" y="110" width="1440" height="660" rx="12" stroke="#cbd5e1" fill="#edf5ff"/>
+<text x="750.0" y="146" font-family="Arial,Hiragino Sans,sans-serif" font-size="24" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">1  利用者の PC — プロセス・操作経路・保存先</tspan></text>
+<rect x="30" y="800" width="1440" height="1050" rx="12" stroke="#cbd5e1" fill="#f8f9fa"/>
+<text x="750.0" y="836" font-family="Arial,Hiragino Sans,sans-serif" font-size="24" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">2  外部との接続 — クライアント側で確認できる境界</tspan></text>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="330,225 480,225"/><polyline points="471.0,229.0 480,225 471.0,221.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="1120,225 980,225"/><polyline points="989.0,221.0 980,225 989.0,229.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="540,285 540,320 225,320 225,365"/><polyline points="221.0,356.0 225,365 229.0,356.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="730,285 730,365"/><polyline points="726.0,356.0 730,365 734.0,356.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="1270,270 1270,332 920,332 920,395"/><polyline points="916.0,386.0 920,395 924.0,386.0"/></g>
+<g fill="none" stroke="#7048e8" stroke-width="1.5"><polyline points="960,285 1015,285 1015,415 1080,415" stroke-dasharray="7 6"/><polyline points="1071.0,419.0 1080,415 1071.0,411.0"/></g>
+<g fill="none" stroke="#7048e8" stroke-width="1.5"><polyline points="920,430 1080,430" stroke-dasharray="7 6"/><polyline points="1071.0,434.0 1080,430 1071.0,426.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="490,285 460,285 460,555 280,555 280,610"/><polyline points="276.0,601.0 280,610 284.0,601.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="730,465 730,610"/><polyline points="726.0,601.0 730,610 734.0,601.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="225,465 225,500 600,500 600,610"/><polyline points="596.0,601.0 600,610 604.0,601.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="1250,465 1250,610"/><polyline points="1246.0,601.0 1250,610 1254.0,601.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,930 580,930"/><polyline points="571.0,934.0 580,930 571.0,926.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,1080 580,1080"/><polyline points="571.0,1084.0 580,1080 571.0,1076.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,1240 580,1240"/><polyline points="571.0,1244.0 580,1240 571.0,1236.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,1390 580,1390"/><polyline points="571.0,1394.0 580,1390 571.0,1386.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,1560 580,1560"/><polyline points="571.0,1564.0 580,1560 571.0,1556.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="1060,1540 1110,1540 1110,1523 1160,1523"/><polyline points="1151.0,1527.0 1160,1523 1151.0,1519.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="1060,1590 1110,1590 1110,1638 1160,1638"/><polyline points="1151.0,1642.0 1160,1638 1151.0,1634.0"/></g>
+<g fill="none" stroke="#1971c2" stroke-width="1.5"><polyline points="300,1655 440,1655 440,1760 580,1760"/><polyline points="571.0,1764.0 580,1760 571.0,1756.0"/></g>
+<g fill="none" stroke="#2b8a3e" stroke-width="1.5"><polyline points="1060,1760 1160,1760"/><polyline points="1151.0,1764.0 1160,1760 1151.0,1756.0"/></g>
+<text x="750.0" y="52" font-family="Arial,Hiragino Sans,sans-serif" font-size="32" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">echo — システム構成</tspan></text>
+<text x="750.0" y="82" font-family="Arial,Hiragino Sans,sans-serif" font-size="17" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">main ed79d49 のコード・設定に基づく構成 / クラウド稼働状態は未検証</tspan></text>
+<rect x="70" y="180" width="260" height="90" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="200.0" y="218.7" font-family="Arial,Hiragino Sans,sans-serif" font-size="21" fill="#343a40" text-anchor="middle"><tspan x="200.0" dy="0">デスクトップ画面</tspan><tspan x="200.0" dy="27.3">React renderer</tspan></text>
+<rect x="480" y="175" width="500" height="110" rx="12" stroke="#343a40" fill="#dbeafe"/>
+<text x="730.0" y="224.0" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="730.0" dy="0">Electron main + preload</tspan><tspan x="730.0" dy="26.0">chat / jobs / map / run / browser / ai / app</tspan></text>
+<rect x="1120" y="180" width="300" height="90" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="1270.0" y="219.0" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="1270.0" dy="0">CLI / 外部エージェント</tspan><tspan x="1270.0" dy="26.0">packages/cli</tspan></text>
+<rect x="70" y="365" width="310" height="100" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="225.0" y="397.9" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="225.0" dy="0">アプリ内ブラウザ</tspan><tspan x="225.0" dy="23.400000000000002">WebContentsView</tspan><tspan x="225.0" dy="23.400000000000002">手動操作・記録・AI 操作</tspan></text>
+<rect x="540" y="365" width="380" height="100" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="730.0" y="397.9" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="730.0" dy="0">独立した runner プロセス</tspan><tspan x="730.0" dy="23.400000000000002">packages/runner → Playwright</tspan><tspan x="730.0" dy="23.400000000000002">テスト用ブラウザを操作</tspan></text>
+<rect x="1080" y="365" width="340" height="100" rx="12" stroke="#343a40" fill="#f3e8ff"/>
+<text x="1250.0" y="397.9" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="1250.0" dy="0">共通ライブラリ</tspan><tspan x="1250.0" dy="23.400000000000002">core: 型・プロジェクト・保存</tspan><tspan x="1250.0" dy="23.400000000000002">protocol: サーバーとの契約</tspan></text>
+<rect x="70" y="610" width="420" height="100" rx="12" stroke="#343a40" fill="#e8f5e9"/>
+<text x="280.0" y="654.6" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="280.0" dy="0">プロジェクト / Git 共有</tspan><tspan x="280.0" dy="23.400000000000002">project.yaml / tests / model / files</tspan></text>
+<rect x="545" y="610" width="400" height="100" rx="12" stroke="#343a40" fill="#e8f5e9"/>
+<text x="745.0" y="642.9" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="745.0" dy="0">userData / PC 内の保存</tspan><tspan x="745.0" dy="23.400000000000002">設定・会話・仕事・実行記録</tspan><tspan x="745.0" dy="23.400000000000002">evidence / sessions</tspan></text>
+<rect x="1020" y="610" width="400" height="100" rx="12" stroke="#343a40" fill="#fff3cd"/>
+<text x="1220.0" y="642.9" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="1220.0" dy="0">OS の秘密保管 / 暗号化</tspan><tspan x="1220.0" dy="23.400000000000002">キー・token・ログイン状態</tspan><tspan x="1220.0" dy="23.400000000000002">暗号化の条件は本文参照</tspan></text>
+<text x="405.0" y="211" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="405.0" dy="0">Electron IPC</tspan></text>
+<text x="1050.0" y="209" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="1050.0" dy="0">socket / pipe</tspan></text>
+<text x="330.0" y="309" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="330.0" dy="0">管理・操作</tspan></text>
+<text x="831.0" y="331" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="831.0" dy="0">起動 / stdio JSONL</tspan></text>
+<text x="1082.5" y="321" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="1082.5" dy="0">直接実行も可能</tspan></text>
+<text x="1030.0" y="362" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#7048e8" text-anchor="middle"><tspan x="1030.0" dy="0">import</tspan></text>
+<text x="1000.0" y="453" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#7048e8" text-anchor="middle"><tspan x="1000.0" dy="0">core を利用</tspan></text>
+<text x="370.0" y="544" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="370.0" dy="0">資産の読書き</tspan></text>
+<text x="807.0" y="530" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="807.0" dy="0">結果・証跡</tspan></text>
+<text x="427.0" y="489" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="427.0" dy="0">ログイン状態等</tspan></text>
+<text x="1335.0" y="541" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="1335.0" dy="0">保存時に利用</tspan></text>
+<text x="750.0" y="750" font-family="Arial,Hiragino Sans,sans-serif" font-size="17" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">戻り値・イベント通知と一部の共通依存は省略。各アプリが core の保存処理を利用する。</tspan></text>
+<rect x="70" y="925" width="230" height="760" rx="12" stroke="#343a40" fill="#dbeafe"/>
+<text x="185.0" y="1247.0" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="185.0" dy="0">同じ PC の</tspan><tspan x="185.0" dy="26.0">desktop / CLI</tspan><tspan x="185.0" dy="26.0"></tspan><tspan x="185.0" dy="26.0">操作する機能・</tspan><tspan x="185.0" dy="26.0">設定・同意に応じて</tspan><tspan x="185.0" dy="26.0">外部へ接続</tspan></text>
+<rect x="580" y="880" width="480" height="95" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="820.0" y="921.5" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">テスト対象 Web アプリ</tspan><tspan x="820.0" dy="26.0">アプリ内 / テスト用ブラウザから</tspan></text>
+<rect x="580" y="1030" width="480" height="100" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="820.0" y="1061.0" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">AI 接続先</tspan><tspan x="820.0" dy="26.0">Claude / OpenAI・Azure / 互換 API</tspan><tspan x="820.0" dy="26.0">生成・修正・ブラウザ操作の判断</tspan></text>
+<rect x="580" y="1185" width="480" height="105" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="820.0" y="1218.5" font-family="Arial,Hiragino Sans,sans-serif" font-size="20" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">OIDC 発行元（既定: Clerk）</tspan><tspan x="820.0" dy="26.0">外部ブラウザで PKCE</tspan><tspan x="820.0" dy="26.0">gnosis-echo://auth/callback</tspan></text>
+<rect x="580" y="1340" width="480" height="105" rx="12" stroke="#343a40" fill="#fff3cd"/>
+<text x="820.0" y="1363.7" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">共有サーバー（別管理）</tspan><tspan x="820.0" dy="23.400000000000002">同じアカウントの端末間 / 設定・お気に入り</tspan><tspan x="820.0" dy="23.400000000000002">discovery + Bearer + blobs</tspan><tspan x="820.0" dy="23.400000000000002">JSON 同期（E2E 暗号化なし）</tspan></text>
+<rect x="580" y="1510" width="480" height="105" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="820.0" y="1545.4" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">Cloudflare Workers + Static Assets</tspan><tspan x="820.0" dy="23.400000000000002">apps/site — 製品サイト / ヘルプ</tspan><tspan x="820.0" dy="23.400000000000002">/api/survey・/dl/*・/update/*</tspan></text>
+<rect x="1160" y="1485" width="250" height="75" rx="12" stroke="#343a40" fill="#e8f5e9"/>
+<text x="1285.0" y="1517.1" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="1285.0" dy="0">R2</tspan><tspan x="1285.0" dy="23.400000000000002">配布物 / 更新情報</tspan></text>
+<rect x="1160" y="1600" width="250" height="75" rx="12" stroke="#343a40" fill="#e8f5e9"/>
+<text x="1285.0" y="1632.1" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="1285.0" dy="0">D1</tspan><tspan x="1285.0" dy="23.400000000000002">アンケート / DL 集計</tspan></text>
+<rect x="580" y="1710" width="480" height="100" rx="12" stroke="#343a40" fill="#ffffff"/>
+<text x="820.0" y="1741.95" font-family="Arial,Hiragino Sans,sans-serif" font-size="19" fill="#343a40" text-anchor="middle"><tspan x="820.0" dy="0">利用状況の受け口 / Cloud Run</tspan><tspan x="820.0" dy="24.7">apps/telemetry</tspan><tspan x="820.0" dy="24.7">許可リストのイベントを検査</tspan></text>
+<rect x="1160" y="1725" width="250" height="75" rx="12" stroke="#343a40" fill="#e8f5e9"/>
+<text x="1285.0" y="1757.1" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="1285.0" dy="0">BigQuery</tspan><tspan x="1285.0" dy="23.400000000000002">利用状況イベント</tspan></text>
+<text x="438.0" y="915" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="438.0" dy="0">ブラウザから接続</tspan></text>
+<text x="438.0" y="1065" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="438.0" dy="0">設定した接続 / 送信判定</tspan></text>
+<text x="438.0" y="1225" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="438.0" dy="0">echo 自身のサインイン</tspan></text>
+<text x="438.0" y="1375" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="438.0" dy="0">サインイン中・同期有効時</tspan></text>
+<text x="442.0" y="1545" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="442.0" dy="0">閲覧・回答・ダウンロード / 更新</tspan></text>
+<text x="1110.0" y="1505" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="1110.0" dy="0">読取</tspan></text>
+<text x="1110.0" y="1660" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="1110.0" dy="0">記録</tspan></text>
+<text x="435.0" y="1695" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#1971c2" text-anchor="middle"><tspan x="435.0" dy="0">同意・条件が揃う場合のみ</tspan></text>
+<text x="1110.0" y="1743" font-family="Arial,Hiragino Sans,sans-serif" font-size="15" fill="#2b8a3e" text-anchor="middle"><tspan x="1110.0" dy="0">insertAll</tspan></text>
+<text x="750.0" y="1898" font-family="Arial,Hiragino Sans,sans-serif" font-size="18" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">青: 通信・起動・操作   緑: 保存先へのアクセス   紫の点線: ライブラリ依存</tspan></text>
+<text x="750.0" y="1937" font-family="Arial,Hiragino Sans,sans-serif" font-size="17" fill="#343a40" text-anchor="middle"><tspan x="750.0" dy="0">共有サーバーへ AI キー・対象サイトのログイン状態・実行結果全体を送る図ではない。詳細と根拠は README。</tspan></text>
+</svg>

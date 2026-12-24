@@ -1,0 +1,47 @@
+# 公開した Release が決まり（タグの形・配布物・Latest の位置）に合っているかを確かめる（Orca の Release Policy に寄せた形）。
+# 中身は scripts/release-policy.mjs。直しはせず、外れていれば失敗にして人が見る。
+#
+# Actions のトークンで作った Release の公開・編集ではこのワークフローは起きない（GitHub の決まり）ので、
+# Cut Release は最後にこれを workflow_call で呼ぶ。人が Releases 画面で公開・編集したときは release のイベントで起きる
+name: Release Policy
+
+on:
+  release:
+    types: [published, edited]
+  workflow_call:
+    inputs:
+      tags:
+        description: 確かめるタグ（空白区切り）
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-policy-${{ github.event.release.tag_name || inputs.tags }}
+  cancel-in-progress: false
+
+jobs:
+  enforce:
+    if: github.repository == 'gnosis-inc/gnosis-echo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # release のイベントはタグのコミットのファイルで動くので、決まりは既定ブランチのものを使う
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ github.event.release.tag_name || inputs.tags }}
+        run: |
+          read -ra tags <<<"$TAGS"
+          node scripts/release-policy.mjs "${tags[@]}"

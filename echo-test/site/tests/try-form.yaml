@@ -1,0 +1,156 @@
+id: try-form
+title: 練習フォームの送信とやり直し
+purpose: 入力不足・送信成功・編集・やり直しを区別でき、テスト作成の次の操作が分かる
+features:
+  - フォームの結果と次の手順
+nodes:
+  - id: empty
+    after: []
+    steps:
+      - action: goto
+        describe: 練習フォームを開く
+        path: /try/#form
+      - action: click
+        describe: 空のまま送る
+        role: button
+        name: 送る
+        exact: true
+  - id: invalid
+    after:
+      - empty
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectVisible
+          describe: 未送信の理由が出る
+          text: まだ送信していません。
+        - action: expectHidden
+          describe: 成功表示は出さない
+          selector: "[data-try-result]"
+        - action: expectHidden
+          describe: フォームの操作をログインとして扱わせない
+          selector: "[name=password]"
+      causedBy: empty
+  - id: submit
+    after:
+      - invalid
+    steps:
+      - action: fill
+        describe: 架空の名前を入れる
+        selector: "[name=name]"
+        value: 練習ユーザー
+      - action: select
+        describe: チームを選ぶ
+        role: combobox
+        name: プラン
+        value: チーム
+      - action: click
+        describe: 内容を確認する
+        role: checkbox
+        name: 内容を確かめました
+      - action: click
+        describe: フォームを送る
+        role: button
+        name: 送る
+        exact: true
+  - id: result
+    after:
+      - submit
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectText
+          describe: 入力した内容が結果に出る
+          selector: "[data-try-sent]"
+          contains: 練習ユーザー さん・チーム
+        - action: expectVisible
+          describe: テスト作成には依頼の送信が必要と分かる
+          text: ボタンを押しただけではテストは作られません。
+        - action: expectHidden
+          describe: 未送信の表示は消える
+          selector: "[data-try-invalid]"
+      causedBy: submit
+  - id: edit
+    after:
+      - result
+    steps:
+      - action: fill
+        describe: 送信後に名前を変更する
+        selector: "[name=name]"
+        value: 別の名前
+  - id: stale
+    after:
+      - edit
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectHidden
+          describe: 古い成功表示を残さない
+          selector: "[data-try-result]"
+      causedBy: edit
+  - id: resend
+    after:
+      - stale
+    steps:
+      - action: click
+        describe: 変更して再送する
+        role: button
+        name: 送る
+        exact: true
+  - id: updated
+    after:
+      - resend
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectText
+          describe: 新しい名前で表示する
+          selector: "[data-try-sent]"
+          contains: 別の名前 さん・チーム
+      causedBy: resend
+  - id: reset
+    after:
+      - updated
+    steps:
+      - action: click
+        describe: 練習をやり直す
+        role: button
+        name: もう一度試す
+      - action: click
+        describe: リセット後に空で送信する
+        role: button
+        name: 送る
+        exact: true
+  - id: reset-empty
+    after:
+      - reset
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectHidden
+          describe: やり直しで成功表示を消す
+          selector: "[data-try-result]"
+        - action: expectVisible
+          describe: やり直し後は再び入力が必要
+          selector: "[data-try-invalid]"
+      causedBy: reset
+  - id: login-section
+    after:
+      - reset-empty
+    steps:
+      - action: click
+        describe: ログインの体験に切り替える
+        selector: .try-toc a[href="#login"]
+  - id: login-only
+    after:
+      - login-section
+    check:
+      confirms: フォームの結果と次の手順
+      steps:
+        - action: expectVisible
+          describe: ログインのときだけパスワード欄が出る
+          selector: "[name=password]"
+        - action: expectHidden
+          describe: 別の体験のフォームを隠す
+          selector: "[data-try-form]"
+      causedBy: login-section

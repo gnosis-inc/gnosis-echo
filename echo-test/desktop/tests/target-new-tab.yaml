@@ -1,0 +1,74 @@
+id: target-new-tab
+title: テスト先の ⋯ から同じブラウザにタブを追加する
+purpose: 元のタブを残してタブが1枚だけ増えることを確かめる
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>試験のページ</title><h1>試験のページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: one-tab
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: タブは 1 つだけ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: open
+  - id: add
+    after:
+      - one-tab
+    steps:
+      - action: click
+        describe: テスト先の ⋯ を押す
+        role: button
+        name: fixture-targetのメニュー
+      - action: click
+        describe: 新しいタブを選ぶ
+        role: menuitem
+        name: 新しいタブ
+        exact: true
+  - id: added
+    after:
+      - add
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: 同じブラウザにタブが2枚ある
+          selector: .bside-tab-item .bside-tab-close
+          count: 2
+        - action: expectVisible
+          describe: 元のタブも残る
+          text: 試験のページ
+          exact: true
+      causedBy: add

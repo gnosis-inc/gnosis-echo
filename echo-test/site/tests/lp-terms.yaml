@@ -1,0 +1,31 @@
+id: lp-terms
+title: LP から利用規約を開く
+purpose: LP の下の「利用規約」から規約の本文を読める（アプリの初回起動の「ブラウザで開く」と同じ先）
+features:
+  - 利用規約
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+      - action: click
+        describe: 下の「利用規約」を押す
+        role: link
+        name: 利用規約
+  - id: terms
+    after:
+      - open
+    check:
+      confirms: 利用規約
+      steps:
+        - action: expectVisible
+          describe: 規約の見出しが出ている
+          role: heading
+          name: gnosis-echo 利用規約
+        - action: expectText
+          describe: 本文に運用会社の名前が書いてある
+          role: main
+          contains: 合同会社gnosis
+      causedBy: open

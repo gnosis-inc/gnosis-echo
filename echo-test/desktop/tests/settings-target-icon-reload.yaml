@@ -1,0 +1,84 @@
+id: settings-target-icon-reload
+title: 設定でテスト先のアイコンをサイトから読み直せる
+purpose: テスト先のページを開いたあと、設定「対象サービス」の「アイコン」で「サイトから読み直す」を押すと、サイトのファビコンがテスト先のアイコンとして登録される（#1504）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: visit
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: テスト先のトップの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: expectVisible
+        describe: テスト先のページが開いた
+        page: 127.0.0.1:4390
+        role: heading
+        name: 試験のサイト
+  - id: open
+    after:
+      - visit
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: アイコンの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: アイコン
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: reload
+    after:
+      - open
+    steps:
+      - action: click
+        describe: サイトから読み直す
+        role: button
+        name: サイトから読み直す
+  - id: registered
+    after:
+      - reload
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 差し替えた画像として登録され、サイトの画像に戻すボタンが出ている
+          role: button
+          name: サイトの画像に戻す
+        - action: expectVisible
+          describe: 既定に戻すボタンが出ている（保存済み）
+          role: button
+          name: 既定に戻す
+          exact: true
+      causedBy: reload

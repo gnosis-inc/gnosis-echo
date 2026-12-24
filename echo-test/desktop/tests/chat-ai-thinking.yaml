@@ -1,0 +1,119 @@
+id: chat-ai-thinking
+title: 会話の AI がブラウザを操作している間、タブの上の札に考え中と直前の手が出る
+purpose: 会話の AI
+  にブラウザの操作を頼むと、操作しているタブの上の札に、今の手と、手と手の間に考えていることが出て、番が終わると札が消える（止まっているのか動いているのか分かる）
+features:
+  - 会話
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: ask
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 押すボタンを押すよう頼む
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 試験のサイトの押すボタンを押して
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+  - id: thinking
+    after:
+      - ask
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 押した後、考えている間も札が残る
+          selector: '[data-testid="ai-at-work"]'
+          text: AI が考えています…
+        - action: expectVisible
+          describe: 札に直前の手が出る
+          selector: '[data-testid="ai-at-work"]'
+          text: "直前: 「押す」を押す"
+        - action: expectVisible
+          describe: ページのボタンが押されている
+          page: http://127.0.0.1:4390/
+          text: 押された
+      causedBy: ask
+  - id: done
+    after:
+      - thinking
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: AI が返事をする
+          page: about:blank#echo-chat
+          text: 押しました
+        - action: expectHidden
+          describe: 番が終わると札が消える
+          selector: '[data-testid="ai-at-work"]'
+      causedBy: ask

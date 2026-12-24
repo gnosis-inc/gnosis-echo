@@ -1,0 +1,112 @@
+id: ai-at-work-frame
+title: テストがタブを動かしている間、枠と札と AI のカーソルが出て、終わると枠と札が消える
+purpose: echo のタブでテストが走っている間はブラウザの上の列に「テストが操作しています」と止めるが出て、終わると消える（操作の無いときに残さない）
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: しばらく走るテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 出てこない文字をしばらく待つ
+      - action: click
+        describe: しばらく走るテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: at-work
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: ブラウザの上の列に「テストが操作しています」の札が出ている
+          timeoutMs: 15000
+          selector: '[data-testid="ai-at-work"]'
+          contains: テストが操作しています
+        - action: expectVisible
+          describe: 札に止めるがある
+          selector: '[data-testid="ai-at-work"] button'
+        - action: expectCount
+          describe: ページの置き場に枠が付いている
+          selector: .bf-body.ai-on
+          count: 1
+        - action: expectVisible
+          describe: ページの上に、押した所を指すカーソルが重なっている
+          page: about:blank#echo-cursor
+          selector: "#c"
+        - action: expectText
+          describe: カーソルの横に今の手が出ている
+          page: about:blank#echo-cursor
+          selector: "#t"
+          contains: 無い文字が出ている
+      causedBy: run
+  - id: done
+    after:
+      - at-work
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 通知に終わった結果が出ている
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 0・失敗 1
+          page: about:blank#echo-notice
+        - action: expectCount
+          describe: 終わったら札が消えている
+          selector: '[data-testid="ai-at-work"]'
+          count: 0
+        - action: expectCount
+          describe: 終わったら枠も消えている
+          selector: .bf-body.ai-on
+          count: 0
+      causedBy: run
+  - id: tidy
+    after:
+      - done
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（後のテストに並びを持ち越さない）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectCount
+          describe: 実行のグループが無くなっている
+          selector: .bside-group-head
+          count: 0
+      causedBy: tidy

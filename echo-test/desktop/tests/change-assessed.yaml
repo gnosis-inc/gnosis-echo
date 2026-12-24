@@ -1,0 +1,57 @@
+id: change-assessed
+title: レビューの記録が無い変更でも影響とセキュリティを見る
+purpose: コードレビューを回していない変更を開いても、アプリの AI の見立てでユースケースごとの影響とセキュリティが分かり、記録ではなく見立てだと分かる
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: レビューの記録が無い土台のコミットを開く
+        role: button
+        name: 土台
+        exact: true
+  - id: assessed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 影響の箱が出ている
+          role: region
+          name: 影響
+        - action: expectVisible
+          describe: 記録ではなくアプリの AI の見立てだと分かる
+          text: AI の見立て
+        - action: expectVisible
+          describe: 見立てのユースケースが出ている
+          text: "試験の例: メモを書く"
+        - action: expectVisible
+          describe: セキュリティの箱が出ている
+          role: region
+          name: セキュリティ
+        - action: expectVisible
+          describe: セキュリティの指摘が出ている
+          text: "試験の例: 見立ての指摘"
+      causedBy: open

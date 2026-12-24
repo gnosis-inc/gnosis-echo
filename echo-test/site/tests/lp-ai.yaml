@@ -1,0 +1,34 @@
+id: lp-ai
+title: LP の規約を AI が中身で確かめる
+purpose: 利用規約の本文が、規約として読める中身で出ている
+features:
+  - 利用規約の中身
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+      - action: click
+        describe: 下の「利用規約」を押す
+        role: link
+        name: 利用規約
+  - id: terms
+    after:
+      - open
+    check:
+      confirms: 利用規約の中身
+      steps:
+        - action: expectVisible
+          describe: 規約の見出しが出ている
+          role: heading
+          name: gnosis-echo 利用規約
+        - action: expectAi
+          describe: 規約の本文が規約として読める
+          timeoutMs: 120000
+          role: main
+          points:
+            - 利用規約の条文が並んでいる（エラー画面や空ではない）
+            - 日本語で書かれている
+      causedBy: open

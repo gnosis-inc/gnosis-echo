@@ -1,0 +1,10 @@
+{
+  "mode": "advisory",
+  "note": "止めずに知らせるだけ（advisory）。3 回測った真ん中の値と比べ、一番悪い値も並べる。初回起動（空の userData）の値で、データが溜まった人の起動ではない。予算を変えるときは、なぜかを PR に書く",
+  "metrics": {
+    "startupMs": { "budget": 4000, "label": "起動して最初の画面が描かれるまで（ミリ秒）" },
+    "mainLagMs": { "budget": 1500, "label": "起動から画面が描かれて 3 秒後までに、main プロセスが固まった一番長い時間（ミリ秒）" },
+    "memoryMB": { "budget": 800, "label": "起動して 3 秒後のメモリ（全プロセスの合計、MB）" },
+    "cliStartMs": { "budget": 800, "label": "CLI が答えるまで（gnosis-echo --help、ミリ秒）" }
+  }
+}

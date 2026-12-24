@@ -1,0 +1,31 @@
+id: manual-wait
+title: 手動の操作を待つ
+purpose: 途中で人を待ち、続けると最後まで進む（echo の画面の確かめに使う）
+features:
+  - 試験のサイト
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試験のサイトを開く
+        path: /
+      - action: awaitUser
+        describe: 人に画面を見てもらう
+        timeoutMs: 300000
+        message: 画面を確かめてから続けてください
+      - action: click
+        describe: 押すを押す
+        role: button
+        name: 押す
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 試験のサイト
+      steps:
+        - action: expectText
+          describe: 押した結果が出ている
+          text: 押された
+          contains: 押された
+      causedBy: open

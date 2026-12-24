@@ -1,0 +1,12 @@
+<div class="login">
+<h1>ログイン</h1>
+{{notice}}
+<form method="post" action="/login">
+  <label for="email">メールアドレス</label>
+  <input id="email" name="email" type="email" autocomplete="username">
+  <label for="password">パスワード</label>
+  <input id="password" name="password" type="password" autocomplete="current-password">
+  <p><button type="submit">ログイン</button></p>
+  <p><a href="/password-reset">パスワードを忘れた場合</a></p>
+</form>
+</div>

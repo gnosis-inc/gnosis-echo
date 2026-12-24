@@ -1,0 +1,42 @@
+# 外部（fork）からの PR の全コミットに DCO の署名（Signed-off-by）があるかを確かめる。CONTRIBUTING.md「DCO」。
+# gnosis のメンバーがこのリポジトリのブランチから出す PR は対象外（雇用の契約で足りる）。Dependabot も対象外。
+# PR の中身は動かさず、コミットの文面を読むだけ。
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  signoff:
+    if: github.event.pull_request.head.repo.full_name != github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            email="$(git log -1 --format=%ae "$c")"
+            if ! git log -1 --format=%B "$c" | git interpret-trailers --parse | grep -qiF "Signed-off-by:" ; then
+              echo "::error::$(git log -1 --format='%h %s' "$c") に Signed-off-by がありません / missing Signed-off-by"
+              missing=1
+            elif ! git log -1 --format=%B "$c" | git interpret-trailers --parse | grep -i "^Signed-off-by:" | grep -qiF "<${email}>"; then
+              echo "::error::$(git log -1 --format='%h %s' "$c") の Signed-off-by が作者（${email}）と違います / does not match the author"
+              missing=1
+            fi
+          done
+          if [ "$missing" = 1 ]; then
+            echo "git rebase --signoff origin/main のあと git push --force-with-lease で直せます（CONTRIBUTING.md「DCO」）"
+            exit 1
+          fi
+          echo "すべてのコミットに署名があります"

@@ -1,0 +1,59 @@
+id: other-branch-tests
+title: ほかのブランチで足されたテストが一覧の下に薄く出る
+purpose: 手元に無く、ほかのブランチ（develop）で足されたテストが、テストの一覧の下に「ほかのブランチ」としてブランチの名前つきで出る。走らせるボタンは出ない（#1468）
+features:
+  - テストの一覧
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 別のブランチのテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 別のブランチで試しに作った
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: テストの一覧
+      steps:
+        - action: expectVisible
+          describe: ほかのブランチの見出しが出ている
+          text: ほかのブランチ 1 本
+          exact: true
+        - action: expectVisible
+          describe: develop で足したテストの題名が出ている
+          text: 別のブランチで試しに作ったテスト
+          exact: true
+        - action: expectVisible
+          describe: どのブランチのテストかが出ている
+          text: origin/develop
+          exact: true
+        - action: expectHidden
+          describe: 走らせるボタンは出ていない
+          role: button
+          name: 実行
+          exact: true
+      causedBy: open

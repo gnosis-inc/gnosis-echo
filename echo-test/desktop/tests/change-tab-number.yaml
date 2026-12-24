@@ -1,0 +1,58 @@
+id: change-tab-number
+title: 変更を確かめるタブの印に PR の番号が出る
+purpose: コミットハッシュではどの修正を確かめているタブか分からないので、取り込んだ PR / MR の番号で見分けられるようにする
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: detail
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 一覧の確認結果を見る
+        role: button
+        name: 変更の確認結果を見る
+        exact: true
+  - id: look
+    after:
+      - detail
+    steps:
+      - action: click
+        describe: 変わった画面をブラウザのタブで開く
+        selector: button:text-is('見に行く') >> nth=0
+  - id: numbered
+    after:
+      - look
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 左のタブの印が PR の番号になっている
+          timeoutMs: 15000
+          selector: .bside-review-mark
+          text: "#12"
+      causedBy: look

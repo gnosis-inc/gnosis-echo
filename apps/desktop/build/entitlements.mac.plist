@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened Runtime（公証の必須条件）で Electron と同梱 Chromium が動くための最小限の例外。
+  署名ビルド（CSC_LINK があるとき）だけ electron-builder.config.cjs から使う。
+  - allow-jit / allow-unsigned-executable-memory: V8 の JIT（Electron 本体・Playwright の Chromium）
+  - disable-library-validation: ランナーが読むネイティブモジュール（@napi-rs/keyring の .node）
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

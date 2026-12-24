@@ -1,0 +1,167 @@
+/* 変更を開いた本文（ChangeOverview）: 何が変わったか・変わった画面のカード・echo が実行したテスト */
+.co-root { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+.co-empty { color: var(--muted); }
+.co-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.co-title { margin: 0; font-size: 18px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.co-sub { color: var(--muted); font-size: 12px; }
+.co-spacer { flex: 1 1 auto; }
+.co-root button { font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+.co-root button:disabled { opacity: 0.6; cursor: default; }
+.co-root button.co-primary { background: var(--accent); border-color: var(--accent); color: var(--on-fill); font-weight: 600; }
+.co-root button.co-link { border: 0; background: transparent; color: var(--accent); padding: 2px 4px; }
+.co-root button[aria-pressed='true'] { color: var(--ok); border-color: var(--ok); }
+/* 「見た」のチェック。付く前は薄い印、付くと緑で塗る */
+.co-root button.co-seen { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; color: var(--muted); }
+.co-root button.co-seen[aria-pressed='true'] { background: var(--ok); border-color: var(--ok); color: var(--on-fill); }
+.co-state { color: var(--muted); font-size: 12px; }
+.co-state.failed { color: var(--ng); }
+.co-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.co-summary { padding: 12px 16px; display: grid; gap: 4px; }
+.co-summary h2, .co-h { margin: 0; font-size: 14px; font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--fg); }
+.co-summary p { margin: 0; line-height: 1.6; }
+.co-screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container (max-width: 900px) { .co-screens { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 560px) { .co-screens { grid-template-columns: minmax(0, 1fr); } }
+.co-screen { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; min-width: 0; }
+.co-screen-head { display: flex; align-items: baseline; gap: 8px; }
+.co-screen-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.co-flag { flex: none; font-size: 11px; color: var(--warn); font-weight: 600; }
+.co-shots { display: grid; gap: 6px; }
+.co-shots figure { margin: 0; display: grid; gap: 3px; min-width: 0; }
+.co-shots img, .co-noshot { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); }
+.co-shots img { object-fit: contain; object-position: top center; display: block; }
+.co-noshot { display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; box-sizing: border-box; color: var(--muted); font-size: 11px; }
+.co-shots figcaption { color: var(--muted); font-size: 11px; }
+.co-note { padding: 7px 9px; border-radius: 8px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.co-note.warn { background: var(--warnbg); color: var(--warn); }
+.co-note.idea { background: var(--runbg); color: var(--fg); }
+.co-note-link { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; font: inherit; font-size: 12px; }
+.co-note-link:hover { filter: brightness(0.96); }
+.co-note.info { background: var(--panel2); color: var(--muted); }
+.co-screen-actions { display: flex; gap: 8px; margin-top: auto; }
+.co-screen-actions .co-primary { flex: 1 1 auto; }
+.co-noscreen ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; font-size: 12px; }
+.co-noscreen code { font-size: 11px; overflow-wrap: anywhere; }
+.co-more { color: var(--muted); font-size: 11px; }
+.co-root button.co-more { align-self: flex-start; color: var(--accent); }
+.co-load-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--warnbg); color: var(--warn); font-size: 12px; }
+.co-tests { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px; font-size: 13px; }
+.co-tests .ok { color: var(--ok); }
+.co-tests .ng { color: var(--ng); }
+.co-tests .muted { color: var(--muted); }
+/* コードを読んで（コードレビューの結果）: リスクと、直すもの・指摘・説明に無い変化 */
+.co-code { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+.co-risk, .co-tag { flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.co-risk.r2 { color: var(--accent); border-color: var(--accent); }
+.co-risk.r3 { color: var(--warn); border-color: var(--warn); background: var(--warnbg); }
+.co-files { padding: 10px 14px; display: grid; gap: 6px; }
+.co-files ul { margin: 0; padding-left: 16px; display: grid; gap: 3px; font-size: 12px; }
+.co-files code { font-size: 11px; color: var(--muted); }
+.co-state.planning { color: var(--run, var(--accent)); }
+/* 変更の「概要 / コード」の切り替えと、コード（ChangeCode） */
+.co-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.co-root .co-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 6px 10px; color: var(--muted); }
+.co-root .co-tabs button[aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.cc-files { display: grid; gap: 10px; }
+.cc-file { overflow: hidden; }
+.cc-file-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+.co-root .cc-toggle { border: 0; background: transparent; padding: 0 4px; }
+.cc-path { font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.cc-counts { font-size: 11px; }
+.cc-counts .add { color: var(--ok); }
+.cc-counts .del { color: var(--ng); }
+.co-root .cc-screen { font-size: 11px; padding: 2px 8px; border-radius: 999px; border-color: var(--accent); color: var(--accent); background: transparent; }
+.cc-diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; table-layout: fixed; }
+.cc-diff td { padding: 0 8px; vertical-align: top; }
+.cc-diff .cc-no { width: 44px; text-align: right; color: var(--muted); user-select: none; }
+.cc-diff .cc-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-diff .cc-mark { display: inline-block; width: 1.2em; color: var(--muted); user-select: none; }
+.cc-diff tr.add { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.cc-diff tr.del { background: color-mix(in srgb, var(--ng) 12%, transparent); }
+.cc-diff tr.hunk td { background: var(--runbg); color: var(--muted); padding: 2px 8px; }
+.cc-nopatch { padding: 10px 14px; color: var(--muted); font-size: 12px; }
+@container (max-width: 560px) { .cc-diff .cc-no { width: 30px; padding: 0 4px; } }
+.co-summary .co-muted { color: var(--muted); }
+
+.co-root .cc-diff tr[data-hit] td { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 影響・セキュリティ（コードレビューの記録から）。行を押すと理由が開く */
+.co-impact h3 { margin: 6px 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.co-changes { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.co-impact-row, .co-finding { border-radius: 8px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.co-impact-row > summary, .co-finding > summary { display: flex; gap: 6px; align-items: baseline; cursor: pointer; padding: 4px 6px; border-radius: 8px; list-style: none; }
+.co-impact-row > summary::-webkit-details-marker, .co-finding > summary::-webkit-details-marker { display: none; }
+.co-impact-row > summary:hover, .co-finding > summary:hover { background: var(--panel2); }
+.co-impact-row.regresses > summary > span:last-child { color: var(--warn); font-weight: 600; }
+.co-impact-row > p, .co-finding > p, .co-finding > button { margin: 2px 6px 6px 12px; font-size: 12px; color: var(--muted); }
+.co-finding.warn > summary { background: var(--warnbg); color: var(--warn); }
+.co-finding.idea > summary { background: var(--runbg); }
+.co-finding.info > summary { background: var(--panel2); color: var(--muted); }
+.co-reasons { margin: 2px 6px 6px 8px; padding-left: 16px; font-size: 12px; line-height: 1.6; color: var(--fg); }
+.co-reasons li + li { margin-top: 2px; }
+.co-security p, .co-impact p { margin: 0; font-size: 13px; line-height: 1.6; }
+.co-tag.regresses { color: var(--warn); border-color: var(--warn); background: var(--warnbg); }
+.co-impact .co-muted { color: var(--muted); }
+.co-tag.advances { color: var(--accent); border-color: var(--accent); }
+
+/* 写真を大きく見る（カードの写真を押す）。人が付けるのは「見た」だけ（#1496） */
+.co-root button.co-zoom { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
+.co-compare { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; background: var(--bg); overflow: hidden; }
+/* 写真の欄だけがスクロールし、期待・気づき・「見た」は下に残る */
+.co-compare-head { display: flex; align-items: center; gap: 8px; -webkit-app-region: drag; }
+/* 画面全体を覆うので、mac は左上の信号機ボタンの分を空ける（枠の左 18px と合わせて .app > header と同じ 86px） */
+.os-mac .co-compare-head { padding-left: 68px; min-height: 22px; }
+.co-compare-head h2 { margin: 0; font-size: 15px; }
+.co-compare-shots { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.co-compare-shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.co-compare-shots figcaption { font-size: 12px; font-weight: 600; color: var(--muted); }
+.co-compare-shots img { display: block; width: 100%; height: auto; object-fit: contain; object-position: top; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.co-compare-notes { display: grid; gap: 4px; font-size: 13px; }
+.co-compare-notes p { margin: 0; }
+.co-compare-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* AI が画面で確かめたもの（#1271）: 1 行 1 項目、押すと下に紙芝居 */
+.co-checks { padding: 10px 14px; display: grid; gap: 8px; }
+.co-check-count { font-size: 12px; font-weight: 600; }
+.co-check-count.ok { color: var(--ok); }
+.co-check-count.ng { color: var(--ng); }
+.co-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.co-check { display: grid; gap: 4px; min-width: 0; }
+.co-check-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; text-align: left; font-size: 13px; }
+.co-root button.co-check-head { border: 0; background: transparent; padding: 2px 0; cursor: pointer; color: inherit; }
+.co-root button.co-check-head:hover .co-check-change { text-decoration: underline; }
+.co-check-mark { flex: none; width: 1.2em; font-weight: 700; }
+.co-check.done .co-check-mark { color: var(--ok); }
+.co-check.not-done .co-check-mark { color: var(--ng); }
+.co-check.not-judged .co-check-mark { color: var(--muted); }
+.co-check-change { min-width: 0; overflow-wrap: anywhere; }
+.co-check-frames { flex: none; font-size: 11px; color: var(--accent); }
+.co-check-note { margin: 0 0 0 calc(1.2em + 8px); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.co-check-story { min-width: 0; overflow-x: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+.co-check-story { display: grid; gap: 10px; }
+.co-check-story h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+.co-decisive { border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 6px; padding: 8px 10px; }
+.co-decisive.ng { border-left-color: var(--ng); }
+.co-decisive-body { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.co-decisive-body img, .co-decisive-body .co-noshot { width: min(420px, 100%); border: 1px solid var(--line); border-radius: 4px; }
+.co-decisive-body p { flex: 1 1 200px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.co-reflect p, .co-reflect ul { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.co-reflect ul { padding-left: 16px; color: var(--ng); }
+.co-follow ol { margin: 0; padding-left: 20px; display: grid; gap: 2px; font-size: 12px; }
+.co-follow li.ng { color: var(--ng); }
+.co-follow-screen { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+.co-follow code { margin-left: 8px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.co-decisive .co-muted { color: var(--muted); font-weight: 400; }
+
+.co-outcome { padding: 12px 16px; display: grid; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.co-outcome .co-screen-head { flex-wrap: wrap; }
+.co-outcome .co-tests { padding: 0; margin-top: 6px; }
+.co-outcome .co-tests:empty { display: none; }
+.co-outcome .co-link { justify-self: start; text-align: left; }
+/* デグレを書き出す（Issue・PR / MR のコメントの下書き #1497） */
+.co-report { padding: 12px 16px; display: grid; gap: 8px; font-size: 13px; }
+.co-report-items { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.co-report label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.co-report-to { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.co-report-title, .co-report-body { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--fg); min-width: 0; box-sizing: border-box; width: 100%; }
+.co-report-body { resize: vertical; line-height: 1.5; font-family: var(--mono, ui-monospace, monospace); }

@@ -1,0 +1,88 @@
+id: git-issue
+title: git の欄から Issue を書く
+purpose: git の欄の Issue から題と本文を書ける。リモートが GitHub・GitLab
+  以外のテスト先では、作ろうとすると作れない理由が出る（外には何も送らない）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: git-tab
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左のテスト先の見出しの git を押して、道具の窓に git を出す
+        selector: '[data-tool="git"]'
+      - action: click
+        describe: Issue のボタンを押す
+        role: button
+        name: Issue
+        exact: true
+        page: about:blank#echo-tools
+  - id: form
+    after:
+      - git-tab
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 題の欄が開いている
+          role: textbox
+          name: 題
+          page: about:blank#echo-tools
+        - action: expectVisible
+          describe: 本文の欄が開いている
+          role: textbox
+          name: 本文
+          page: about:blank#echo-tools
+      causedBy: git-tab
+  - id: write
+    after:
+      - form
+    steps:
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: 題
+        value: ボタンが押せない
+        page: about:blank#echo-tools
+      - action: fill
+        describe: 本文を書く
+        role: textbox
+        name: 本文
+        value: 保存のボタンが反応しない
+        page: about:blank#echo-tools
+  - id: create
+    after:
+      - write
+    steps:
+      - action: click
+        describe: Issue を作るを押す
+        role: button
+        name: Issue を作る
+        page: about:blank#echo-tools
+  - id: refused
+    after:
+      - create
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: GitHub・GitLab 以外のリモートなので作れない理由が出ている
+          text: GitHub・GitLab 以外のリモートなので
+          page: about:blank#echo-tools
+      causedBy: create

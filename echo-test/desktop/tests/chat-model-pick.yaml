@@ -1,0 +1,94 @@
+id: chat-model-pick
+title: 会話の入力欄で、接続の中のモデルを選ぶ
+purpose: AI の接続が 1 つでも、会話の入力欄でその接続の提供元が持つモデルの一覧から使うモデルを選べる
+features:
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: pick
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        selector: "[data-pet]"
+        page: about:blank#echo-pet
+      - action: select
+        describe: 使う AI で fixture-large を選ぶ
+        role: combobox
+        name: 使う AI
+        value: fixture-large
+        page: about:blank#echo-chat
+  - id: picked
+    after:
+      - pick
+    check:
+      confirms: 会話
+      steps:
+        - action: expectAttribute
+          describe: 使う AI が fixture-large になっている
+          role: combobox
+          name: 使う AI
+          attribute: title
+          value: OpenAI 互換 API · fixture-large
+          page: about:blank#echo-chat
+      causedBy: pick

@@ -1,0 +1,103 @@
+id: reload-clear-site
+title: 更新ボタンのメニューから Cookie とキャッシュを消して読み直す
+purpose: 更新ボタンのメニュー（右クリック・Shift+F10）で、見ているサイトの Cookie と保存データを消して読み直せる
+features:
+  - ブラウザ
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: visit
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: Cookie と保存データを置くページの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/cookie
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: expectVisible
+        describe: 初めは Cookie が無い
+        timeoutMs: 30000
+        page: 127.0.0.1:4390/cookie
+        text: "Cookie: なし"
+      - action: click
+        describe: 更新ボタンを押す
+        role: button
+        name: 再読み込み
+        exact: true
+  - id: stored
+    after:
+      - visit
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 読み直すと Cookie がある
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/cookie
+          text: "Cookie: あり"
+        - action: expectVisible
+          describe: 保存データもある
+          page: 127.0.0.1:4390/cookie
+          text: "保存データ: あり"
+      causedBy: visit
+  - id: clear
+    after:
+      - stored
+    steps:
+      - action: press
+        describe: 更新ボタンでメニューを開く（Shift+F10）
+        role: button
+        name: 再読み込み
+        exact: true
+        key: Shift+F10
+      - action: expectVisible
+        describe: キャッシュを使わずに読み直す項目がある
+        role: menuitem
+        name: キャッシュを使わずに再読み込み
+      - action: click
+        describe: Cookie とキャッシュを消して再読み込みを押す
+        role: menuitem
+        name: Cookie とキャッシュを消して再読み込み
+  - id: cleared
+    after:
+      - clear
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectHidden
+          describe: メニューが閉じる
+          role: menu
+          name: 再読み込み
+        - action: expectVisible
+          describe: Cookie が消えている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/cookie
+          text: "Cookie: なし"
+        - action: expectVisible
+          describe: 保存データも消えている
+          page: 127.0.0.1:4390/cookie
+          text: "保存データ: なし"
+      causedBy: clear

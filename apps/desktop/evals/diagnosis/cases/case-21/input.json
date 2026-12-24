@@ -1,0 +1,324 @@
+{
+  "title": "営業本部としてファイルを開く",
+  "failed": {
+    "index": 1,
+    "action": "click",
+    "describe": "「営業本部」を押す",
+    "status": "failed",
+    "tStartMs": 191,
+    "tEndMs": 19427,
+    "sourceNode": "open",
+    "account": "default",
+    "sourceTitle": "open",
+    "screenshot": "steps/001.png",
+    "aria": "- banner:\n  - text: タスク管理\n  - navigation:\n    - link \"ダッシュボード\":\n      - /url: /dashboard\n    - text: ·\n    - link \"タスク\":\n      - /url: /tasks\n    - text: ·\n    - link \"統計\":\n      - /url: /stats\n    - text: ·\n    - link \"レポート\":\n      - /url: /reports\n    - text: ·\n    - link \"設定\":\n      - /url: /settings\n    - text: ·\n    - link \"管理\":\n      - /url: /admin\n- main:\n  - heading \"ファイル\" [level=1]\n  - button \"データの欄を閉じる\": ▥\n  - paragraph:\n    - button \"アップロード\"\n  - region \"中身\"\n  - complementary \"データ\":\n    - textbox \"データを検索する\":\n      - /placeholder: データを検索\n    - list:\n      - listitem:\n        - button \"営業部の共有\"\n        - text: フォルダ\n      - listitem:\n        - button \"売上_2025.csv\"\n        - text: 12 行\n      - listitem:\n        - button \"顧客一覧.csv\"\n        - text: 240 行\n      - listitem:\n        - button \"在庫.csv\"\n        - text: 58 行",
+    "url": "http://127.0.0.1:52519/files",
+    "handId": "open",
+    "error": "locator.click: Timeout 2000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: '営業本部' }).first()"
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "部署を選ぶ画面を開く",
+      "status": "passed",
+      "tStartMs": 136,
+      "tEndMs": 191,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "handId": "open"
+    },
+    {
+      "index": 1,
+      "action": "click",
+      "describe": "「営業本部」を押す",
+      "status": "failed",
+      "tStartMs": 191,
+      "tEndMs": 19427,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/001.png",
+      "url": "http://127.0.0.1:52519/files",
+      "handId": "open",
+      "error": "locator.click: Timeout 2000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: '営業本部' }).first()"
+    },
+    {
+      "index": 2,
+      "action": "expectVisible",
+      "describe": "「ファイル」の見出しが出る",
+      "status": "skipped",
+      "tStartMs": 19427,
+      "tEndMs": 19427,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: 部署の選択"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "部署を選ぶ画面を開く",
+            "path": "/workspace"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        },
+        {
+          "step": {
+            "action": "click",
+            "describe": "「営業本部」を押す",
+            "role": "button",
+            "name": "営業本部"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "team-files",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: 部署の選択",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectVisible",
+            "describe": "「ファイル」の見出しが出る",
+            "role": "heading",
+            "name": "ファイル"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: 部署の選択"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "部署の選択",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "team-files",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-files",
+        "title": "ファイル",
+        "path": "/files",
+        "hands": [
+          {
+            "id": "h-pick",
+            "kind": "op",
+            "title": "顧客一覧を選ぶ",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に「顧客」と入れる",
+                "role": "textbox",
+                "name": "データを検索する",
+                "value": "顧客"
+              },
+              {
+                "action": "click",
+                "describe": "「顧客一覧.csv」を押す",
+                "role": "button",
+                "name": "顧客一覧.csv"
+              }
+            ]
+          },
+          {
+            "id": "h-secret",
+            "kind": "op",
+            "title": "別の部署の秘密データで絞り込む",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に秘密データの名前を入れる",
+                "role": "textbox",
+                "name": "データを検索する",
+                "value": "echo-test-{{token}}-secret-v2"
+              }
+            ]
+          },
+          {
+            "id": "h-upload",
+            "kind": "op",
+            "title": "ファイルを上げる",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「アップロード」を押す",
+                "role": "button",
+                "name": "アップロード"
+              }
+            ]
+          },
+          {
+            "id": "h-panel",
+            "kind": "op",
+            "title": "データの欄を開く",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「データの欄を開く」を押す",
+                "role": "button",
+                "name": "データの欄を開く"
+              }
+            ]
+          },
+          {
+            "id": "h-menu",
+            "kind": "op",
+            "title": "メニューを開く",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「メニューを開く」を押す",
+                "role": "button",
+                "name": "メニューを開く"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-workspace",
+        "title": "部署を選ぶ",
+        "path": "/workspace",
+        "hands": [
+          {
+            "id": "h-team",
+            "kind": "op",
+            "title": "営業本部を選ぶ",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「営業本部」を押す",
+                "role": "button",
+                "name": "営業本部"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

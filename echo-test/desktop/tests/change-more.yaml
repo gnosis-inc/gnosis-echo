@@ -1,0 +1,73 @@
+id: change-more
+title: 変更を100件ずつ追加表示する
+purpose: 変更の101件目以降は「さらに読み込む」で表示できる
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: first
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: さらに読み込む
+          role: button
+          name: さらに読み込む
+          exact: true
+        - action: expectHidden
+          describe: 過去の変更 100
+          role: button
+          name: 過去の変更 100
+          exact: true
+      causedBy: open
+  - id: more
+    after:
+      - first
+    steps:
+      - action: click
+        describe: さらに読み込む
+        role: button
+        name: さらに読み込む
+        exact: true
+  - id: last
+    after:
+      - more
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 過去の変更 100
+          role: button
+          name: 過去の変更 100
+          exact: true
+        - action: expectHidden
+          describe: さらに読み込む
+          role: button
+          name: さらに読み込む
+          exact: true
+      causedBy: more

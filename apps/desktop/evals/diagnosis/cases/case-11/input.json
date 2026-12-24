@@ -1,0 +1,203 @@
+{
+  "title": "統計の合計を見る",
+  "failed": {
+    "index": 1,
+    "action": "expectText",
+    "describe": "合計が 5 件と出る",
+    "status": "failed",
+    "tStartMs": 1137,
+    "tEndMs": 16252,
+    "sourceNode": "see",
+    "account": "default",
+    "sourceTitle": "Check: 統計",
+    "screenshot": "steps/001.png",
+    "aria": "- banner:\n  - text: タスク管理\n  - navigation:\n    - link \"ダッシュボード\":\n      - /url: /dashboard\n    - text: ·\n    - link \"タスク\":\n      - /url: /tasks\n    - text: ·\n    - link \"統計\":\n      - /url: /stats\n    - text: ·\n    - link \"レポート\":\n      - /url: /reports\n    - text: ·\n    - link \"設定\":\n      - /url: /settings\n    - text: ·\n    - link \"管理\":\n      - /url: /admin\n- main:\n  - heading \"統計\" [level=1]\n  - paragraph: \"合計: undefined 件\"\n  - paragraph: \"完了: 1 件\"\n  - paragraph: \"完了率: NaN%\"\n  - table:\n    - rowgroup:\n      - row \"タスク 状態\":\n        - columnheader \"タスク\"\n        - columnheader \"状態\"\n    - rowgroup:\n      - row \"週次レポートを書く 進行中\":\n        - cell \"週次レポートを書く\"\n        - cell \"進行中\"\n      - row \"請求データの確認 未着手\":\n        - cell \"請求データの確認\"\n        - cell \"未着手\"\n      - row \"新機能のレビュー 完了\":\n        - cell \"新機能のレビュー\"\n        - cell \"完了\"\n      - row \"顧客への返信 未着手\":\n        - cell \"顧客への返信\"\n        - cell \"未着手\"\n      - row \"月末の締め処理 未着手\":\n        - cell \"月末の締め処理\"\n        - cell \"未着手\"",
+    "url": "http://127.0.0.1:57332/stats",
+    "handId": "see",
+    "error": "Text \"合計: 5 件\" was not found"
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "統計を開く",
+      "status": "passed",
+      "tStartMs": 1042,
+      "tEndMs": 1137,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "handId": "open"
+    },
+    {
+      "index": 1,
+      "action": "expectText",
+      "describe": "合計が 5 件と出る",
+      "status": "failed",
+      "tStartMs": 1137,
+      "tEndMs": 16252,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: 統計",
+      "screenshot": "steps/001.png",
+      "url": "http://127.0.0.1:57332/stats",
+      "handId": "see",
+      "error": "Text \"合計: 5 件\" was not found"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "統計を開く",
+            "path": "/stats"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "stats-total",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: 統計",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectText",
+            "describe": "合計が 5 件と出る",
+            "role": "main",
+            "contains": "合計: 5 件"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: 統計"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "統計",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "stats-total",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

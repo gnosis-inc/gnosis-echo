@@ -1,0 +1,114 @@
+id: pip-over-page
+title: 実況の小窓が出ても、ページの大きさは変わらない
+purpose: 自前のブラウザで走るテストの小窓は、ページの上に重ねて出す。出ても消えてもページを縮めないので、見ているページの並びが崩れない（#1525）
+features:
+  - テストの実行
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 自分の大きさが変わった回数を数えるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>数えるページ</title><h1>数えるページ</h1><p
+          id=n>変わった回数 0 回</p><button
+          onclick="c=0;show()">数え直す</button><script>var c=0;function
+          show(){document.getElementById('n').textContent='変わった回数 '+c+'
+          回'}onresize=function(){c++;show()}</script>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 回数を 0 にする
+        page: data:text/html
+        role: button
+        name: 数え直す
+  - id: run
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 手を待つテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 手動の操作を待つ
+      - action: click
+        describe: 手を待つテストを実行する
+        role: button
+        name: 実行
+        exact: true
+      - action: expectVisible
+        describe: 小窓に待っている案内が出ている
+        timeoutMs: 120000
+        text: 画面を確かめてから続けてください
+      - action: click
+        describe: 左の欄のブラウザに戻る
+        role: button
+        name: ブラウザ
+        exact: true
+  - id: same-size
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 小窓がページの上に出ている
+          page: about:blank#echo-pip
+          selector: .pip.wait
+        - action: expectVisible
+          describe: ページの大きさは一度も変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: run
+  - id: continue
+    after:
+      - same-size
+    steps:
+      - action: click
+        describe: ページの上の小窓で「続行」を押す
+        page: about:blank#echo-pip
+        role: button
+        name: 続行
+        exact: true
+  - id: finished
+    after:
+      - continue
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 最後まで進んで成功している
+          timeoutMs: 120000
+          page: about:blank#echo-notice
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+        - action: expectVisible
+          describe: 小窓が消えてもページの大きさは変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: continue

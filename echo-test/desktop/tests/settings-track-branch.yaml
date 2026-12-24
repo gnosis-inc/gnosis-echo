@@ -1,0 +1,79 @@
+id: settings-track-branch
+title: 設定で echo が追うブランチを決められる
+purpose: テスト先の設定「対象サービス」に「追うブランチ」の欄があり、名前を書くと保存できる（echo は追うブランチ 1 本で動く）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 追うブランチの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 追うブランチ
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 追うブランチを書く欄が出ている
+          role: textbox
+          name: 追うブランチ
+      causedBy: open
+  - id: save
+    after:
+      - shown
+    steps:
+      - action: fill
+        describe: 追うブランチに develop と書く
+        role: textbox
+        name: 追うブランチ
+        value: develop
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+  - id: saved
+    after:
+      - save
+    check:
+      confirms: 変更
+      steps:
+        - action: expectValue
+          describe: 追うブランチに develop が残っている
+          role: textbox
+          name: 追うブランチ
+          value: develop
+        - action: expectHidden
+          describe: 取り消すボタンは消えている
+          role: button
+          name: 取消
+          exact: true
+      causedBy: save

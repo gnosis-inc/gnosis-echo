@@ -1,0 +1,268 @@
+/* 初回起動（規約と宣誓 → 推奨設定 → AI の接続）。ようこそ画面と同じ中央寄せの 1 列 */
+.onb > header {
+  min-height: 32px;
+}
+.onb-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+}
+.onb-inner {
+  /* 規約の本文が窓いっぱいに広がるように、高さは窓に合わせる */
+  width: 960px;
+  max-width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 40px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.onb-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.onb-head h1 {
+  font-size: 28px;
+  margin: 0;
+  letter-spacing: 0.04em;
+}
+.onb-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onb-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.onb-tabs [role='tab'] {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 14px;
+  color: var(--muted);
+}
+.onb-tabs [role='tab'].on {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+.onb-grow {
+  flex: 1 1 auto;
+}
+
+.onb-doc {
+  overflow-wrap: anywhere;
+  flex: 1 1 0;
+  min-height: 340px;
+  font-size: 14px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 24px;
+  line-height: 1.8;
+}
+.onb-doc .onb-doc-title {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.onb-doc h3 {
+  font-size: 14px;
+  margin: 18px 0 4px;
+}
+.onb-doc p {
+  margin: 0 0 8px;
+}
+.onb-doc ol {
+  list-style: decimal;
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.onb-doc .onb-ul {
+  list-style: disc;
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.onb-doc table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.onb-doc th,
+.onb-doc td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.onb-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.onb-checks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.onb-checks input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.onb-actions {
+  display: flex;
+  gap: 10px;
+}
+.onb-actions button {
+  padding: 9px 18px;
+  font-size: 13px;
+}
+
+.onb-q {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.onb-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.onb-choices button {
+  padding: 9px 16px;
+  font-size: 13px;
+  background: var(--panel);
+}
+.onb-choices button.on {
+  border-color: var(--accent);
+  background: var(--runbg);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* URL ごとの「検証する権限があります」 */
+.origin-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.origin-check input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+/* アンケート: 質問ごとに見出しと選択肢 */
+.onb-survey-q {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.onb-signup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.onb-wait {
+  align-self: center;
+  color: var(--muted);
+}
+
+/* テスト先を足す画面（AddTarget.tsx）。初回起動と同じ中央寄せの 1 列 */
+.add-target {
+  flex: 1 1 auto;
+}
+.add-url {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--fg);
+}
+.add-row {
+  display: flex;
+  gap: 8px;
+}
+.add-row button {
+  white-space: nowrap;
+}
+.add-wait {
+  color: var(--muted);
+}
+.add-repos {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.add-repo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--panel2);
+  border-radius: 0;
+  padding: 9px 14px;
+}
+.add-repo:last-child {
+  border-bottom: none;
+}
+.add-repo:hover:not(:disabled) {
+  background: var(--panel2);
+}
+.add-repo-name {
+  flex: 1 1 auto;
+}
+.add-repo-host {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onb-lead {
+  margin: 0;
+  font-size: 14px;
+}
+.onb-telemetry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+}
+.onb-telemetry h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.onb-telemetry .onb-ul {
+  margin: 0;
+  list-style: disc;
+  padding-left: 18px;
+  line-height: 1.8;
+}
+.onb-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}

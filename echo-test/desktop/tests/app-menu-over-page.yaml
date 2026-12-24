@@ -1,0 +1,120 @@
+id: app-menu-over-page
+title: ☰ のメニューはページの上に重なって出る
+purpose: Windows と Linux
+  の左上のメニューが、開いているページの下に隠れず最後まで押せる。ページの大きさは変わらず、ページの上を押すと閉じる（#1567）
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 自分の大きさが変わった回数を数えるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>数えるページ</title><h1>数えるページ</h1><p
+          id=n>変わった回数 0 回</p><button
+          onclick="c=0;show()">数え直す</button><script>var c=0;function
+          show(){document.getElementById('n').textContent='変わった回数 '+c+'
+          回'}onresize=function(){c++;show()}</script>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 回数を 0 にする
+        page: data:text/html
+        role: button
+        name: 数え直す
+  - id: menu
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 左上の ☰ を押す
+        role: button
+        name: メニュー
+      - action: click
+        describe: 「ファイル」の中身を開く
+        page: about:blank#echo-menu
+        role: menuitem
+        name: ファイル
+  - id: over-page
+    after:
+      - menu
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 「ファイル」の中身がページの上の層に出ている
+          page: about:blank#echo-menu
+          selector: .am-list.sub
+        - action: expectVisible
+          describe: ページは見えたままで、大きさは一度も変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: menu
+  - id: outside
+    after:
+      - over-page
+    steps:
+      - action: click
+        describe: メニューの外（ページの真ん中あたり）を押す
+        page: about:blank#echo-menu
+        selector: .appmenu-host > div
+  - id: closed
+    after:
+      - outside
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: メニューが閉じている
+          selector: .hd-menu[aria-expanded="false"]
+      causedBy: outside
+  - id: pick
+    after:
+      - closed
+    steps:
+      - action: click
+        describe: ☰ をもう一度押す
+        role: button
+        name: メニュー
+      - action: click
+        describe: 「ファイル」の中身を開く
+        page: about:blank#echo-menu
+        role: menuitem
+        name: ファイル
+      - action: click
+        describe: ページに重なっている「リポジトリから取り込む…」を押す
+        page: about:blank#echo-menu
+        role: menuitem
+        name: リポジトリから取り込む
+  - id: opened
+    after:
+      - pick
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: リポジトリから取り込む画面が開いている
+          role: heading
+          name: リポジトリから取り込む
+      causedBy: pick

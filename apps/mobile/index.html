@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src __CONNECT__; form-action 'none'; base-uri 'none'; object-src 'none'; img-src 'self' blob:">
+<title>echo 認証アプリ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<main>
+<header><img src="icon.png" width="34" alt="">echo<button hidden id="lock">ロック</button></header>
+<h1>認証コード</h1>
+<form id="unlock" autocomplete="off">
+<h2 id="intro">この端末で始める</h2>
+<p id="warning">合言葉で設定キーを暗号化し、この端末だけに保存します。合言葉を忘れたりサイトデータを消したりすると復旧できません。各サービスの復旧コードを別に保管してください。</p>
+<label>合言葉<input required minlength="12" type="password" id="password" placeholder="12文字以上" autocomplete="off"></label>
+<label id="again">合言葉をもう一度<input type="password" id="confirm" autocomplete="off"></label>
+<button class="primary" id="enter">始める</button>
+</form>
+<section hidden id="home">
+<p id="empty">ログイン先の二段階認証の設定で、QR 画像または設定キーを用意してください。</p>
+<div id="list"></div>
+<div id="pcs"></div>
+<button class="primary" id="add">＋ アカウントを追加</button>
+<button id="pair">PC の echo とつなぐ</button>
+</section>
+<form hidden id="register" autocomplete="off">
+<h2>アカウントを追加</h2>
+<label>QR 画像を読み込む<input type="file" id="image" accept="image/*"></label>
+<label>または設定キー<input required type="password" id="secret" placeholder="設定キーまたは otpauth URI" autocomplete="off"></label>
+<label>サービス名<input id="site" required placeholder="例　GitHub"></label>
+<label>ログイン ID（任意）<input id="user" autocapitalize="none"></label>
+<p>QR 画像には設定キーが含まれます。登録後は写真やバックアップの取り扱いにご注意ください。</p>
+<button class="primary">登録する</button>
+<button type="button" id="cancel">キャンセル</button>
+</form>
+<form hidden id="connect" autocomplete="off">
+<h2>PC の echo とつなぐ</h2>
+<p>PC の echo の 設定 → スマホ で「QR を出す」を押し、その QR を撮ってください。PC と同じ認証アプリの鍵がこのスマホに届きます。</p>
+<label>QR を撮る<input type="file" id="pc-image" accept="image/*" capture="environment"></label>
+<label>または QR の文字<input required type="password" id="pc-code" placeholder="gnosis-echo-mobile:…" autocomplete="off"></label>
+<label>このスマホの名前<input id="phone-name" maxlength="100"></label>
+<button class="primary">つなぐ</button>
+<button type="button" id="connect-cancel">キャンセル</button>
+</form>
+<p role="status" id="notice"></p>
+<footer id="offline">オフライン利用の準備中</footer>
+</main>
+<script src="qr.js"></script>
+<script type="module" src="app.mjs"></script>
+</html>

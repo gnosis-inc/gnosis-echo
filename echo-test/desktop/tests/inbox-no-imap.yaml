@@ -1,0 +1,100 @@
+id: inbox-no-imap
+title: 受信口を新しく足すとき、Mailpit とパスワードの IMAP は選べない（既にある Mailpit は直せる）
+purpose: echo は動いているサービスを確かめるので、手元でしか届かない Mailpit と会社のメールでほぼつながらないパスワードの IMAP
+  を勧めない。新しく足す受信口の種類は Slack と有料の echo-mail・Gmail・Microsoft だけ（#1256・#587）
+features:
+  - 受信口
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open-form
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左のテスト先の見出しの「テストの材料」を押して、道具の窓に出す
+        selector: '[data-tool="files"]'
+      - action: click
+        describe: 受信口の「＋ 追加」を押す
+        selector: section.files-sec:has(h3:text-is("受信口")) .dock-head button
+        page: about:blank#echo-tools
+  - id: no-imap
+    after:
+      - open-form
+    check:
+      confirms: 受信口
+      steps:
+        - action: expectCount
+          describe: 種類の選択肢に Slack がある（入力欄が開いている）
+          selector: .inbox-form select option[value="slack"]
+          count: 1
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 新しい受信口は Slack が選ばれた状態で開く
+          selector: .inbox-form select option[value="slack"]:checked
+          count: 1
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 種類の選択肢に Mailpit が無い
+          selector: .inbox-form select option[value="mailpit"]
+          count: 0
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 種類の選択肢にパスワードの IMAP が無い
+          selector: .inbox-form select option[value="imap"]
+          count: 0
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: 有料の Microsoft は選べる
+          selector: .inbox-form select option[value="microsoft"]
+          count: 1
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: echo が配る受信箱 echo-mail は選べる
+          selector: .inbox-form select option[value="echo-mail"]
+          count: 1
+          page: about:blank#echo-tools
+      causedBy: open-form
+  - id: edit-old-mailpit
+    after:
+      - no-imap
+    steps:
+      - action: click
+        describe: 新しい受信口の入力をやめる
+        selector: .inbox-form button:text-is("やめる")
+        page: about:blank#echo-tools
+      - action: click
+        describe: 以前からある Mailpit の受信口 old-mailpit の「直す」を押す
+        selector: '[data-inboxes] li.file:has(.file-name:text-is("old-mailpit"))
+          button:text-is("直す")'
+        page: about:blank#echo-tools
+  - id: old-mailpit-kept
+    after:
+      - edit-old-mailpit
+    check:
+      confirms: 受信口
+      steps:
+        - action: expectCount
+          describe: 既にある Mailpit の受信口は Mailpit が選ばれたまま直せる
+          selector: .inbox-form select option[value="mailpit"]:checked
+          count: 1
+          page: about:blank#echo-tools
+        - action: expectCount
+          describe: その受信口でもパスワードの IMAP は出ない
+          selector: .inbox-form select option[value="imap"]
+          count: 0
+          page: about:blank#echo-tools
+      causedBy: edit-old-mailpit

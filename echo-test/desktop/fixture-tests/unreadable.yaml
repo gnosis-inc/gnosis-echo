@@ -1,0 +1,25 @@
+id: unreadable
+title: 白地に白文字のボタンが読めるか確かめる
+purpose: 人の目に読めないボタンを readable で確かめて、わざと落ちる（失敗の理由に文字色・背景色・比が出る）
+features:
+  - 試験のサイト
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 読めないボタンの画面を開く
+        path: /unreadable
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 試験のサイト
+      steps:
+        - action: expectVisible
+          describe: 白地に白文字のボタンが読める
+          timeoutMs: 1000
+          role: button
+          name: "-"
+          readable: true
+      causedBy: open

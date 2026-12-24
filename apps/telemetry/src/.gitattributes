@@ -1,0 +1,3 @@
+# 公開版との SHA-256 照合に使う原本は、Windows でも改行を変換しない。
+usage-only.mjs text eol=lf
+intake.mjs text eol=lf

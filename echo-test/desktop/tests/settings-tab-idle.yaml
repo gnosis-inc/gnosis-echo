@@ -1,0 +1,66 @@
+id: settings-tab-idle
+title: 使っていないタブを閉じるまでの時間を変える
+purpose: 設定のブラウザで、使っていないタブを閉じるまでの時間が既定 4 時間で出て、変えられる
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: タブを閉じる設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 使っていないタブを閉じる
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: default
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectValue
+          describe: 既定は 4 時間
+          role: combobox
+          name: 使っていないタブを閉じる
+          value: "4"
+      causedBy: open
+  - id: change
+    after:
+      - default
+    steps:
+      - action: select
+        describe: 閉じないにする
+        role: combobox
+        name: 使っていないタブを閉じる
+        value: "0"
+  - id: changed
+    after:
+      - change
+    check:
+      confirms: 設定
+      steps:
+        - action: expectValue
+          describe: 閉じないになっている
+          role: combobox
+          name: 使っていないタブを閉じる
+          value: "0"
+      causedBy: change

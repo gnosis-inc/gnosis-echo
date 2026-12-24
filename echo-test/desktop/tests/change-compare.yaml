@@ -1,0 +1,107 @@
+id: change-compare
+title: 変わった画面の写真を大きく見て、見たを付ける
+purpose: 変わった画面のカードの写真を押すと、新しい画面の写真が大きく出る（変更前の写真・判断の欄・実際に触るボタンは出ない）。大きく見たまま「見た」を付けられ、閉じるとカードも「見た」になっている
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: AI の確認がある最初のコミットを開く
+        role: button
+        name: 最初
+        exact: true
+      - action: click
+        describe: 変わった画面「設定」の写真を押す
+        role: button
+        name: 設定 を大きく見る
+  - id: zoomed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 変わった画面「設定」を大きく見る画面が開いている
+          role: dialog
+          name: 設定
+          exact: true
+        - action: expectVisible
+          describe: 新しい画面の写真が大きく出ている
+          selector: .co-compare img
+        - action: expectHidden
+          describe: 変更前の写真は出ない
+          role: img
+          name: 変更前の画面
+        - action: expectHidden
+          describe: 判断の欄は出ない
+          role: button
+          name: 問題あり
+        - action: expectHidden
+          describe: 実際に触って確かめるボタンは出ない
+          role: button
+          name: 実際に触って確かめる
+      causedBy: open
+  - id: mark
+    after:
+      - zoomed
+    steps:
+      - action: click
+        describe: 大きく見たまま「見た」を押す
+        selector: .co-compare-foot button[aria-pressed]
+  - id: marked
+    after:
+      - mark
+    check:
+      confirms: 変更
+      steps:
+        - action: expectAttribute
+          describe: 大きく見る画面の「見た」が付いている
+          selector: .co-compare-foot button[aria-pressed]
+          attribute: aria-pressed
+          value: "true"
+      causedBy: mark
+  - id: close
+    after:
+      - marked
+    steps:
+      - action: click
+        describe: 閉じる
+        selector: .co-compare-foot button:not([aria-pressed])
+  - id: closed
+    after:
+      - close
+    check:
+      confirms: 変更
+      steps:
+        - action: expectHidden
+          describe: 大きく見る画面が閉じている
+          role: dialog
+          name: 設定
+          exact: true
+        - action: expectAttribute
+          describe: カードの「見た」も付いている
+          selector: article.co-screen.seen .co-screen-actions button[aria-pressed]
+          attribute: aria-pressed
+          value: "true"
+      causedBy: close

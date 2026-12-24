@@ -1,0 +1,49 @@
+id: mobile-auth
+title: スマホで認証コードを登録する
+purpose: 設定キーを追加してコードを見る
+features:
+  - 認証コードの表示
+nodes:
+  - id: add
+    after: []
+    steps:
+      - action: goto
+        describe: 認証アプリを開く
+        path: /
+      - action: fill
+        describe: 試験用の合言葉を入れる
+        selector: "#password"
+        value: demo-only-1427
+      - action: fill
+        describe: 再入力する
+        selector: "#confirm"
+        value: demo-only-1427
+      - action: click
+        describe: 開始する
+        selector: "#enter"
+      - action: click
+        describe: 追加を開く
+        selector: "#add"
+      - action: fill
+        describe: 公開試験値を入れる
+        selector: "#secret"
+        value: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
+      - action: fill
+        describe: サービス名を入れる
+        selector: "#site"
+        value: Example
+      - action: click
+        describe: 登録する
+        role: button
+        name: 登録する
+  - id: result
+    after:
+      - add
+    check:
+      confirms: 認証コードの表示
+      steps:
+        - action: expectVisible
+          describe: コードが生成された
+          selector: output:not(:empty)
+      causedBy: add
+devices: [ iPhone 15, iPhone SE ]

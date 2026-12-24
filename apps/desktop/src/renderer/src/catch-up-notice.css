@@ -1,0 +1,139 @@
+/* echo が追うブランチとの差（#989）。タイトルバーの小さなボタンと、押すと開く中身（開いている間はページを隠す） */
+.cu-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+/* 更新のお知らせと並ぶときは、右寄せの空きをこちらだけが持つ */
+.cu-wrap + .upd-wrap {
+  margin-left: 0;
+}
+.cu-pill {
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.cu-pill {
+  min-width: 0;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cu-pill.on {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.cu-pill.quiet {
+  color: var(--muted);
+}
+.cu-track {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+.cu-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.cu-tests,
+.cu-block {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cu-spin {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cu-spin 0.9s linear infinite;
+}
+@keyframes cu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cu-spin {
+    animation: none;
+  }
+}
+/* 狭い窓では数字と押す場所だけにする */
+@media (max-width: 760px) {
+  .cu-tests,
+  .cu-block {
+    display: none;
+  }
+}
+.cu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(30, 40, 70, 0.18);
+}
+.cu-rows {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+}
+.cu-rows dt {
+  color: var(--muted);
+}
+.cu-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cu-ng {
+  color: var(--ng);
+  font-size: 12px;
+  word-break: break-all;
+}
+.cu-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.cu-files li {
+  word-break: break-all;
+}
+.cu-more {
+  color: var(--muted);
+}
+.cu-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

@@ -1,0 +1,196 @@
+id: change-queued
+title: テストが動いている間に AI の確認を頼むと順番待ちになり、終わると自動で始まる
+purpose: ほかの作業が動いていても断られず順番待ちになること、順番待ちだけをやめても動いているテストが止まらないこと、終わったら押し直さずに始まることを確かめる（AI
+  の接続が無い環境なので、始まると接続の案内で止まる）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 手を待つテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 手動の操作を待つ
+      - action: click
+        describe: 手を待つテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: running
+    after:
+      - run
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: テストが人の手を待って動いている
+          timeoutMs: 120000
+          text: 画面を確かめてから続けてください
+      causedBy: run
+  - id: ask
+    after:
+      - running
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 未確認の変更を AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: queued
+    after:
+      - ask
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 詳細に順番待ちが出る
+          selector: .co-root .co-state.planning
+          text: 順番待ち
+        - action: expectCount
+          describe: 断られた・始められなかったとは出ない
+          selector: .co-root [role=alert]
+          count: 0
+      causedBy: ask
+  - id: leave
+    after:
+      - queued
+    steps:
+      - action: click
+        describe: 順番待ちをやめる
+        role: button
+        name: 順番待ちをやめる
+        exact: true
+  - id: left
+    after:
+      - leave
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 列から外れ、また頼める
+          role: button
+          name: AI で確かめる
+          exact: true
+        - action: expectCount
+          describe: 断られた・始められなかったとは出ない
+          selector: .co-root [role=alert]
+          count: 0
+      causedBy: leave
+  - id: again
+    after:
+      - left
+    steps:
+      - action: click
+        describe: もう一度 AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: queued-again
+    after:
+      - again
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 詳細に順番待ちが出る
+          selector: .co-root .co-state.planning
+          text: 順番待ち
+      causedBy: again
+  - id: finish
+    after:
+      - queued-again
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: click
+        describe: 待っていたテストを「続行」で終わらせる
+        role: button
+        name: 続行
+        exact: true
+  - id: test-passed
+    after:
+      - finish
+    check:
+      confirms: 変更
+      steps:
+        - action: expectText
+          describe: 順番待ちをやめた後も、テストは止まらず最後まで成功している
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+      causedBy: finish
+  - id: back
+    after:
+      - test-passed
+    steps:
+      - action: click
+        describe: 開いていた変更の詳細に戻る
+        selector: "[data-nav=change]"
+  - id: started
+    after:
+      - back
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 押し直さなくても順番が来て始まっている（AI の接続が無いので、その理由が出る）
+          selector: .co-root [role=alert]
+          text: 始められませんでした
+      causedBy: finish
+  - id: tidy
+    after:
+      - started
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 最初から開いていたタブを閉じる
+        role: button
+        name: タブを閉じる
+      - action: click
+        describe: AI の確認用に開いたタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy

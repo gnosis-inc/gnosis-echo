@@ -1,0 +1,22 @@
+# gnosis-echo 自身のコードレビューの設定（書ける項目は docs/review/gitlab.md の「設定」）。省略した項目は既定のまま
+# マージの前に、見た版で CI の result が成功していること（Ruleset の bypass があっても入れない。docs/oss-publish.md）
+requiredChecks: [result]
+# レビューの結果を refs/echo/reviews に push して、別の PC・チームの echo の「変更を開く」画面でも読めるようにする
+shareResults: true
+# PR にはコメントとラベルを書かず、echo/review の status だけを付ける。判断の記録と返事は refs/echo/reviews から読む
+forgeOutput: status
+# 画面での確かめ: ここに当たるファイルを変えた PR（リスク 1 以上・変わることあり）は、変わることを AI が echo のテストのプロジェクトで実際に確かめてからマージする（npm run review -- screen <PR>）
+screenChecks:
+  - paths: [apps/desktop/, packages/runner/, packages/core/]
+    project: echo-test/desktop
+  - paths: [apps/site/]
+    project: echo-test/site
+# CI が回すテストのファイルの型。画面では起こせない変わること（testedChanges）の根拠にできるのは、PR の差分にあって、これに合うテストだけ（#1134）
+# 各ワークスペースの npm test・apps/desktop/scripts/test.mjs・scripts/ci.mjs が回す型と合っているかは scripts/review-test-files.test.mjs が確かめる
+testFiles:
+  - scripts/*.test.mjs
+  - packages/*/test/*.test.mjs
+  - packages/code-review/*.test.mjs
+  - apps/*/test/*.test.mjs
+  - apps/desktop/src/**/*.test.ts
+  - packages/ai/src/**/*.test.ts

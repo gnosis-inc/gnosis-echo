@@ -1,0 +1,197 @@
+id: chat-ui-examples
+title: UI確認の質問例を選び、下書きを残して編集・送信する
+purpose: 質問例を選ぶだけでは送信せず、既存の文章を残し、対象と条件を追記して依頼できる
+features:
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: pick
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        selector: "[data-pet]"
+        page: about:blank#echo-pet
+      - action: fill
+        describe: 先に対象を書く
+        selector: textarea.chat-text
+        value: ログイン後の商品一覧を確認したいです。
+        page: about:blank#echo-chat
+      - action: select
+        describe: 質問例を追加する
+        role: combobox
+        name: UI確認の質問例
+        value: "対象:
+          ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合\
+          を確認したいです。"
+        page: about:blank#echo-chat
+      - action: expectValue
+        describe: 既存文と追加した質問が下書きに残る
+        selector: textarea.chat-text
+        value: |-
+          ログイン後の商品一覧を確認したいです。
+
+          対象: ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合を確認したいです。
+        page: about:blank#echo-chat
+      - action: expectHidden
+        describe: 選択だけでは依頼が送信されない
+        selector: .chat-msg.me
+        page: about:blank#echo-chat
+      - action: select
+        describe: 質問例を追加する
+        role: combobox
+        name: UI確認の質問例
+        value: "対象: ［画面・文字］。文字が重なったり、途中で切れたりして読めない箇所がないか確認する項目を作ってください。"
+        page: about:blank#echo-chat
+      - action: expectValue
+        describe: 既存文と追加した質問が下書きに残る
+        selector: textarea.chat-text
+        value: |-
+          ログイン後の商品一覧を確認したいです。
+
+          対象: ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合を確認したいです。
+
+          対象: ［画面・文字］。文字が重なったり、途中で切れたりして読めない箇所がないか確認する項目を作ってください。
+        page: about:blank#echo-chat
+      - action: expectHidden
+        describe: 選択だけでは依頼が送信されない
+        selector: .chat-msg.me
+        page: about:blank#echo-chat
+      - action: select
+        describe: 質問例を追加する
+        role: combobox
+        name: UI確認の質問例
+        value: "対象: ［画面］。画面幅［確認する幅］で、要素の重なり・見切れや、操作できなくなる箇所がないか確認する項目を作ってください。"
+        page: about:blank#echo-chat
+      - action: expectValue
+        describe: 既存文と追加した質問が下書きに残る
+        selector: textarea.chat-text
+        value: |-
+          ログイン後の商品一覧を確認したいです。
+
+          対象: ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合を確認したいです。
+
+          対象: ［画面・文字］。文字が重なったり、途中で切れたりして読めない箇所がないか確認する項目を作ってください。
+
+          対象: ［画面］。画面幅［確認する幅］で、要素の重なり・見切れや、操作できなくなる箇所がないか確認する項目を作ってください。
+        page: about:blank#echo-chat
+      - action: expectHidden
+        describe: 選択だけでは依頼が送信されない
+        selector: .chat-msg.me
+        page: about:blank#echo-chat
+      - action: select
+        describe: 質問例を追加する
+        role: combobox
+        name: UI確認の質問例
+        value: "対象: ［画面］。［操作］のあとに［期待する反応］が起きるか確認する項目を作ってください。表示の変化や完了・エラーの案内も確認したいです。"
+        page: about:blank#echo-chat
+      - action: expectValue
+        describe: 既存文と追加した質問が下書きに残る
+        selector: textarea.chat-text
+        value: |-
+          ログイン後の商品一覧を確認したいです。
+
+          対象: ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合を確認したいです。
+
+          対象: ［画面・文字］。文字が重なったり、途中で切れたりして読めない箇所がないか確認する項目を作ってください。
+
+          対象: ［画面］。画面幅［確認する幅］で、要素の重なり・見切れや、操作できなくなる箇所がないか確認する項目を作ってください。
+
+          対象: ［画面］。［操作］のあとに［期待する反応］が起きるか確認する項目を作ってください。表示の変化や完了・エラーの案内も確認したいです。
+        page: about:blank#echo-chat
+      - action: expectHidden
+        describe: 選択だけでは依頼が送信されない
+        selector: .chat-msg.me
+        page: about:blank#echo-chat
+      - action: fill
+        describe: 具体的な対象と条件を追記する
+        selector: textarea.chat-text
+        value: |-
+          ログイン後の商品一覧を確認したいです。
+
+          対象: ［画面・ボタン・矢印］。押したときに［期待する動き］になるか確認する項目を作ってください。反応しない場合や、ほかの要素に隠れて押せない場合を確認したいです。
+
+          対象: ［画面・文字］。文字が重なったり、途中で切れたりして読めない箇所がないか確認する項目を作ってください。
+
+          対象: ［画面］。画面幅［確認する幅］で、要素の重なり・見切れや、操作できなくなる箇所がないか確認する項目を作ってください。
+
+          対象: ［画面］。［操作］のあとに［期待する反応］が起きるか確認する項目を作ってください。表示の変化や完了・エラーの案内も確認したいです。
+          対象は商品一覧の次へ矢印、幅は375pxです。
+        page: about:blank#echo-chat
+      - action: click
+        describe: 編集後に送信する
+        role: button
+        name: 送る
+        page: about:blank#echo-chat
+  - id: sent
+    after:
+      - pick
+    check:
+      confirms: 会話
+      steps:
+        - action: expectText
+          describe: 編集した依頼が会話に表示される
+          selector: .chat-thread
+          contains: 対象は商品一覧の次へ矢印、幅は375pxです。
+          page: about:blank#echo-chat
+      causedBy: pick

@@ -1,0 +1,45 @@
+# CI が赤いまま main に入ったこと・main が赤いことを見えるようにする（止めはしない。#914）。中身は scripts/main-guard.mjs。
+# private の Free プランでは Ruleset が使えず、マージボタンは CI が赤くても通るので、公開して Ruleset が効くまでの見張り。
+#
+# main への push で動いた CI が終わるたびに動く。workflow_run は main 側のこのファイルとスクリプトで動き、
+# PR のコードは checkout も実行もしない（読むのは API の結果だけ）。
+# Actions が止まっていると（課金の停止など）これも動かず、止まっている間に入った PR は知らせられない。
+name: Main guard
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: main-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    if: github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/main-guard.mjs "$RUN_ID"

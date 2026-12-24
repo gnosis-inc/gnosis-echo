@@ -1,0 +1,143 @@
+id: auto-login-other-user
+title: 別の人でログインするときは、前の人の認証コードを使わない
+purpose: 認証アプリの鍵の持ち主とは別の人がログインすると、コードの欄は空のままで、前の人の鍵を勧める「認証」の欄も勝手に開かない
+features:
+  - 自動ログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: register-key
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のサイトの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 道具の窓の認証を開く
+        selector: "[data-tool=auth]"
+      - action: click
+        describe: 認証アプリの鍵を手で入れる
+        page: about:blank#echo-tools
+        role: button
+        name: 鍵を手で入れる
+      - action: fill
+        describe: サイトの URL を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: サイトの URL
+        value: http://127.0.0.1:4390
+      - action: fill
+        describe: 鍵の持ち主のログイン ID を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: ログイン ID
+        value: tester
+      - action: fill
+        describe: 認証アプリの鍵を入れる
+        page: about:blank#echo-tools
+        role: textbox
+        name: 認証アプリの鍵
+        value: JBSWY3DPEHPK3PXP
+      - action: click
+        describe: 鍵を登録する
+        page: about:blank#echo-tools
+        role: button
+        name: 入れる
+        exact: true
+      - action: expectVisible
+        describe: 登録した鍵が一覧に出る
+        page: about:blank#echo-tools
+        selector: .auth-key:has-text('tester')
+      - action: click
+        describe: 道具の窓の認証を閉じる
+        page: about:blank#echo-tools
+        role: button
+        name: 道具の窓を閉じる
+      - action: expectHidden
+        describe: 道具の窓の認証が閉じている
+        page: about:blank#echo-tools
+        selector: .tool-card.on .authenticators
+  - id: other-login
+    after:
+      - register-key
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログイン画面の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/login
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: 別の人のユーザー名を入れる
+        page: 127.0.0.1:4390/login
+        role: textbox
+        name: ユーザー名
+        value: guest
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/login
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: 127.0.0.1:4390/login
+        role: button
+        name: ログイン
+        exact: true
+  - id: untouched
+    after:
+      - other-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: コードの画面に着いて、しばらくたった
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/login/email-code
+          text: メールを送りました
+        - action: expectVisible
+          describe: コードの欄は空のまま
+          page: 127.0.0.1:4390/login/email-code
+          selector: input[name=code]:invalid
+        - action: expectHidden
+          describe: 前の人のコードを送っていない
+          page: 127.0.0.1:4390/login/email-code
+          text: コードが違います
+        - action: expectHidden
+          describe: 前の人の鍵が並ぶ道具の窓の認証は開かない
+          page: about:blank#echo-tools
+          selector: .tool-card.on .authenticators
+      causedBy: other-login

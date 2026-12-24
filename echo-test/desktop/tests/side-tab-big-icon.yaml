@@ -1,0 +1,54 @@
+id: side-tab-big-icon
+title: 左の欄のタブに、大きいサイトのアイコンも出る
+purpose: アイコンの 1 つ目の候補が取れず、2 つ目が 40KB を超える画像のサイトでも、左の欄のタブの行にそのアイコンが出る
+features:
+  - ブラウザ
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: visit
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: アイコンが大きいページの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/big-icon
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: expectVisible
+        describe: ページが開いた
+        page: 127.0.0.1:4390
+        role: heading
+        name: 大きいアイコンのサイト
+  - id: shown
+    after:
+      - visit
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: タブの行に、地球の印でなくサイトのアイコンが出ている
+          selector: .bside-tab-item img.bside-tab-icon
+      causedBy: visit

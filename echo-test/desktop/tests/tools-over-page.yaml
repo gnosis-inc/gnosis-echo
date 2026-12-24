@@ -1,0 +1,98 @@
+id: tools-over-page
+title: 道具の窓を開いても、ページの大きさは変わらない
+purpose: 認証・データなどの道具は、会話の窓と同じくページの上に浮かせた窓に出す。開く・動かす・閉じるのどれでもページを縮めないので、見ているページの並びが崩れない（#1580）
+features:
+  - 道具
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 自分の大きさが変わった回数を数えるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>数えるページ</title><h1>数えるページ</h1><p
+          id=n>変わった回数 0 回</p><button
+          onclick="c=0;show()">数え直す</button><script>var c=0;function
+          show(){document.getElementById('n').textContent='変わった回数 '+c+'
+          回'}onresize=function(){c++;show()}</script>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 回数を 0 にする
+        page: data:text/html
+        role: button
+        name: 数え直す
+  - id: tools
+    after:
+      - open
+    steps:
+      - action: click
+        describe: ブラウザの下の列の「データ」を押して道具の窓を開く
+        role: button
+        name: データ
+        exact: true
+  - id: same-size
+    after:
+      - tools
+    check:
+      confirms: 道具
+      steps:
+        - action: expectVisible
+          describe: 道具の窓がページの上に出て、データが選ばれている
+          page: about:blank#echo-tools
+          selector: .tool-card.on [data-tab="data"][aria-selected="true"]
+        - action: expectVisible
+          describe: ページの大きさは一度も変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: tools
+  - id: close
+    after:
+      - same-size
+    steps:
+      - action: click
+        describe: 「認証」に切り替える
+        page: about:blank#echo-tools
+        role: tab
+        name: 認証
+      - action: click
+        describe: 道具の窓を閉じる
+        page: about:blank#echo-tools
+        role: button
+        name: 道具の窓を閉じる
+  - id: closed
+    after:
+      - close
+    check:
+      confirms: 道具
+      steps:
+        - action: expectCount
+          describe: 道具の窓は閉じている
+          page: about:blank#echo-tools
+          selector: .tool-card.on
+          count: 0
+        - action: expectVisible
+          describe: ページの大きさは変わっていないまま
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: close

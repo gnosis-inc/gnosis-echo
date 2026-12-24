@@ -1,0 +1,87 @@
+id: settings-theme
+title: 画面の配色を切り替える
+purpose: 設定の外観で、配色が既定で「OS に合わせる」になっていて、ダークとライトに切り替えられる
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 配色の設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: ダークモード
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: default
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectValue
+          describe: 既定は OS に合わせる
+          role: combobox
+          name: 配色
+          value: system
+      causedBy: open
+  - id: change
+    after:
+      - default
+    steps:
+      - action: select
+        describe: ダークにする
+        role: combobox
+        name: 配色
+        value: dark
+  - id: changed
+    after:
+      - change
+    check:
+      confirms: 設定
+      steps:
+        - action: expectValue
+          describe: ダークになっている
+          role: combobox
+          name: 配色
+          value: dark
+      causedBy: change
+  - id: back
+    after:
+      - changed
+    steps:
+      - action: select
+        describe: ライトに戻す
+        role: combobox
+        name: 配色
+        value: light
+  - id: backed
+    after:
+      - back
+    check:
+      confirms: 設定
+      steps:
+        - action: expectValue
+          describe: ライトになっている
+          role: combobox
+          name: 配色
+          value: light
+      causedBy: back

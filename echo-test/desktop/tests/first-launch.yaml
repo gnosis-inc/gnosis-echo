@@ -1,0 +1,32 @@
+id: first-launch
+title: 初回起動からホームまで
+purpose: まっさらな状態で起動し、規約に同意するとホームが出る
+features:
+  - 初回起動
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: home
+    after:
+      - agree
+    check:
+      confirms: 初回起動
+      steps:
+        - action: expectVisible
+          describe: テスト・操作・設定を探す欄が出ている
+          role: button
+          name: テスト・操作・設定を探す
+      causedBy: agree

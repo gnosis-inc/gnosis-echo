@@ -1,0 +1,201 @@
+{
+  "title": "エクスポートを開く",
+  "failed": {
+    "index": 0,
+    "action": "goto",
+    "describe": "エクスポートを開く",
+    "status": "failed",
+    "tStartMs": 2157,
+    "tEndMs": 2406,
+    "sourceNode": "open",
+    "account": "default",
+    "sourceTitle": "open",
+    "screenshot": "steps/000.png",
+    "aria": "",
+    "url": "chrome-error://chromewebdata/",
+    "handId": "open",
+    "error": "page.goto: net::ERR_EMPTY_RESPONSE at http://127.0.0.1:57332/export\nCall log:\n  - navigating to \"http://127.0.0.1:57332/export\", waiting until \"domcontentloaded\""
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "エクスポートを開く",
+      "status": "failed",
+      "tStartMs": 2157,
+      "tEndMs": 2406,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "url": "chrome-error://chromewebdata/",
+      "handId": "open",
+      "error": "page.goto: net::ERR_EMPTY_RESPONSE at http://127.0.0.1:57332/export\nCall log:\n  - navigating to \"http://127.0.0.1:57332/export\", waiting until \"domcontentloaded\""
+    },
+    {
+      "index": 1,
+      "action": "expectVisible",
+      "describe": "「エクスポート」の見出しが出る",
+      "status": "skipped",
+      "tStartMs": 2406,
+      "tEndMs": 2406,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: エクスポート"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "エクスポートを開く",
+            "path": "/export"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "export-open",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: エクスポート",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectVisible",
+            "describe": "「エクスポート」の見出しが出る",
+            "role": "heading",
+            "name": "エクスポート"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: エクスポート"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "エクスポート",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "export-open",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

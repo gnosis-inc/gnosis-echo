@@ -1,0 +1,63 @@
+# Trivy によるサプライチェーン / 脆弱性スキャン（補助スキャナ）。
+#
+# Dependabot / Renovate が「更新 PR を出す」修正役なのに対し、Trivy は
+# 「今この瞬間に既知の脆弱性・設定ミス・secret 混入が無いか」を検出する役。
+# Trivy 自身は PR を作らない。検出したものは更新 PR 側（Dependabot/Renovate）で直す。
+#
+# - fs (vuln):    lockfile 由来の依存に既知脆弱性があるか。修正版があるもの
+#                 （--ignore-unfixed）のうち HIGH/CRITICAL で失敗させる。
+# - misconfig:    Dockerfile / IaC / 設定ファイルの危険な設定（当面レポートのみ）。
+# - secret:       ソースへの API キー等の混入（当面レポートのみ）。
+#
+# コードが変わらなくても新しい脆弱性が公開されるため schedule でも回す。
+name: Trivy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 09:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じ PR の新しい push が来たら、前の実行を止める（#1057）。main の push は止めない
+concurrency:
+  group: trivy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # サードパーティ action はタグではなくコミット SHA で固定する（タグ付け替え対策）。
+      # 更新は Dependabot（github-actions）に任せる。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 依存の既知脆弱性。修正版があるもののみ HIGH/CRITICAL で失敗させる。
+      - name: Trivy fs (vulnerabilities, gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      # 設定ミス・secret 混入は当面レポートのみ（exit-code 0 なので CI は落とさない）。
+      # 運用が落ち着いたら exit-code 1 に上げてゲート化する。
+      - name: Trivy fs (misconfig + secret, report only)
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: "0"

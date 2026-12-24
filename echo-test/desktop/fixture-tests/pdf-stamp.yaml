@@ -1,0 +1,34 @@
+id: pdf-stamp
+title: 申請書の PDF の承認欄を見た目で確かめる
+purpose: 受け取った申請書の PDF の承認欄に、画像のハンコが押されていることを基準の写しと比べて確かめる
+features:
+  - PDF の見た目
+nodes:
+  - id: get
+    after: []
+    steps:
+      - action: goto
+        describe: 試験のサイトを開く
+        path: /
+      - action: download
+        describe: 申請書の PDF を受け取る
+        role: link
+        name: 申請書の PDF
+  - id: stamped
+    after:
+      - get
+    check:
+      confirms: PDF の見た目
+      steps:
+        - action: expectDownload
+          describe: 承認欄にハンコが押されている
+          contains: Approved by
+          fileName: .pdf
+          pdfPage: 1
+          area:
+            x: 0.6
+            y: 0.76
+            width: 0.32
+            height: 0.2
+          looks: approval-stamp.png
+      causedBy: get

@@ -1,0 +1,56 @@
+id: tab-upload
+title: ブラウザのタブで開いたページにファイルを上げる
+purpose: タブのページのボタンから開くファイル選択に、テストからファイルを入れられる（echo の選択画面が割り込まない）
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ファイルを上げる試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<h1>上げる試験</h1><button
+          onclick="document.getElementById('f').click()">ファイルを選ぶ</button><input
+          id="f" type="file" hidden
+          onchange="document.getElementById('r').textContent='上げた
+          '+this.files[0].name"><p id="r"></p>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: upload
+        describe: タブのページの「ファイルを選ぶ」から開くファイル選択にファイルを入れる
+        page: data:text/html
+        role: button
+        name: ファイルを選ぶ
+        file: upload-sample.txt
+  - id: uploaded
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 上げたファイルの名前がページに出る
+          page: data:text/html
+          text: 上げた upload-sample.txt
+      causedBy: open

@@ -1,0 +1,61 @@
+id: try-reload
+title: 試すページでログインして、再読み込みしてもログインが残る
+purpose: 保存したもの（ログインの印）が再読み込みの後も残っていることを、再読み込みの手で確かめられる
+features:
+  - 再読み込みで残る値
+nodes:
+  - id: login
+    after: []
+    steps:
+      - action: goto
+        describe: 試すページのログインを開く
+        path: /try/#login
+      - action: fill
+        describe: 書いてある ID を入れる
+        selector: "[data-try-login] [name=username]"
+        value: demo
+      - action: fill
+        describe: 書いてあるパスワードを入れる
+        selector: "[data-try-login] [name=password]"
+        value: echo-try
+      - action: click
+        describe: ログインを押す
+        selector: "[data-try-login] button[type=submit]"
+  - id: signed-in
+    after:
+      - login
+    check:
+      confirms: 再読み込みで残る値
+      steps:
+        - action: expectText
+          describe: ログインしている表示が出る
+          selector: "[data-try-who]"
+          contains: demo
+      causedBy: login
+  - id: reload
+    after:
+      - signed-in
+    steps:
+      - action: reload
+        describe: ページを再読み込みする
+  - id: still-signed-in
+    after:
+      - reload
+    check:
+      confirms: 再読み込みで残る値
+      steps:
+        - action: expectText
+          describe: 再読み込みの後もログインしている表示が残る
+          selector: "[data-try-who]"
+          contains: demo
+        - action: expectHidden
+          describe: ログインのフォームは出ない
+          selector: "[data-try-login]"
+      causedBy: reload
+  - id: logout
+    after:
+      - still-signed-in
+    steps:
+      - action: click
+        describe: ログアウトして元に戻す
+        selector: "[data-try-logout]"

@@ -1,0 +1,172 @@
+# 毎日の版出し（Orca の Cut Release に寄せた形。docs/release.md「毎日の版出し」）。判断は scripts/release-cut.mjs。
+#
+#   1. resolve: 何をするか決める。schedule はリポジトリ変数 ECHO_AUTO_RELEASE（off / rc / on。未設定は off）で止められる。
+#      枠（日付）は cron が本来起きるはずだった時刻で決める（schedule は半日以上遅れて届くことがあるので、届いた時刻では捨てない）。
+#      その枠（[release-slot:<日付>]）がもう公開まで動いた日は何もしない（落ちて draft のまま残った回は数えず、次の回がやり直す）
+#      遅れに左右されないよう、オーナーの Mac の launchd が同じ時刻に kind=daily で起こす（scripts/release-kick.sh。docs/release.md）
+#   2. promote: 寝かせ終えた一番新しい rc（ECHO_RC_SOAK_HOURS、既定 20 時間）を、作り直さずに正式に上げる
+#      （R2 に latest*.yml を置き、Release を pre-release から Latest に）。同じ配布物なので、先に使って確かめたものがそのまま届く
+#   3. cut: main の最新の緑（main-red の Issue が無く、main の push の最新の CI が成功）から、次の版の rc を作る（package.yml を呼ぶ）。
+#      前の版からアプリの中身に触れた変更が無ければ作らない。版は使ったタグ（v1.2.3）の一番大きいものの次。main には書き戻さない
+#
+# 手で起こすとき（承認する人だけ。dry_run は誰でも）: Actions → Cut Release → Run workflow
+#   kind=auto（promote → cut）/ rc（cut だけ）/ promote（寝かせを待たずに上げる）/ daily（schedule と同じ毎日の回。launchd が使う）、bump、version（明示）、dry_run（判断だけ。kind=rc なら未署名で作るところまで）
+#
+# Environment「release」（署名と R2 の秘密）は main からも入れる必要がある（Deployment branches に main を足す。docs/release.md）
+name: Cut Release
+
+on:
+  schedule:
+    # 日本時間 13:07。15:07 は予備（13 時の回が main の CI 待ちで何もしなかった日のため。同じ日に 2 回は出さない）
+    - cron: '7 4 * * *'
+    - cron: '7 6 * * *'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: auto = 寝かせた rc を上げてから新しい rc / rc = rc を作るだけ / promote = 一番新しい rc をすぐ上げる / daily = 毎日の回（schedule と同じ）
+        type: choice
+        options: [auto, rc, promote, daily]
+        default: rc
+      bump:
+        description: rc の版の上げ方
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: 版を明示する（1.2.3。使った版より大きいこと）
+        type: string
+        default: ''
+      dry_run:
+        description: 判断だけ（タグ・R2・Release に何もしない）。kind=rc なら未署名で作るところまで回す
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cut
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.repository == 'gnosis-inc/gnosis-echo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      promote_tag: ${{ steps.resolve.outputs.promote_tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      slot: ${{ steps.resolve.outputs.slot }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          KIND: ${{ inputs.kind }}
+          BUMP: ${{ inputs.bump }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          AUTO: ${{ vars.ECHO_AUTO_RELEASE }}
+          SCHEDULE: ${{ github.event.schedule }}
+          SOAK_HOURS: ${{ vars.ECHO_RC_SOAK_HOURS }}
+          VERSION_FLOOR: ${{ vars.ECHO_VERSION_FLOOR }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: node scripts/release-cut.mjs resolve
+
+  # 寝かせ終えた rc を正式に上げる: Release の配布物を落として R2 に置き直し（版入りのファイルは照らして飛ばす）、latest*.yml を置く
+  promote:
+    needs: resolve
+    if: needs.resolve.outputs.promote_tag != '' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    # package.yml の publish と同じ順番待ち（R2 の公開は 1 本ずつ）
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.resolve.outputs.promote_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      - name: Check version is newer than live
+        run: node apps/site/scripts/release-version-check.mjs "${TAG#v}" --allow-same
+
+      - name: Download from release
+        run: |
+          mkdir -p apps/desktop/release
+          gh release download "$TAG" -D apps/desktop/release -p "*.dmg" -p "*.zip" -p "*.exe" -p "*.blockmap" -p "latest*.yml" -p "gnosis-echo-cli-*"
+          node apps/site/scripts/restore-asset-names.mjs apps/desktop/release
+          # 再実行のとき: 最初の回の控え（上げる前に公開していた latest*.yml）を戻す（package.yml の publish と同じ）
+          if gh release download "$TAG" -p previous-feeds.tar.gz -D "$RUNNER_TEMP" 2>/dev/null; then
+            tar -tzf "$RUNNER_TEMP/previous-feeds.tar.gz" | grep -vE '^previous/([^/]+/)?([^/]+)?$' && { echo "::error::控えの中身が想定外です"; exit 1; }
+            tar -xzf "$RUNNER_TEMP/previous-feeds.tar.gz" -C apps/desktop/release
+          fi
+          ls -la apps/desktop/release
+
+      - name: Upload to R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: ECHO_RELEASE_VERSION="${TAG#v}" node apps/site/scripts/upload-release.mjs apps/desktop/release
+
+      - name: Keep previous feeds
+        if: always()
+        run: |
+          if [ -d apps/desktop/release/previous ]; then
+            tar -czf previous-feeds.tar.gz -C apps/desktop/release previous
+            gh release upload "$TAG" previous-feeds.tar.gz --clobber
+          fi
+
+      - name: Mark as latest
+        run: |
+          gh release edit "$TAG" --prerelease=false --latest
+          echo "正式に上げました: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          curl -fsS https://gnosis-echo.com/api/release || true
+
+  # main の緑から rc を作る（package.yml が版を差し込んで署名し、R2 に先行版として置く）
+  cut:
+    needs: [resolve, promote]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.version != '' && (!inputs.dry_run || inputs.kind == 'rc') }}
+    permissions:
+      contents: write
+      id-token: write # Windows の署名（package.yml が Azure に OIDC で入る）
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+      sha: ${{ needs.resolve.outputs.sha }}
+      # 同じ日の 2 回目を止める印は毎日の回（schedule と daily）だけ（手で起こした rc で、その日の自動の回を止めない）
+      slot: ${{ (github.event_name == 'schedule' || inputs.kind == 'daily') && needs.resolve.outputs.slot || '' }}
+      dry_run: ${{ inputs.dry_run == true }}
+    secrets: inherit
+
+  # 上げた・作った Release が決まりどおりかを確かめる（Actions のトークンで公開した Release では release のイベントが起きないため、ここで呼ぶ）
+  policy:
+    needs: [resolve, promote, cut]
+    if: ${{ !cancelled() && !inputs.dry_run && (needs.promote.result == 'success' || needs.cut.result == 'success') }}
+    uses: ./.github/workflows/release-policy.yml
+    with:
+      tags: ${{ needs.promote.result == 'success' && needs.resolve.outputs.promote_tag || '' }} ${{ needs.cut.result == 'success' && format('v{0}', needs.resolve.outputs.version) || '' }}

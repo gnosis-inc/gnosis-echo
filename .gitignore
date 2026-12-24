@@ -1,0 +1,30 @@
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+
+# 配布ビルドの生成物と、同梱用にステージしたブラウザ実体
+apps/desktop/release/
+apps/desktop/vendor/
+packages/runner/bundle/
+packages/cli/bundle/
+packages/cli/release/
+
+
+.DS_Store
+Thumbs.db
+
+
+# desktop の純粋ロジックのテスト用に tsc が出す一時出力
+apps/desktop/out-test/
+
+# apps/desktop の swap-scripts.test.ts が作る一時フォルダ
+.echo-swap-*
+.gnosis-echo-review.diff
+
+# wrangler の手元の状態（接続情報を含む）
+.wrangler/
+
+# AI の精度を測った結果（apps/desktop/scripts/eval.mjs。題材 cases/ は入れる）
+apps/desktop/evals/results/
+echo-test/desktop/.fixture/

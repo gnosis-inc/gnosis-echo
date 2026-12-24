@@ -1,0 +1,131 @@
+# 毎晩の開発版（Orca の hourly-mac-build に寄せた形。docs/release.md「毎晩の開発版」）。
+# 日本時間 3:07 に、main の先頭が前の開発版からアプリの中身を変えていれば、正式と同じく署名（mac は公証も）して mac・Windows・Linux の CLI を作り、
+# このリポジトリの pre-release `dev-<日付>-<コミット>` に置き、R2 の開発版のフィード（dev-mac.yml / dev.yml）にも置く。
+# アプリのメニュー「受け取る版 → 開発版（毎晩）」を選んだ PC（と、開発版を入れた PC）に自動更新で届く。正式版・先行版（rc）のフィードは変えない。
+# 14 本だけ残す（2 週間さかのぼって、どこで壊れたかを探せる）。署名の秘密は Environment「release」から読む（main の run だけ。
+# ほかのブランチで回したときは、今までどおり未署名で作って R2 には置かない）。
+#
+# 確実に毎晩動かすために（2026-12-15 は schedule が約 20 時間遅れ、mac は GitHub のランナーが付かないまま 15 分で打ち切られた）:
+#   - オーナーの Mac の launchd が同じ時刻に workflow_dispatch で起こす（scripts/release-kick.sh）。schedule は予備で、
+#     main が進んでいなければ dev-plan が何もしない（同じ版を 2 回作らない）
+#   - Release は draft で作り、全部の OS がそろったら finish が公開する。そろわなければ消して、attempt が残っていれば起こし直す
+name: Dev Build
+
+on:
+  schedule:
+    - cron: '7 18 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: main が進んでいなくても作る
+        type: boolean
+        default: false
+      attempt:
+        description: 何回目か（落ちた回が起こし直すときに数える。人は 1 のまま）
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: false
+
+env:
+  DEV_RETAIN_COUNT: 14
+  # ランナーが付かないなどで落ちたときに起こし直す上限（1 回目を含む）
+  DEV_MAX_ATTEMPTS: 3
+
+jobs:
+  preflight:
+    if: github.repository == 'gnosis-inc/gnosis-echo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+          VERSION_FLOOR: ${{ vars.ECHO_VERSION_FLOOR }}
+        run: node scripts/release-cut.mjs dev-plan
+
+  build:
+    needs: preflight
+    if: needs.preflight.outputs.tag != ''
+    permissions:
+      contents: write
+      id-token: write # Windows の署名（package.yml が Azure に OIDC で入る）
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.preflight.outputs.version }}
+      sha: ${{ needs.preflight.outputs.sha }}
+      # 署名と R2 は main の回だけ（Environment「release」は main と release ブランチからしか入れない）
+      dry_run: ${{ github.ref != 'refs/heads/main' }}
+      channel: ${{ github.ref == 'refs/heads/main' && 'dev' || '' }}
+      prerelease_tag: ${{ needs.preflight.outputs.tag }}
+    secrets: inherit
+
+  # 全部の OS がそろったら draft を公開する。そろわなければ消し（Windows と Linux だけの開発版を残さない）、上限まで起こし直す
+  finish:
+    needs: [preflight, build]
+    if: ${{ always() && needs.preflight.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      RESULT: ${{ needs.build.result }}
+      ATTEMPT: ${{ inputs.attempt || 1 }}
+    steps:
+      - if: always()
+        run: |
+          if [ "$RESULT" = "success" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+            echo "公開しました: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+            exit 0
+          fi
+          echo "::warning::ビルドが ${RESULT} なので、作りかけの ${TAG} を消します"
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+      # mac のランナーが付かずに打ち切られた回と、公開そのものが落ちた回（failure()）。人が run ごと止めたとき（cancelled()）は起こし直さない
+      - if: ${{ !cancelled() && (needs.build.result != 'success' || failure()) }}
+        run: |
+          if [ "$ATTEMPT" -lt "$DEV_MAX_ATTEMPTS" ]; then
+            next=$((ATTEMPT + 1))
+            echo "起こし直します（${next} 回目）"
+            gh workflow run dev-build.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f force=true -f attempt="$next"
+          else
+            echo "::error::${DEV_MAX_ATTEMPTS} 回作れませんでした"
+          fi
+          exit 1
+
+  # 古い開発版を消す（作れた回だけ。新しい順に DEV_RETAIN_COUNT 本残す）
+  prune:
+    needs: finish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("dev-"))] | sort_by(.createdAt) | reverse | .['"$DEV_RETAIN_COUNT"':] | .[].tagName' |
+            while read -r tag; do
+              echo "消す: $tag"
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            done

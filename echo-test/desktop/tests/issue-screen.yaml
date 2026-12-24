@@ -1,0 +1,121 @@
+id: issue-screen
+title: 右上の Issue から画面に書き込んで Issue を書く
+purpose: 右上の Issue を押すと、いまの画面の写しに書き込みながら題と本文を書ける。GitHub・GitLab
+  以外のリモートのテスト先では、出そうとすると出せない理由が出る（外には何も送らない）。閉じると書きかけは消え、次は空から始まる（#1434・#1591）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 右上の Issue を押す
+        role: button
+        name: Issue を書く
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 書き込みの道具が出ている
+          role: button
+          name: ペン
+        - action: expectVisible
+          describe: 題の欄が出ている
+          role: textbox
+          name: 題
+      causedBy: open
+  - id: mark
+    after:
+      - shown
+    steps:
+      - action: click
+        describe: 四角の道具を選ぶ
+        role: button
+        name: 四角
+      - action: drag
+        describe: 写しの上で四角を引く
+        selector: "[data-testid=issue-canvas]"
+        to:
+          role: textbox
+          name: 題
+  - id: write
+    after:
+      - mark
+    steps:
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: 題
+        value: ボタンが押せない
+      - action: fill
+        describe: 本文を書く
+        role: textbox
+        name: 本文
+        value: 保存のボタンが反応しない
+  - id: send
+    after:
+      - write
+    steps:
+      - action: click
+        describe: Issue を出すを押す
+        role: button
+        name: Issue を出す
+  - id: refused
+    after:
+      - send
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: GitHub・GitLab 以外のリモートなので出せない理由が出ている
+          text: GitHub・GitLab 以外のリモートなので
+      causedBy: send
+  - id: reopen
+    after:
+      - refused
+    steps:
+      - action: click
+        describe: 書く画面を閉じる
+        role: button
+        name: 閉じる
+        exact: true
+      - action: click
+        describe: もう一度右上の Issue を押す
+        role: button
+        name: Issue を書く
+  - id: cleared
+    after:
+      - reopen
+    check:
+      confirms: 変更
+      steps:
+        - action: expectValue
+          describe: 題の欄が空に戻っている
+          role: textbox
+          name: 題
+          value: ""
+        - action: expectValue
+          describe: 本文の欄が空に戻っている
+          role: textbox
+          name: 本文
+          value: ""
+      causedBy: reopen

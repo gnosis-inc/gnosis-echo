@@ -1,0 +1,111 @@
+id: chat-over-page
+title: 会話の窓を開いても、ページの大きさは変わらない
+purpose: 会話の窓はページの上に重ねて出す。開け閉めでページを縮めないので、見ているページの並びが崩れない。設定を開いて閉じても書きかけの文は残る（#1525）
+features:
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 自分の大きさが変わった回数を数えるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>数えるページ</title><h1>数えるページ</h1><p
+          id=n>変わった回数 0 回</p><button
+          onclick="c=0;show()">数え直す</button><script>var c=0;function
+          show(){document.getElementById('n').textContent='変わった回数 '+c+'
+          回'}onresize=function(){c++;show()}</script>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: 回数を 0 にする
+        page: data:text/html
+        role: button
+        name: 数え直す
+  - id: chat
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 会話の入力欄に書きかけの文を入れる
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 書きかけの文
+  - id: same-size
+    after:
+      - chat
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: 会話の窓がページの上に出ている
+          page: about:blank#echo-chat
+          selector: .echo-pet-card.on
+        - action: expectVisible
+          describe: ページの大きさは一度も変わっていない
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: chat
+  - id: settings
+    after:
+      - same-size
+    steps:
+      - action: click
+        describe: ホームの探す欄を開く（ページが隠れ、会話の窓は元の画面に戻る）
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: expectVisible
+        describe: 設定が開いている
+        role: textbox
+        name: 設定を探す
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: kept
+    after:
+      - settings
+    check:
+      confirms: 会話
+      steps:
+        - action: expectValue
+          describe: 書きかけの文が残っている
+          page: about:blank#echo-chat
+          selector: textarea.chat-text
+          value: 書きかけの文
+        - action: expectVisible
+          describe: ページの大きさは変わっていないまま
+          page: data:text/html
+          text: 変わった回数 0 回
+      causedBy: settings

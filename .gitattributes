@@ -1,0 +1,9 @@
+# ランチャー: Windows の .cmd は CRLF、sh は LF で固定する（OS をまたいでチェックアウトしても壊れないように）
+*.cmd text eol=crlf
+apps/desktop/resources/bin/gnosis-echo text eol=lf
+# 読み取りのテスト用ファイルは中身をそのまま比べるので、改行を変えない
+packages/*/test/fixtures/** binary
+# Go は gofmt が LF を求める（Windows で CRLF にすると packages/net のテストの gofmt が落ちる）
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf

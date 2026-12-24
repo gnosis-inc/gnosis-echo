@@ -1,0 +1,125 @@
+# 画面の前後を撮って見比べる（止めはしない。ただし今の版の画面がエラーで落ちたら失敗）。
+# 中身は apps/desktop/scripts/screens.mjs（撮る）と screens-diff.mjs（見比べる）。
+# 画像は Artifacts の screens に置き、一覧を Summary に出す。
+#
+# 前（main）は同じ依存で建てられるときだけ撮る（package-lock.json が変わった PR は後だけ）。
+# 場面の定義は今の版のものを前にも使う。
+name: Screens
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/src/renderer/**"
+      - "apps/desktop/src/preload/**"
+      - "apps/desktop/scripts/screens*.mjs"
+      - "apps/desktop/package.json"
+      - "apps/desktop/electron.vite.config.ts"
+      - "packages/core/src/**"
+      - "package-lock.json"
+      - ".github/workflows/screens.yml"
+      - "scripts/ci.mjs"
+      - ".github/self-hosted-runner/linux/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runner: ${{ steps.runner.outputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - id: runner
+        env:
+          ECHO_RUNNER_TOKEN: ${{ github.event.pull_request.head.repo.full_name == github.repository && secrets.ECHO_RUNNER_READ_TOKEN || '' }}
+          ECHO_SELF_HOSTED_GROUPS: ${{ vars.ECHO_SELF_HOSTED_GROUPS }}
+          # 公開のリポジトリは社内の PC に振らない（ランナーのグループが受け付けず、ジョブが待ち続ける）
+          ECHO_REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: node scripts/ci.mjs runners
+
+  screens:
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 前の版（base）を取る。token はこのステップだけに置き、PR 側のコード（npm ci のスクリプト・ビルド）が動く前に済ませる
+      - name: Fetch base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$auth" fetch --no-tags --depth=1 origin "$BASE"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+      # 日本語の画面を撮るので日本語のフォントも入れる
+      - name: Install Chromium and fonts
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      # electron-vite の設定が main の i18n 経由で core と ai（@gnosis-echo/ai の辞書）の dist を読むので、先に建てる
+      - name: Screens (after)
+        run: |
+          npm run build -w @gnosis-echo/core
+          npm run build -w @gnosis-echo/ai
+          npm run build -w @gnosis-echo/desktop
+          node apps/desktop/scripts/screens.mjs "$RUNNER_TEMP/screens/after"
+
+      - name: Screens (before)
+        id: before
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git diff --quiet "$BASE" HEAD -- package-lock.json; then
+            echo "::notice::package-lock.json が変わったので、前の画面は撮りません"
+            exit 0
+          fi
+          git worktree add "$RUNNER_TEMP/base" "$BASE"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/base/node_modules"
+          # 版が食い違って持ち上がらない依存は、各ワークスペースの node_modules にある（apps/desktop の undici など）
+          for nm in apps/*/node_modules packages/*/node_modules; do
+            if [ -d "$RUNNER_TEMP/base/$(dirname "$nm")" ] && [ ! -e "$RUNNER_TEMP/base/$nm" ]; then ln -s "$GITHUB_WORKSPACE/$nm" "$RUNNER_TEMP/base/$nm"; fi
+          done
+          (cd "$RUNNER_TEMP/base/apps/desktop" && npx electron-vite build)
+          node apps/desktop/scripts/screens.mjs "$RUNNER_TEMP/screens/before" --renderer "$RUNNER_TEMP/base/apps/desktop/out/renderer" \
+            || echo "::warning::前の版の画面にもエラーがあります"
+          echo "taken=true" >> "$GITHUB_OUTPUT"
+
+      - name: Compare
+        if: steps.before.outputs.taken == 'true'
+        run: |
+          node apps/desktop/scripts/screens-diff.mjs "$RUNNER_TEMP/screens/before" "$RUNNER_TEMP/screens/after" "$RUNNER_TEMP/screens/diff"
+          cat "$RUNNER_TEMP/screens/diff/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+          if-no-files-found: ignore

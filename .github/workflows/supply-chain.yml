@@ -1,0 +1,74 @@
+# 依存パッケージのサプライチェーン検査（設計書 6）。
+#
+# - lockfile どおりに入るか（npm ci）と、install スクリプトの許可リスト（package.json の allowScripts）
+# - レジストリ署名の検証（npm audit signatures）: 改ざん・ミラー差し替えの検出
+# - 既知の脆弱性（npm audit）: 配布物に入る依存は high 以上で失敗、開発用依存はレポートのみ
+#
+# 週次でも回すのは、コードが変わらなくても新しい脆弱性が公開されるため。
+name: Supply chain
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 09:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じ PR の新しい push が来たら、前の実行を止める（#1057）。main の push は止めない
+concurrency:
+  group: supply-chain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # サードパーティの action はタグではなくコミット SHA で固定する（タグの付け替え対策）。
+      # 更新は Dependabot（github-actions）に任せる。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # allowScripts / strict-allow-scripts / min-release-age は npm 11.10+ の機能。
+      # Node 22 同梱の npm 10 はこれらを無視するため、検査ジョブだけ npm を固定版に上げる。
+      - name: Use npm 12
+        run: npm install -g npm@12.2.0
+
+      # lockfile と package.json がずれていれば失敗する。
+      # 未レビューの install スクリプトを持つ依存が増えても失敗する（.npmrc の strict-allow-scripts）。
+      # Electron 本体のダウンロードはこの検査には不要なので省く。
+      - name: Install (lockfile + allowScripts)
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+      - name: Verify registry signatures
+        run: npm audit signatures
+
+      # 配布物（アプリ・ランナー・CLI）に入る依存。high 以上があれば失敗させる。
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # 開発用依存（ビルドツール）も含めた全体。Electron 本体は devDependencies だが
+      # 配布物に入るので、ここに出たものは設計書 6 の方針で個別に判断する。今はレポートのみ。
+      - name: Audit all dependencies (report only)
+        if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo '## npm audit (all dependencies)'
+            echo '```'
+            npm audit || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          npm audit --audit-level=high

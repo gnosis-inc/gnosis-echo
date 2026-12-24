@@ -1,0 +1,121 @@
+id: plus-tab-from-map
+title: 遷移図を見ているときに ＋ タブ を押すと、開いたタブが本文に出る
+purpose: タブを全部閉じて遷移図に移ったあとでも、左の欄の ＋ タブ
+  でタブを作ると本文がブラウザに替わり、作ったタブが見える（#1471。前は左の欄にタブが増えても本文が遷移図のままで、タブを作れないように見えた）
+features:
+  - ブラウザ
+  - 遷移図
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>試験のページ</title><h1>試験のページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: one-tab
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: タブは 1 つだけ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: open
+  - id: close-and-map
+    after:
+      - one-tab
+    steps:
+      - action: click
+        describe: ただ 1 つのタブを閉じる
+        role: button
+        name: タブを閉じる
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先の設定の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: click
+        describe: 「遷移図を開く」を押す
+        role: button
+        name: 遷移図を開く
+        exact: true
+  - id: on-map
+    after:
+      - close-and-map
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+        - action: expectCount
+          describe: 左の並びに遷移図のボタンは無い
+          selector: "[data-nav=map]"
+          count: 0
+        - action: expectVisible
+          describe: 本文は遷移図
+          selector: main.stage-map
+      causedBy: close-and-map
+  - id: plus
+    after:
+      - on-map
+    steps:
+      - action: click
+        describe: 左の欄の ＋ タブ を押す
+        selector: .bside-new
+  - id: browser-shown
+    after:
+      - plus
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: タブが 1 つ出る
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+        - action: expectVisible
+          describe: 本文がブラウザに替わる
+          selector: "[data-nav=browser][aria-current=page]"
+        - action: expectVisible
+          describe: URL 欄が見える
+          role: textbox
+          name: URL
+      causedBy: plus

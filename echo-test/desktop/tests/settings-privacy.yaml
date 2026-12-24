@@ -1,0 +1,69 @@
+id: settings-privacy
+title: 設定のプライバシーの欄を開く
+purpose: 探す欄から設定のプライバシーの欄を開け、送るかどうかを選ぶ所・送るもの・送った内容が分かる
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 利用状況の設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 匿名の利用状況を送る
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 利用状況を送るかどうかのチェックが出ている
+          role: checkbox
+          name: 匿名の利用状況を送る
+        - action: expectVisible
+          describe: クラッシュの要約を送るかどうかのチェックが出ている
+          role: checkbox
+          name: クラッシュの要約を送る
+        - action: expectVisible
+          describe: 診断情報を書き出すボタンが出ている
+          role: button
+          name: 診断情報を書き出す…
+      causedBy: open
+  - id: recent
+    after:
+      - shown
+    steps:
+      - action: click
+        describe: 送る内容を開く
+        text: 送る内容（直近）
+  - id: recent-shown
+    after:
+      - recent
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: まだ何も送っていないと出ている
+          text: まだありません
+      causedBy: recent

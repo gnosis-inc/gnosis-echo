@@ -1,0 +1,66 @@
+id: lp-pet
+title: LP の右下のペットから案内を開いて、ヘルプを探す
+purpose: 右下のペットを押すとダウンロードと検索の案内が開き、検索すると記事が出て、Esc で閉じる
+features:
+  - ペットの案内
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+      - action: click
+        describe: 右下のペットを押す
+        role: button
+        name: echo の案内
+  - id: panel-open
+    after:
+      - open
+    check:
+      confirms: ペットの案内
+      steps:
+        - action: expectVisible
+          describe: 案内にダウンロードのボタンがある
+          selector: "#pet-panel a.lp-btn"
+        - action: expectVisible
+          describe: 案内にヘルプの検索欄がある
+          selector: "#pet-panel input"
+      causedBy: open
+  - id: search
+    after:
+      - panel-open
+    steps:
+      - action: fill
+        describe: 案内の検索欄に「ログイン」と入れる
+        selector: "#pet-panel input"
+        value: ログイン
+  - id: results
+    after:
+      - search
+    check:
+      confirms: ペットの案内
+      steps:
+        - action: expectCount
+          describe: ログインの記事が候補に出る
+          selector: "#search-results-pet li a"
+          min: 1
+      causedBy: search
+  - id: close
+    after:
+      - results
+    steps:
+      - action: press
+        describe: Esc を押す
+        selector: "#pet-panel input"
+        key: Escape
+  - id: closed
+    after:
+      - close
+    check:
+      confirms: ペットの案内
+      steps:
+        - action: expectHidden
+          describe: 案内が閉じる
+          selector: "#pet-panel"
+      causedBy: close

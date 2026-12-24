@@ -1,0 +1,86 @@
+id: lp-state-checks
+title: 押せる・値・属性・件数を確かめる
+purpose: LP の右下のペットとフォームで、ボタンの活性（押せる）・入力欄の値・属性・件数を確認の手で確かめられる
+features:
+  - 状態の確認
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+  - id: initial
+    after:
+      - open
+    check:
+      confirms: 状態の確認
+      steps:
+        - action: expectEnabled
+          describe: 右下のペットが押せる
+          role: button
+          name: echo の案内
+        - action: expectAttribute
+          describe: ペットの案内はまだ閉じている
+          role: button
+          name: echo の案内
+          attribute: aria-expanded
+          value: "false"
+      causedBy: open
+  - id: select
+    after:
+      - initial
+    steps:
+      - action: click
+        describe: 右下のペットを押す
+        role: button
+        name: echo の案内
+  - id: selected
+    after:
+      - select
+    check:
+      confirms: 状態の確認
+      steps:
+        - action: expectAttribute
+          describe: ペットの案内が開いた状態になる
+          role: button
+          name: echo の案内
+          attribute: aria-expanded
+          value: "true"
+      causedBy: select
+  - id: form-open
+    after:
+      - selected
+    steps:
+      - action: goto
+        describe: 練習フォームを開く
+        path: /try/#form
+      - action: fill
+        describe: 架空の名前を入れる
+        selector: "[name=name]"
+        value: 練習ユーザー
+      - action: select
+        describe: チームを選ぶ
+        role: combobox
+        name: プラン
+        value: チーム
+  - id: form-values
+    after:
+      - form-open
+    check:
+      confirms: 状態の確認
+      steps:
+        - action: expectValue
+          describe: 名前の欄に入れた名前が入っている
+          selector: "[name=name]"
+          value: 練習ユーザー
+        - action: expectValue
+          describe: プランに選んだ項目が入っている
+          role: combobox
+          name: プラン
+          value: チーム
+        - action: expectCount
+          describe: フォームの入力欄は 3 つ
+          selector: "[data-try-form] input, [data-try-form] select"
+          count: 3
+      causedBy: form-open

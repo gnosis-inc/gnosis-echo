@@ -1,0 +1,118 @@
+/* 更新のお知らせ。タイトルバーの右端の小さなボタンと、押すと開く中身（開いている間はページを隠す） */
+.upd-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+.upd-pill {
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.upd-pill.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.upd {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  max-height: calc(100vh - 60px);
+  font-size: 13px;
+  width: 356px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(30, 40, 70, 0.18);
+  line-height: 1.5;
+}
+.upd-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.upd-btns {
+  flex: 0 0 auto;
+}
+.upd-body > .upd-detail,
+.upd-body > .upd-bar {
+  margin-top: 4px;
+}
+.upd-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: break-all;
+}
+.upd-ng {
+  color: var(--ng);
+}
+.upd-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.upd-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--panel2);
+  overflow: hidden;
+}
+.upd-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
+/* ---- ソースから更新（手元でビルドした版） ---- */
+.upd-changes {
+  margin: 6px 0 2px;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.upd-changes li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upd-more {
+  list-style: none;
+  color: var(--muted);
+}
+.upd-warn {
+  color: var(--ng);
+  word-break: normal;
+}
+/* ビルドは進み具合を割合で出せないので、帯を流す */
+.upd-busy i {
+  width: 35%;
+  animation: upd-busy 1.4s ease-in-out infinite;
+}
+@keyframes upd-busy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upd-busy i {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}

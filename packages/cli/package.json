@@ -1,0 +1,30 @@
+{
+  "name": "@gnosis-echo/cli",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "gnosis-echo の CLI。人（エンジニア）と LLM がテストの作成・実行・結果確認を端末から行うための入口",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "gnosis-echo": "dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "bundle": "esbuild src/bin.ts --bundle --platform=node --format=cjs --external:playwright --external:@napi-rs/keyring --external:pdfjs-dist --outfile=bundle/cli.cjs",
+    "test": "tsc -b && node --test \"test/*.test.mjs\"",
+    "pack:linux": "npm -C ../.. run build && npm -C ../.. run bundle -w @gnosis-echo/runner && npm run bundle && node ../net/build.mjs linux-x64 && node scripts/pack-linux.mjs"
+  },
+  "dependencies": {
+    "@gnosis-echo/ci-host": "*",
+    "@gnosis-echo/code-review": "*",
+    "@gnosis-echo/core": "*",
+    "@gnosis-echo/runner": "*",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

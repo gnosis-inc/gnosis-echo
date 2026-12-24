@@ -1,0 +1,262 @@
+{
+  "title": "タスクを追加する",
+  "failed": {
+    "index": 3,
+    "action": "expectText",
+    "describe": "一覧に入れたタスクが出る",
+    "status": "failed",
+    "tStartMs": 1431,
+    "tEndMs": 16511,
+    "sourceNode": "see",
+    "account": "default",
+    "sourceTitle": "Check: タスク追加",
+    "screenshot": "steps/003.png",
+    "aria": "- banner:\n  - text: タスク管理\n  - navigation:\n    - link \"ダッシュボード\":\n      - /url: /dashboard\n    - text: ·\n    - link \"タスク\":\n      - /url: /tasks\n    - text: ·\n    - link \"統計\":\n      - /url: /stats\n    - text: ·\n    - link \"レポート\":\n      - /url: /reports\n    - text: ·\n    - link \"設定\":\n      - /url: /settings\n    - text: ·\n    - link \"管理\":\n      - /url: /admin\n- main:\n  - heading \"タスク\" [level=1]\n  - textbox \"タスク名\": 来週の準備\n  - button \"追加\"\n  - list:\n    - listitem: 週次レポートを書く\n    - listitem: 請求データの確認\n    - listitem: 新機能のレビュー\n    - listitem: 顧客への返信\n    - listitem: 月末の締め処理\n  - alert: \"TypeError: Cannot read properties of undefined (reading 'id')\"",
+    "url": "http://127.0.0.1:57332/tasks",
+    "handId": "see",
+    "error": "Text \"来週の準備\" was not found"
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "タスクを開く",
+      "status": "passed",
+      "tStartMs": 1067,
+      "tEndMs": 1148,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "handId": "open"
+    },
+    {
+      "index": 1,
+      "action": "fill",
+      "describe": "タスク名を入れる",
+      "status": "passed",
+      "tStartMs": 1148,
+      "tEndMs": 1280,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/001.png",
+      "handId": "open",
+      "target": {
+        "x": 1.9,
+        "y": 22.8,
+        "w": 12.8,
+        "h": 4.7
+      }
+    },
+    {
+      "index": 2,
+      "action": "click",
+      "describe": "「追加」を押す",
+      "status": "passed",
+      "tStartMs": 1281,
+      "tEndMs": 1430,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/002.png",
+      "handId": "open",
+      "target": {
+        "x": 15.6,
+        "y": 22.6,
+        "w": 4.4,
+        "h": 5.1
+      }
+    },
+    {
+      "index": 3,
+      "action": "expectText",
+      "describe": "一覧に入れたタスクが出る",
+      "status": "failed",
+      "tStartMs": 1431,
+      "tEndMs": 16511,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: タスク追加",
+      "screenshot": "steps/003.png",
+      "url": "http://127.0.0.1:57332/tasks",
+      "handId": "see",
+      "error": "Text \"来週の準備\" was not found"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "タスクを開く",
+            "path": "/tasks"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        },
+        {
+          "step": {
+            "action": "fill",
+            "describe": "タスク名を入れる",
+            "role": "textbox",
+            "name": "タスク名",
+            "value": "来週の準備"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        },
+        {
+          "step": {
+            "action": "click",
+            "describe": "「追加」を押す",
+            "role": "button",
+            "name": "追加"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "tasks-add",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: タスク追加",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectText",
+            "describe": "一覧に入れたタスクが出る",
+            "role": "list",
+            "contains": "来週の準備"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: タスク追加"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "タスク追加",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "tasks-add",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

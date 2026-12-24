@@ -1,0 +1,245 @@
+id: run-in-center
+title: テストを始めると中央にテストのタブがそのまま出て、実況の小窓は出ない
+purpose: 人が echo でテストを始めたら、中央のブラウザの画面がそのテストの本物のタブに切り替わり、進み具合と結果は通知に出る。echo
+  の中に写しの小窓は出さない（#1420）
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトを開く
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: done
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 通知に終わった結果が出ている
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+          page: about:blank#echo-notice
+      causedBy: run
+  - id: in-center
+    after:
+      - done
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 中央にテストのタブが出ていて、操作の一覧を開くボタンがある
+          role: button
+          name: 操作の一覧
+          exact: true
+        - action: expectCount
+          describe: echo の中に実況の小窓は出ていない
+          selector: .pip
+          count: 0
+        - action: expectVisible
+          describe: 帯から結果へ行ける
+          role: button
+          name: 結果を見る →
+          page: about:blank#echo-notice
+        - action: expectHidden
+          describe: テストのタブを見ているので、移るボタンは出ていない
+          role: button
+          name: テストのタブを見る
+          page: about:blank#echo-notice
+      causedBy: run
+  - id: open-ops
+    after:
+      - in-center
+    steps:
+      - action: click
+        describe: 操作の一覧を開く
+        role: button
+        name: 操作の一覧
+        exact: true
+  - id: ops-over-page
+    after:
+      - open-ops
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: ページの上に、テストがした操作の一覧が出ている
+          page: about:blank#echo-ops
+          selector: .run-ops .aix-op >> nth=0
+      causedBy: open-ops
+  - id: close-ops
+    after:
+      - ops-over-page
+    steps:
+      - action: click
+        describe: 一覧の × で閉じる
+        page: about:blank#echo-ops
+        role: button
+        name: 閉じる
+        exact: true
+      - action: expectVisible
+        describe: 一覧が閉じている
+        selector: button[aria-label="操作の一覧"][aria-pressed="false"]
+  - id: other-tab
+    after:
+      - close-ops
+    steps:
+      - action: click
+        describe: テストのタブではない、ふつうのタブを見る
+        selector: ul:not(.bside-group-tabs) > li.bside-tab-item .bside-tab-name
+  - id: back-button
+    after:
+      - other-tab
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: ほかのタブを見ていると、帯に「テストのタブを見る」が出る
+          role: button
+          name: テストのタブを見る
+          page: about:blank#echo-notice
+        - action: expectHidden
+          describe: ふつうのタブには操作の一覧のボタンが無い
+          role: button
+          name: 操作の一覧
+          exact: true
+      causedBy: other-tab
+  - id: back-to-run-tab
+    after:
+      - back-button
+    steps:
+      - action: click
+        describe: 帯の「テストのタブを見る」を押す
+        role: button
+        name: テストのタブを見る
+        page: about:blank#echo-notice
+  - id: on-run-tab
+    after:
+      - back-to-run-tab
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: テストのタブに戻り、操作の一覧のボタンが出ている
+          role: button
+          name: 操作の一覧
+          exact: true
+        - action: expectHidden
+          describe: テストのタブを見ているので、移るボタンは消えている
+          role: button
+          name: テストのタブを見る
+          page: about:blank#echo-notice
+      causedBy: back-to-run-tab
+  - id: close-bar
+    after:
+      - on-run-tab
+    steps:
+      - action: click
+        describe: 帯を閉じる
+        role: button
+        name: 閉じる
+        exact: true
+        page: about:blank#echo-notice
+  - id: bar-gone
+    after:
+      - close-bar
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectCount
+          describe: 帯が消えている
+          selector: '[data-testid="run-bar"]'
+          count: 0
+          page: about:blank#echo-notice
+        - action: expectVisible
+          describe: テストのタブはそのまま残っている
+          role: button
+          name: 操作の一覧
+          exact: true
+      causedBy: close-bar
+  - id: run-again
+    after:
+      - bar-gone
+    steps:
+      - action: click
+        describe: 左の欄のテストの一覧に戻る
+        role: button
+        name: テスト
+        exact: true
+      - action: click
+        describe: 同じテストをもう一度実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: again-in-center
+    after:
+      - run-again
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 2 回目も通知に終わった結果が出ている
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+          page: about:blank#echo-notice
+        - action: expectVisible
+          describe: 2 回目も中央にテストのタブが出ている
+          role: button
+          name: 操作の一覧
+          exact: true
+        - action: expectHidden
+          describe: 2 回目のテストのタブを見ているので、移るボタンは出ていない
+          role: button
+          name: テストのタブを見る
+          page: about:blank#echo-notice
+      causedBy: run-again

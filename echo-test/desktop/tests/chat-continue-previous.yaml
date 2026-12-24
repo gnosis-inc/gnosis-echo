@@ -1,0 +1,114 @@
+id: chat-continue-previous
+title: 新しい会話から、前の会話に 1 回で戻る
+purpose: 新しい会話を始めても前の会話は消えず、「前の会話を続ける」を押すと元のやり取りが出る
+features:
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: pick
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 1 つ目の用件を書く
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 前の用件です。商品一覧を確認したいです。
+      - action: click
+        describe: 送る
+        page: about:blank#echo-chat
+        role: button
+        name: 送る
+      - action: expectText
+        describe: 1 つ目の用件が会話に出る
+        page: about:blank#echo-chat
+        selector: .chat-thread
+        contains: 前の用件です。商品一覧を確認したいです。
+      - action: click
+        describe: ＋ を押して新しい会話にする
+        page: about:blank#echo-chat
+        role: button
+        name: 新しい会話
+      - action: expectHidden
+        describe: 新しい会話には前のやり取りが無い
+        page: about:blank#echo-chat
+        selector: .chat-msg.me
+      - action: click
+        describe: 前の会話を続ける
+        page: about:blank#echo-chat
+        selector: .chat-previous
+  - id: back
+    after:
+      - pick
+    check:
+      confirms: 会話
+      steps:
+        - action: expectText
+          describe: 前の会話のやり取りが出る
+          page: about:blank#echo-chat
+          selector: .chat-thread
+          contains: 前の用件です。商品一覧を確認したいです。
+      causedBy: pick

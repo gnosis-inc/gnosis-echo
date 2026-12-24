@@ -1,0 +1,59 @@
+id: targets-common-screen
+title: テスト先の一覧は設定の共通の画面にあり、左端に帯は出ない
+purpose: テスト先を意識しない画面にするため、テスト先の一覧を左端の帯でなく設定の「テスト先」にまとめる（#1265）
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: no-rail
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectHidden
+          describe: 左端にテスト先の帯が出ていない
+          role: navigation
+          name: テスト先
+      causedBy: open
+  - id: find
+    after:
+      - no-rail
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shown
+    after:
+      - find
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 設定にテスト先の一覧が出ている
+          role: list
+          name: テスト先の一覧
+      causedBy: find

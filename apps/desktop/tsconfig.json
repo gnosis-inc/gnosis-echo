@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@gnosis-echo/core/file-text": ["../../packages/core/src/file-text.ts"],
+      "@gnosis-echo/core/device": ["../../packages/core/src/device.ts"],
+      "@gnosis-echo/core/test-tags": ["../../packages/core/src/test-tags.ts"],
+      "@gnosis-echo/core/cron": ["../../packages/core/src/cron.ts"],
+      "@gnosis-echo/core/report": ["../../packages/core/src/report.ts"],
+      "@gnosis-echo/core/conditions": ["../../packages/core/src/conditions.ts"],
+      "@gnosis-echo/core/net-rules": ["../../packages/core/src/net-rules.ts"],
+      "@gnosis-echo/core/net-speed": ["../../packages/core/src/net-speed.ts"],
+      "@gnosis-echo/core/carry-site-groups": ["../../packages/core/src/carry-site-groups.ts"],
+      "@gnosis-echo/core/tab-memory": ["../../packages/core/src/tab-memory.ts"],
+      "@gnosis-echo/core/action-timing": ["../../packages/core/src/action-timing.ts"],
+      "@gnosis-echo/core/a11y": ["../../packages/core/src/a11y.ts"],
+      "@gnosis-echo/core/recorder-script": ["../../packages/core/src/recorder-script.ts"],
+      "@gnosis-echo/core/indexed-db": ["../../packages/core/src/indexed-db.ts"],
+      "@gnosis-echo/core/login-form-script": ["../../packages/core/src/login-form-script.ts"],
+      "@gnosis-echo/code-review/results": ["../../packages/code-review/src/results.d.mts"],
+      "@gnosis-echo/code-review/screen": ["../../packages/code-review/src/screen-record.d.mts"],
+      "@gnosis-echo/ai": ["../../packages/ai/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "electron.vite.config.ts"]
+}

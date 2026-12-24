@@ -1,0 +1,151 @@
+id: ai-connection-fallback
+title: 既定の AI の接続が上限に達したら、次の接続で答える
+purpose: AI の接続を 2 つ登録して上限での切り替えを入れると、既定の接続が利用上限で断っても、使う順の次の接続に切り替えて会話の返事が届く
+features:
+  - AI の接続
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 1 つ目の接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 名前を付ける
+        role: textbox
+        name: 名前
+        value: 上限のアカウント
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: いつも上限で断るモデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-limit
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: click
+        describe: 2 つ目の接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 名前を付ける
+        role: textbox
+        name: 名前
+        value: 予備のアカウント
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: 答えられるモデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+  - id: listed
+    after:
+      - add
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: 上限での切り替えの欄が出ている
+          role: checkbox
+          name: 上限に達したら次の接続に切り替える
+        - action: expectVisible
+          describe: 切り替えは最初は入っていない
+          selector: .ai-conn-fallback input:not(:checked)
+      causedBy: add
+  - id: ask
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 上限での切り替えを入れる
+        role: checkbox
+        name: 上限に達したら次の接続に切り替える
+      - action: click
+        describe: 設定を閉じる
+        selector: button.settings-close
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 返事だけを頼む
+        selector: textarea.chat-text
+        value: 上限の切り替えを確かめるので、返事だけください
+        page: about:blank#echo-chat
+      - action: press
+        describe: 送る
+        selector: textarea.chat-text
+        key: Enter
+        page: about:blank#echo-chat
+  - id: answered
+    after:
+      - ask
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: 予備のアカウントのモデルが答えた
+          text: fixture-small が答えました
+          timeoutMs: 90000
+          page: about:blank#echo-chat
+      causedBy: ask

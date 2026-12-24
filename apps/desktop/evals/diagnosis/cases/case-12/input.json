@@ -1,0 +1,196 @@
+{
+  "title": "処理状況を開く",
+  "failed": {
+    "index": 0,
+    "action": "goto",
+    "describe": "処理状況を開く",
+    "status": "failed",
+    "tStartMs": 1071,
+    "tEndMs": 45963,
+    "sourceNode": "open",
+    "account": "default",
+    "sourceTitle": "open",
+    "handId": "open",
+    "error": "The browser for \"default\" stopped responding (about:blank). Closing it; the next section will reopen it\npage.goto: Timeout 15000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:57332/slow\", waiting until \"domcontentloaded\""
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "処理状況を開く",
+      "status": "failed",
+      "tStartMs": 1071,
+      "tEndMs": 45963,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "handId": "open",
+      "error": "The browser for \"default\" stopped responding (about:blank). Closing it; the next section will reopen it\npage.goto: Timeout 15000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:57332/slow\", waiting until \"domcontentloaded\""
+    },
+    {
+      "index": 1,
+      "action": "expectVisible",
+      "describe": "「処理状況」の見出しが出る",
+      "status": "skipped",
+      "tStartMs": 45963,
+      "tEndMs": 45963,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: 処理状況"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "処理状況を開く",
+            "path": "/slow"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "slow-open",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: 処理状況",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectVisible",
+            "describe": "「処理状況」の見出しが出る",
+            "role": "heading",
+            "name": "処理状況"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: 処理状況"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "処理状況",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "slow-open",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

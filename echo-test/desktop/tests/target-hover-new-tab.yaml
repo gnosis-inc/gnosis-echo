@@ -1,0 +1,139 @@
+id: target-hover-new-tab
+title: テスト先のまとまりの ＋ タブから、ブラウザを選んで新しいタブを開く
+purpose: 左の欄でテスト先のまとまりごとに出る ＋ タブを押すと、そのテスト先のブラウザを選べて、選んだブラウザがそのテスト先に開くことを確かめる（#1540）
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: fill
+        describe: 2件目の URL を入れる
+        selector: .add-url
+        value: http://127.0.0.1:4390/notes
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: second
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 足したテスト先が前に出ている
+          selector: .bside-favs .bside-fav.on[aria-label="127.0.0.1に切り替える"]
+      causedBy: open
+  - id: per-target
+    after:
+      - second
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: ＋ タブ はテスト先のまとまりごとに 1 つ
+          selector: .bside-target > .bside-new
+          count: 2
+        - action: expectCount
+          describe: まとまりの外に共通の ＋ タブ は無い
+          selector: .bside-new
+          count: 2
+      causedBy: open
+  - id: menu
+    after:
+      - per-target
+    steps:
+      - action: click
+        describe: 元のテスト先のまとまりの ＋ タブ を押す
+        selector: .bside-target:has(.stree-name[title="fixture-target"]) > .bside-new
+  - id: choices
+    after:
+      - menu
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 新しいブラウザを選べる
+          role: menuitem
+          name: 新しいブラウザ
+          exact: true
+        - action: expectVisible
+          describe: 新しいテスト先もここから足せる
+          role: menuitem
+          name: 新しいテスト先…
+          exact: true
+      causedBy: menu
+  - id: pick
+    after:
+      - choices
+    steps:
+      - action: click
+        describe: 新しいブラウザを選ぶ
+        role: menuitem
+        name: 新しいブラウザ
+        exact: true
+  - id: picked
+    after:
+      - pick
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先に移り、名前の無いブラウザが開いた
+          selector: .bside-target[aria-current="true"]:has(.stree-name[title="fixture-target"])
+            .bside-session .bside-session-name[title="名前を付けてアカウントとして保存"]
+        - action: expectCount
+          describe: 元のタブに、選んだブラウザのタブが 1 枚足された
+          selector: .bside-target:has(.stree-name[title="fixture-target"]) .bside-tab-item
+            .bside-tab-close
+          count: 2
+      causedBy: pick
+  - id: tidy
+    after:
+      - picked
+    steps:
+      - action: click
+        describe: 足したタブを閉じる（次に開いたとき残さない）
+        selector: .bside-target[aria-current="true"] .bside-tab.on .bside-tab-close
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: 元のタブだけに戻る
+          selector: .bside-target:has(.stree-name[title="fixture-target"]) .bside-tab-item
+            .bside-tab-close
+          count: 1
+      causedBy: tidy

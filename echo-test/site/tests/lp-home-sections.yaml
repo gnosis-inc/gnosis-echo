@@ -1,0 +1,45 @@
+id: lp-home-sections
+title: LP のトップで、できること・機能・よくある質問・相談の窓口を読む
+purpose: トップに 4 つのできること・8 つの機能・6 つのよくある質問が出て、導入の相談はメールで送れる
+features:
+  - トップの紹介
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+  - id: sections-shown
+    after:
+      - open
+    check:
+      confirms: トップの紹介
+      steps:
+        - action: expectVisible
+          describe: できることの見出しが出ている
+          role: heading
+          name: echo でできること
+        - action: expectCount
+          describe: できることが 4 つ、画面つきで並ぶ
+          selector: "#features .lp-flow article img"
+          count: 4
+        - action: expectVisible
+          describe: 機能一覧の見出しが出ている
+          role: heading
+          name: 機能一覧
+        - action: expectCount
+          describe: 機能のカードが 8 つある
+          selector: "#tools .lp-cards article"
+          count: 8
+        - action: expectCount
+          describe: よくある質問が 6 つある
+          selector: "#faq details"
+          count: 6
+        - action: expectAttribute
+          describe: 導入の相談はメールで送れる
+          role: link
+          name: 導入の相談は gnosis へ
+          attribute: href
+          value: mailto:echo-support@gnosis-tech.net
+      causedBy: open

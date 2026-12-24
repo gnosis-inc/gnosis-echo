@@ -1,0 +1,4 @@
+{
+  "category": "environment",
+  "why": "対象が応答せずに接続を切った（net::ERR_EMPTY_RESPONSE）。画面も無い"
+}

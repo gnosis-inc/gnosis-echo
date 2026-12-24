@@ -1,0 +1,17 @@
+{
+  "name": "@gnosis-echo/protocol",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "gnosis-echo のデスクトップとサーバーの約束ごと（API の形・エラー・版・対応機能）と、どのサーバーにも当てられる適合テスト",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

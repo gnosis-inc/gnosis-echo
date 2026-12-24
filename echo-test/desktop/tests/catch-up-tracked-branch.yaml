@@ -1,0 +1,65 @@
+id: catch-up-tracked-branch
+title: 画面の上部に echo が追うブランチと遅れが出る
+purpose: テスト先にリモートがあると、画面の上部に追うブランチ（origin/main）と、リモートだけにあるコミットの数が出る
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: track
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 追うブランチの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 追うブランチ
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: fill
+        describe: 追うブランチに main と書く
+        role: textbox
+        name: 追うブランチ
+        value: main
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+  - id: shown
+    after:
+      - track
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 画面の上部に追うブランチ origin/main が出ている
+          text: origin/main
+          exact: true
+        - action: expectVisible
+          describe: リモートが 1 コミット先にあると出ている
+          text: ↓1
+          exact: true
+        - action: expectVisible
+          describe: 手元にもリモートに無いコミットがあるので早送りできないと出ている
+          text: 早送りできません
+      causedBy: track

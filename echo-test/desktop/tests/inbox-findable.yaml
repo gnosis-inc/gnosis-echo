@@ -1,0 +1,99 @@
+id: inbox-findable
+title: 受信口を設定の検索と ⌘K から開ける
+purpose: 受信口は道具の窓の「テストの材料」の中にあり見つけにくい。設定の検索で「メール」と打っても、⌘K
+  で「受信口」と打っても、受信口の欄までたどり着ける（#1256）
+features:
+  - 受信口
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: from-settings
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 設定を開く
+        key: Enter
+      - action: fill
+        describe: 設定の検索欄に「メール」と入れる
+        role: textbox
+        name: 設定を探す
+        value: メール
+      - action: click
+        describe: 検索の候補の「受信口」を押す
+        selector: .settings-hit:has(.settings-hit-t:text-is("受信口"))
+      - action: click
+        describe: 「テストの材料で管理 →」を押す
+        role: button
+        name: テストの材料で管理 →
+  - id: settings-shown
+    after:
+      - from-settings
+    check:
+      confirms: 受信口
+      steps:
+        - action: expectVisible
+          describe: 道具の窓に受信口の欄が出ている
+          selector: "[data-inboxes] h3"
+          text: 受信口
+          page: about:blank#echo-tools
+      causedBy: from-settings
+  - id: from-palette
+    after:
+      - settings-shown
+    steps:
+      - action: click
+        describe: 道具の窓を閉じて受信口の欄を隠す
+        role: button
+        name: 道具の窓を閉じる
+        page: about:blank#echo-tools
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 「受信口」と入れる
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 受信口
+      - action: expectVisible
+        describe: 候補に「受信口を開く」が出ている
+        selector: .palette .pal-title
+        text: 受信口を開く
+      - action: press
+        describe: Enter で一番上の候補を開く
+        key: Enter
+  - id: palette-shown
+    after:
+      - from-palette
+    check:
+      confirms: 受信口
+      steps:
+        - action: expectVisible
+          describe: 道具の窓に受信口の欄が出ている
+          selector: "[data-inboxes] h3"
+          text: 受信口
+          page: about:blank#echo-tools
+      causedBy: from-palette

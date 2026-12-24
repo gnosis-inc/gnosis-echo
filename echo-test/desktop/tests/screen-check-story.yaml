@@ -1,0 +1,84 @@
+id: screen-check-story
+title: AI が画面で確かめたものを変更から紙芝居で見る
+purpose: 確かめの結果があるコミットを「変更」から開くと、確かめた項目が並び、押すとその紙芝居のコマが出る（#1271）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+      - action: click
+        describe: 確かめの結果がある手元のコミットを開く
+        role: button
+        name: 最初
+        exact: true
+  - id: listed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: AI が画面で確かめたものの欄が出ている
+          text: AI が画面で確かめたもの
+        - action: expectVisible
+          describe: 画面で確かめた項目が並んでいる
+          text: メモの画面で足した行が見える
+        - action: expectVisible
+          describe: テストで確かめた項目は根拠のテストを出す
+          text: 根拠のテスト
+        - action: expectVisible
+          describe: 前提を画面で作れなかった項目は印が付いて分かれている
+          text: 前提を作れない
+      causedBy: open
+  - id: story
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 画面で確かめた項目を押す
+        role: button
+        name: メモの画面で足した行が見える
+  - id: frames
+    after:
+      - story
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 紙芝居に AI が起こした手のコマが出ている
+          text: 一番下まで送る
+        - action: expectVisible
+          describe: 審判の AI が判断した理由が決め手に出ている
+          text: メモの一番下に足した行が出ている
+        - action: expectVisible
+          describe: 振り返りに詰まった所がコマ番号つきで出ている
+          text: コマ 2 で詰まった
+        - action: expectVisible
+          describe: 自分で辿る手順に開いていた画面の URL が出ている
+          text: http://127.0.0.1:4390/notes
+        - action: expectVisible
+          describe: 自分で辿る手順に画面の名前が出ている
+          text: "画面: メモ"
+      causedBy: story

@@ -1,0 +1,35 @@
+id: lp-startup-warning
+title: 起動の警告の記事で Windows の進み方を読む
+purpose: 「起動すると警告が出る」の記事で Windows を選ぶと、署名の状態に合った進み方が出て、版の数字が手書きで残っていない
+features:
+  - 使い方の記事
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 起動の警告の記事を開く
+        path: /help/startup-warning/
+      - action: click
+        describe: Windows の切り替えを押す
+        role: tab
+        name: Windows
+  - id: windows-shown
+    after:
+      - open
+    check:
+      confirms: 使い方の記事
+      steps:
+        - action: expectText
+          describe: Windows 版はまだ署名していないと書いてある
+          role: main
+          contains: Windows 版はまだ署名していません
+        - action: expectText
+          describe: 発行元が「不明な発行元」と出ることが書いてある
+          role: main
+          contains: 不明な発行元
+        - action: expectText
+          describe: インストーラの名前は版の数字でなく <版> と書いてある
+          role: main
+          contains: gnosis-echo Setup <版>.exe
+      causedBy: open

@@ -1,0 +1,17 @@
+gnosis-echo
+Copyright 2026 合同会社gnosis
+
+This product includes software developed by 合同会社gnosis (https://gnosis-echo.com/).
+
+packages/code-review/engine/consent.mjs と docs/review/examples/reviewers/ は sarashina-reviewers（MIT License）から移したものです。
+元の版と許諾の全文は packages/code-review/NOTICE にあります。
+
+同梱の echo-net（packages/net）には wireguard-go（MIT License）・gVisor（Apache License 2.0）・golang.org/x（BSD）ほかが入っています。
+許諾の全文は配布物の net/THIRD_PARTY_NOTICES.txt（packages/net/build.mjs が作る）にあります。
+
+設定の「AI の接続」に出す提供元のロゴ（apps/desktop/src/renderer/src/AiLogo.tsx）は lobe-icons（MIT License, Copyright (c) 2023 LobeHub）の SVG を元にしています。
+「外部サービス」のロゴ（apps/desktop/src/renderer/src/ServiceConnections.tsx）は simple-icons（CC0 1.0）の SVG です。
+各ロゴはそれぞれの持ち主の商標で、接続先の提供元を示すためだけに使っています。
+
+会話の AI がコードを動かす箱（apps/desktop/src/main/code/）は quickjs-emscripten（MIT License, Copyright (c) 2019-2024 Jake Teton-Landis）と、
+それが WebAssembly にした QuickJS（MIT License, Copyright (c) 2017-2021 Fabrice Bellard, Charlie Gordon）を束ねています。

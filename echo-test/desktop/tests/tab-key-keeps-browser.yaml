@@ -1,0 +1,83 @@
+id: tab-key-keeps-browser
+title: 焦点が右の欄にあっても ⌘5 でタブを選び、遷移図を開かない
+purpose: ブラウザを見ている間の ⌘1〜9 は、焦点がどこにあってもタブの切り替え（普通のブラウザと同じ）。会話の窓（入力欄の外）に焦点があるときに
+  ⌘5 を押しても遷移図に替わらない（#1410）
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>試験のページ</title><h1>試験のページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: opened
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: ページが開いている
+          page: data:text/html
+          role: heading
+          name: 試験のページ
+      causedBy: open
+  - id: key
+    after:
+      - opened
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        selector: "[data-pet]"
+        page: about:blank#echo-pet
+      - action: click
+        describe: 会話の窓の空いた所を押して、焦点を入力欄の外（会話の窓）に置く
+        text: 何を確かめたいか
+        exact: true
+        page: about:blank#echo-chat
+      - action: press
+        describe: ⌘5（Windows・Linux は Ctrl+5）を押す
+        key: ControlOrMeta+5
+        page: about:blank#echo-chat
+  - id: still-browser
+    after:
+      - key
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectHidden
+          describe: 遷移図に替わらない
+          selector: main.stage-map
+        - action: expectVisible
+          describe: 本文はブラウザのまま
+          selector: main.stage-browser
+        - action: expectVisible
+          describe: 開いていたページがそのまま見えている
+          page: data:text/html
+          role: heading
+          name: 試験のページ
+      causedBy: key

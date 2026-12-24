@@ -1,0 +1,64 @@
+id: rename-default-browser
+title: 既定のブラウザの名前を変える
+purpose: アカウントを決めていない既定のブラウザも、左の欄の見出しから名前を変えられる
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<h1>試験のページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: rename
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 既定のブラウザの見出しを押す
+        role: button
+        name: 既定（アカウント未指定）のブラウザの名前を変える
+      - action: fill
+        describe: 新しい名前を入れる
+        role: textbox
+        name: アカウントの名前
+        value: ふだんのブラウザ
+      - action: press
+        describe: 名前を確定する
+        role: textbox
+        name: アカウントの名前
+        key: Enter
+  - id: renamed
+    after:
+      - rename
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 見出しが新しい名前になる
+          role: button
+          name: ふだんのブラウザのブラウザの名前を変える
+      causedBy: rename

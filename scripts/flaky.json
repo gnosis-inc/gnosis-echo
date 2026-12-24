@@ -1,0 +1,10 @@
+[
+  {
+    "name": "paid mail extraction permits only the explicitly granted origin, including frames and redirects",
+    "file": "packages/runner/test/mail-origin.test.mjs",
+    "since": "2026-12-06",
+    "until": "2026-12-31",
+    "why": "社内の Windows のランナー（windows-win）でだけ持ち時間の 30 秒を超える（41 秒）。GitHub の Windows・ubuntu・mac では通る。何に時間がかかっているかは未調査",
+    "issue": "#1258"
+  }
+]

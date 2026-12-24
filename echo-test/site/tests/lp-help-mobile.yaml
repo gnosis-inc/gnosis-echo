@@ -1,0 +1,16 @@
+id: lp-help-mobile
+title: スマホの LP から使い方の記事を開く
+purpose: iPhone と Android の幅でも上の「使い方」から一覧と記事を開ける
+features:
+  - 使い方の記事
+nodes:
+  - id: iphone
+    after: []
+    as: default
+    on: iPhone 15
+    use: lp-help
+  - id: android
+    after: []
+    as: default
+    on: Pixel 7
+    use: lp-help

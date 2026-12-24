@@ -1,0 +1,64 @@
+id: try-pdf-stamp
+title: PDF の承認欄のハンコを見た目で確かめる
+purpose: 文字が同じ承認済み・承認前の申請書の PDF を、承認欄の見た目（画像のハンコ）で見分けられる
+features:
+  - PDF の見た目の確認
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 練習ページのファイルの節を開く
+        path: /try/#files
+  - id: get-approved
+    after:
+      - open
+    steps:
+      - action: download
+        describe: 承認済みの PDF を受け取る
+        role: link
+        name: 承認済みの PDF
+  - id: approved
+    after:
+      - get-approved
+    check:
+      confirms: PDF の見た目の確認
+      steps:
+        - action: expectDownload
+          describe: 承認済みの申請書の承認欄にハンコが押されている
+          contains: Approved by
+          fileName: .pdf
+          pdfPage: last
+          area:
+            x: 0.6
+            y: 0.76
+            width: 0.32
+            height: 0.2
+          looks: try-pdf-stamp.png
+      causedBy: get-approved
+  - id: get-unapproved
+    after:
+      - approved
+    steps:
+      - action: download
+        describe: 承認前の PDF を受け取る
+        role: link
+        name: 承認前の PDF
+  - id: unapproved
+    after:
+      - get-unapproved
+    check:
+      confirms: PDF の見た目の確認
+      steps:
+        - action: expectDownload
+          describe: 承認前の申請書は文字が同じでも承認欄が空
+          contains: Approved by
+          fileName: .pdf
+          pdfPage: last
+          area:
+            x: 0.6
+            y: 0.76
+            width: 0.32
+            height: 0.2
+          looks: try-pdf-no-stamp.png
+      causedBy: get-unapproved

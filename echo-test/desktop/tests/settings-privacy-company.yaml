@@ -1,0 +1,49 @@
+id: settings-privacy-company
+title: プライバシーの設定に会社名のリンクが出る
+purpose: 利用状況の送信先を管理する会社が、設定のプライバシーで会社名のリンクとして分かる（#1572）
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: プライバシーを開く
+        role: button
+        name: プライバシー
+        exact: true
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 会社名のリンクが出ている
+          role: button
+          name: 合同会社gnosis
+      causedBy: open

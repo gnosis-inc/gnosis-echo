@@ -1,0 +1,136 @@
+id: close-last-tab
+title: ブラウザが 1 つでタブも 1 つのとき、そのタブを閉じられる
+purpose: ブラウザが 1 つしかなく、タブも 1 つだけのときに × を押すと、そのページが閉じて開き直されない。閉じた後は ＋ タブ・URL 欄から開き直せる
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>試験のページ</title><h1>試験のページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: one-tab
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: タブは 1 つだけ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: open
+  - id: close
+    after:
+      - one-tab
+    steps:
+      - action: click
+        describe: ただ 1 つのタブを閉じる
+        role: button
+        name: タブを閉じる
+  - id: closed
+    after:
+      - close
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: ブラウザは閉じたまま（開き直さない）
+          text: ブラウザは閉じています
+          exact: true
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+        - action: expectVisible
+          describe: 左の欄に ＋ タブ が出ている
+          selector: .bside-new
+      causedBy: close
+  - id: plus
+    after:
+      - closed
+    steps:
+      - action: click
+        describe: 左の欄の ＋ タブ を押す
+        selector: .bside-new
+  - id: plus-opened
+    after:
+      - plus
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectCount
+          describe: ＋ タブ でブラウザが開き直り、タブが 1 つ出る
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+        - action: expectHidden
+          describe: 閉じている表示は消える
+          text: ブラウザは閉じています
+          exact: true
+      causedBy: plus
+  - id: close-again
+    after:
+      - plus-opened
+    steps:
+      - action: click
+        describe: 開き直したタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: reopen
+    after:
+      - close-again
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 別のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>開き直したページ</title><h1>開き直したページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: reopened
+    after:
+      - reopen
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 入れた URL でブラウザが開き直る
+          page: data:text/html
+          role: heading
+          name: 開き直したページ
+        - action: expectCount
+          describe: タブは 1 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: reopen

@@ -1,0 +1,73 @@
+id: run-wait-continue
+title: テストが人の手を待つ間も画面が落ちず、案内から続けると最後まで進む
+purpose: 人の手を待つテストで、echo
+  の画面が真っ白にならず、待っている案内と「続行」が出る。続けると最後まで進み、結果は上の帯に出る（#1420。人の手を待つテストは今は自前のブラウザで走り、写しの小窓に出る）
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 手を待つテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 手動の操作を待つ
+      - action: click
+        describe: 手を待つテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: waiting
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 待っている案内が出ている
+          timeoutMs: 120000
+          text: 画面を確かめてから続けてください
+      causedBy: run
+  - id: continue
+    after:
+      - waiting
+    steps:
+      - action: click
+        describe: 「続行」を押す
+        role: button
+        name: 続行
+        exact: true
+  - id: finished
+    after:
+      - continue
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 最後まで進んで成功している
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+      causedBy: continue

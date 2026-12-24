@@ -1,0 +1,45 @@
+name: 不具合 / Bug report
+description: 思ったとおりに動かない / Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        脆弱性はここに書かず [SECURITY.md](https://github.com/gnosis-inc/gnosis-echo/blob/main/SECURITY.md) へ。日本語・英語どちらでも。
+        Please report vulnerabilities via SECURITY.md, not here. Japanese or English is fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: 何が起きたか / What happened
+      description: 期待したことと、実際に起きたこと / What you expected and what actually happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現の手順 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版 / Version
+      description: 設定 → 情報、または `gnosis-echo --version` / Settings → About, or `gnosis-echo --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・画面 / Logs or screenshots
+      description: パスワード・トークン・社内の URL は消してから / Remove passwords, tokens and internal URLs first

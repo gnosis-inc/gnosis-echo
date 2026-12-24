@@ -1,0 +1,30 @@
+id: lp-help-cli-ci
+title: ヘルプから CI（Linux）での CLI の使い方を開く
+purpose: ヘルプの「CLI・LLM から使う」の記事に、Linux の CI で CLI を入れて回す手順が載っている
+features:
+  - CI での使い方
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: ヘルプの一覧を開く
+        path: /help/
+      - action: click
+        describe: 「CLI・LLM から使う」の記事を開く
+        role: link
+        name: CLI・LLM から使う
+  - id: ci-shown
+    after:
+      - open
+    check:
+      confirms: CI での使い方
+      steps:
+        - action: expectVisible
+          describe: 「CI（Linux）で使う」の見出しが出ている
+          role: heading
+          name: CI（Linux）で使う
+        - action: expectVisible
+          describe: ブラウザを入れる手順が出ている
+          text: install-browsers --with-deps chromium
+      causedBy: open

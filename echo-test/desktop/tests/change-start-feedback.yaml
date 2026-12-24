@@ -1,0 +1,77 @@
+id: change-start-feedback
+title: AI の確認を始められないときも変更の詳細に理由が残る
+purpose: 一覧の AI で確かめるを押した後に詳細へ進み、接続のないテスト環境で失敗の理由を表示する
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 未確認の変更を AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: failed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 詳細の上に開始失敗が出る
+          selector: .co-root [role=alert]
+          text: 始められませんでした
+        - action: expectVisible
+          describe: もう一度確かめられる
+          role: button
+          name: AI で確かめる
+          exact: true
+      causedBy: open
+  - id: tidy
+    after:
+      - failed
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 最初から開いていたタブを閉じる
+        role: button
+        name: タブを閉じる
+      - action: click
+        describe: AI の確認用に開いたタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy

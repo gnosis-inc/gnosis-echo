@@ -1,0 +1,303 @@
+{
+  "title": "管理者として共有フォルダを見る",
+  "failed": {
+    "index": 1,
+    "action": "expectVisible",
+    "describe": "一覧に「営業部の共有」がある",
+    "status": "failed",
+    "tStartMs": 202,
+    "tEndMs": 15422,
+    "sourceNode": "see",
+    "account": "default",
+    "sourceTitle": "Check: 共有フォルダ",
+    "screenshot": "steps/001.png",
+    "aria": "- banner:\n  - text: タスク管理\n  - navigation:\n    - link \"ダッシュボード\":\n      - /url: /dashboard\n    - text: ·\n    - link \"タスク\":\n      - /url: /tasks\n    - text: ·\n    - link \"統計\":\n      - /url: /stats\n    - text: ·\n    - link \"レポート\":\n      - /url: /reports\n    - text: ·\n    - link \"設定\":\n      - /url: /settings\n    - text: ·\n    - link \"管理\":\n      - /url: /admin\n- main:\n  - heading \"ファイル\" [level=1]\n  - button \"データの欄を閉じる\": ▥\n  - paragraph:\n    - button \"アップロード\"\n  - region \"中身\"\n  - complementary \"データ\":\n    - textbox \"データを検索する\":\n      - /placeholder: データを検索\n      - text: echo-test-7c1d-secret-v2\n    - list",
+    "url": "http://127.0.0.1:52519/files",
+    "handId": "see",
+    "error": "\"営業部の共有\" did not appear within 15 s"
+  },
+  "steps": [
+    {
+      "index": 0,
+      "action": "goto",
+      "describe": "ファイルを開く",
+      "status": "passed",
+      "tStartMs": 147,
+      "tEndMs": 201,
+      "sourceNode": "open",
+      "account": "default",
+      "sourceTitle": "open",
+      "screenshot": "steps/000.png",
+      "handId": "open"
+    },
+    {
+      "index": 1,
+      "action": "expectVisible",
+      "describe": "一覧に「営業部の共有」がある",
+      "status": "failed",
+      "tStartMs": 202,
+      "tEndMs": 15422,
+      "sourceNode": "see",
+      "account": "default",
+      "sourceTitle": "Check: 共有フォルダ",
+      "screenshot": "steps/001.png",
+      "url": "http://127.0.0.1:52519/files",
+      "handId": "see",
+      "error": "\"営業部の共有\" did not appear within 15 s"
+    }
+  ],
+  "units": [
+    {
+      "key": "open",
+      "title": "open",
+      "kind": "op",
+      "account": "default",
+      "after": [],
+      "steps": [
+        {
+          "step": {
+            "action": "goto",
+            "describe": "ファイルを開く",
+            "path": "/files"
+          },
+          "sourceNode": "open",
+          "sourceTitle": "open"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "source": {
+        "test": "files-shared",
+        "node": "open"
+      }
+    },
+    {
+      "key": "see",
+      "title": "Check: 共有フォルダ",
+      "kind": "check",
+      "account": "default",
+      "after": [
+        "open"
+      ],
+      "steps": [
+        {
+          "step": {
+            "action": "expectVisible",
+            "describe": "一覧に「営業部の共有」がある",
+            "role": "button",
+            "name": "営業部の共有"
+          },
+          "sourceNode": "see",
+          "sourceTitle": "Check: 共有フォルダ"
+        }
+      ],
+      "cleanup": [],
+      "makes": {},
+      "check": {
+        "confirms": "共有フォルダ",
+        "causedBy": "open",
+        "negative": false
+      },
+      "source": {
+        "test": "files-shared",
+        "node": "see"
+      }
+    }
+  ],
+  "model": {
+    "screens": [
+      {
+        "id": "s-admin",
+        "title": "管理",
+        "path": "/admin",
+        "hands": []
+      },
+      {
+        "id": "s-dashboard",
+        "title": "ダッシュボード",
+        "path": "/dashboard",
+        "hands": [
+          {
+            "id": "h-new-task",
+            "kind": "op",
+            "title": "新しいタスクを作る",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「＋ 新しいタスク」を押す",
+                "role": "button",
+                "name": "＋ 新しいタスク"
+              }
+            ]
+          },
+          {
+            "id": "h-search",
+            "kind": "op",
+            "title": "タスクを検索する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に入れる",
+                "role": "searchbox",
+                "name": "検索",
+                "value": "レポート"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-files",
+        "title": "ファイル",
+        "path": "/files",
+        "hands": [
+          {
+            "id": "h-pick",
+            "kind": "op",
+            "title": "顧客一覧を選ぶ",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に「顧客」と入れる",
+                "role": "textbox",
+                "name": "データを検索する",
+                "value": "顧客"
+              },
+              {
+                "action": "click",
+                "describe": "「顧客一覧.csv」を押す",
+                "role": "button",
+                "name": "顧客一覧.csv"
+              }
+            ]
+          },
+          {
+            "id": "h-secret",
+            "kind": "op",
+            "title": "別の部署の秘密データで絞り込む",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "検索欄に秘密データの名前を入れる",
+                "role": "textbox",
+                "name": "データを検索する",
+                "value": "echo-test-{{token}}-secret-v2"
+              }
+            ]
+          },
+          {
+            "id": "h-upload",
+            "kind": "op",
+            "title": "ファイルを上げる",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「アップロード」を押す",
+                "role": "button",
+                "name": "アップロード"
+              }
+            ]
+          },
+          {
+            "id": "h-panel",
+            "kind": "op",
+            "title": "データの欄を開く",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「データの欄を開く」を押す",
+                "role": "button",
+                "name": "データの欄を開く"
+              }
+            ]
+          },
+          {
+            "id": "h-menu",
+            "kind": "op",
+            "title": "メニューを開く",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「メニューを開く」を押す",
+                "role": "button",
+                "name": "メニューを開く"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-home",
+        "title": "ホーム",
+        "path": "/",
+        "start": true,
+        "hands": []
+      },
+      {
+        "id": "s-reports",
+        "title": "レポート",
+        "path": "/reports",
+        "hands": []
+      },
+      {
+        "id": "s-settings",
+        "title": "設定",
+        "path": "/settings",
+        "hands": []
+      },
+      {
+        "id": "s-stats",
+        "title": "統計",
+        "path": "/stats",
+        "hands": []
+      },
+      {
+        "id": "s-tasks",
+        "title": "タスク",
+        "path": "/tasks",
+        "hands": [
+          {
+            "id": "h-add-task",
+            "kind": "op",
+            "title": "タスクを追加する",
+            "steps": [
+              {
+                "action": "fill",
+                "describe": "タスク名を入れる",
+                "role": "textbox",
+                "name": "タスク名",
+                "value": "新しいタスク"
+              },
+              {
+                "action": "click",
+                "describe": "「追加」を押す",
+                "role": "button",
+                "name": "追加"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s-workspace",
+        "title": "部署を選ぶ",
+        "path": "/workspace",
+        "hands": [
+          {
+            "id": "h-team",
+            "kind": "op",
+            "title": "営業本部を選ぶ",
+            "steps": [
+              {
+                "action": "click",
+                "describe": "「営業本部」を押す",
+                "role": "button",
+                "name": "営業本部"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

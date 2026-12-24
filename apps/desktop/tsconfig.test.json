@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  // 型の確認だけ。出力は scripts/test.mjs が esbuild で束ねる（lib が core の file-text を取り込むため、
+  // tsc の出力だと rootDir の外になってしまう）
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src/renderer/src/lib/**/*.ts"]
+}

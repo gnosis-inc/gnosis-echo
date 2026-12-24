@@ -1,0 +1,67 @@
+id: settings-mobile
+title: 設定の「スマホ」で、スマホ版 echo とつなぐ QR を出す
+purpose: 設定の「スマホ」に「QR を出す」があり、サインインしていなければ押すとサインインを求める（#1439）
+features:
+  - スマホとつなぐ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: 設定の「スマホ」を開く
+        role: button
+        name: スマホ
+        exact: true
+  - id: button-shown
+    after:
+      - open
+    check:
+      confirms: スマホとつなぐ
+      steps:
+        - action: expectVisible
+          describe: QR を出すボタンが出ている
+          role: button
+          name: QR を出す
+      causedBy: open
+  - id: press
+    after:
+      - button-shown
+    steps:
+      - action: click
+        describe: QR を出すを押す
+        role: button
+        name: QR を出す
+  - id: need-sign-in
+    after:
+      - press
+    check:
+      confirms: スマホとつなぐ
+      steps:
+        - action: expectVisible
+          describe: サインインを求める
+          text: スマホとつなぐには echo アカウントにサインインしてください
+      causedBy: press

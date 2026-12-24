@@ -1,0 +1,24 @@
+id: miss
+title: 試験のサイトに無い文字を探す
+purpose: 試験のサイトに無い文字を確かめて、わざと落ちる
+features:
+  - 試験のサイト
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試験のサイトを開く
+        path: /
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 試験のサイト
+      steps:
+        - action: expectText
+          describe: 無い文字が出ている
+          timeoutMs: 1000
+          text: 出てこない文字
+          contains: 出てこない文字
+      causedBy: open

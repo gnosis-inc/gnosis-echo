@@ -1,0 +1,42 @@
+/* ブラウザの通知を浮かせる置き場（#1547）。ページの上の view の中と、元の窓の本文の上とで同じ見た目 */
+.notice-home {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 36;
+}
+.notice-float {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.notice-float:empty { display: none; }
+/* 影は view の外に出せないので、線を濃くしてページと分ける。背景は透けさせない */
+.notice-float > * {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--line));
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.notice-float > .notice { background: var(--panel); border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); }
+.notice-float > .uierror { border-color: var(--ng); font-size: 12px; }
+/* 幅が決まっているので、入りきらないボタンは次の行へ送る */
+.notice-float > .bf-wait,
+.notice-float > .bf-tut { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 5px; padding: 5px 12px; }
+.notice-float > .bf-wait { border-color: light-dark(#e7c266, #7d6530); }
+.notice-float > .bf-wait > span:not(.sp):not(.bf-wait-text) { flex: 0 1 auto; min-width: 0; }
+.notice-float > .run-bar { overflow: hidden; }
+.notice-float > .run-bar.wait { border-color: light-dark(#e7c266, #7d6530); }
+.notice-float .run-bar-row { flex-wrap: wrap; row-gap: 3px; }
+.notice-float .run-bar-text { flex: 1 1 120px; }
+.notice-float .run-bar-row .sp { flex: 0 1 0; }
+.notice-float > .consent-banner { justify-content: space-between; padding: 6px 12px; }

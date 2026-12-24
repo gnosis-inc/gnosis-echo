@@ -1,0 +1,104 @@
+id: change-impact
+title: 変更の影響とセキュリティを見る
+purpose: 変更を開くと、ユースケースごとの影響がそのユースケースの言葉で、セキュリティは脆弱性のリスクが上がるか下がるかで分かり、押すと理由が読める
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: レビューの結果がある最初のコミットを開く
+        role: button
+        name: 最初
+        exact: true
+  - id: impact
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 影響の箱が出ている
+          role: region
+          name: 影響
+        - action: expectVisible
+          describe: ユースケースが日本語の名前で出ている
+          text: テストの作成と実行
+        - action: expectVisible
+          describe: 担当の見立てがそのユースケースの言葉で出ている
+          text: 操作性向上
+        - action: expectVisible
+          describe: 影響の無いユースケースがまとめて出ている
+          text: "影響なし: チームや別の PC との共有"
+      causedBy: open
+  - id: open-reason
+    after:
+      - impact
+    steps:
+      - action: click
+        describe: 操作性の行を押して理由を開く
+        text: 操作性向上
+  - id: reason
+    after:
+      - open-reason
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 理由と影響が「〜という理由で、〜という影響が出る」の形で読める
+          text: 見出しの下に行がそろうという理由で、メモを開いた人が迷わなくなるという影響が出る
+      causedBy: open-reason
+  - id: security
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: セキュリティの箱が出ている
+          role: region
+          name: セキュリティ
+        - action: expectVisible
+          describe: 脆弱性のリスクが上がったと一目で分かる
+          text: 脆弱性リスク上昇
+        - action: expectVisible
+          describe: セキュリティの指摘が場所つきで出ている
+          text: "notes.md:3 試験の例: 鍵らしい文字を書いている"
+      causedBy: open
+  - id: open-finding
+    after:
+      - security
+    steps:
+      - action: click
+        describe: セキュリティの指摘を押して中身を開く
+        text: "notes.md:3 試験の例: 鍵らしい文字を書いている"
+  - id: finding
+    after:
+      - open-finding
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 指摘で起きうることが読める
+          text: 鍵らしい文字を書いたという理由で、共有した相手に鍵が見えるという影響が出る
+      causedBy: open-finding

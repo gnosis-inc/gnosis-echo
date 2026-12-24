@@ -1,0 +1,64 @@
+id: board-url
+title: project.yaml に書いた URL のボードを「タスク」から開く
+purpose: project.yaml の boards に書いた https の URL が「タスク」の見出しの横に並び、押すと echo のブラウザのタブで開く
+features:
+  - タスク
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「タスク」を押す
+        role: button
+        name: タスク
+        exact: true
+  - id: buttons
+    after:
+      - open
+    check:
+      confirms: タスク
+      steps:
+        - action: expectVisible
+          describe: URL のボードが並ぶ
+          role: button
+          name: 社内ボード
+          exact: true
+      causedBy: open
+  - id: open-board
+    after:
+      - buttons
+    steps:
+      - action: click
+        describe: URL のボード「社内ボード」を押す
+        role: button
+        name: 社内ボード
+        exact: true
+  - id: board-tab
+    after:
+      - open-board
+    check:
+      confirms: タスク
+      steps:
+        - action: expectVisible
+          describe: URL のページがタブで開く
+          timeoutMs: 30000
+          page: 127.0.0.1:4391/board
+          role: heading
+          name: 社内ボードの例
+      causedBy: open-board

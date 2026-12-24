@@ -1,0 +1,92 @@
+# gnosis-echo.com（apps/site）の自動デプロイ。Cloudflare Workers の静的配信（apps/site/wrangler.jsonc）。
+#
+# - PR ではテストと build だけ（確認用 URL は workers.dev＝個人名入りのサブドメインになるので出さない）
+# - main に入ったら本番へ deploy する
+#
+# 必要な設定（無ければ build とテストだけ走り、デプロイは飛ばす。フォークからの PR も同じ）:
+#   シークレット CLOUDFLARE_API_TOKEN   … 「Workers スクリプトの編集」権限の API トークン
+#   変数        CLOUDFLARE_ACCOUNT_ID  … gnosis の会社アカウントの ID
+#   変数        GA_MEASUREMENT_ID      … Google Analytics の測定 ID（G-…）。秘密ではないが、フォークや手元の
+#                                       build のアクセスが混ざらないようリポジトリには書かない。無ければ GA を入れない。
+#                                       Worker にも --var で渡す（ダウンロードを GA に送る app_download）
+# Worker の秘密 GA_API_SECRET（GA の Measurement Protocol の API secret）は GitHub でなく Cloudflare に置く
+# （`wrangler secret put GA_API_SECRET`。deploy しても消えない）。無ければ app_download を送らないだけ
+name: Site
+
+on:
+  pull_request:
+    paths: ["apps/site/**", "packages/core/legal/**", "packages/core/src/survey.ts", ".github/workflows/site.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/site/**", "packages/core/legal/**", "packages/core/src/survey.ts", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # wrangler は版を固定する（サプライチェーン対策。上げるときはここを直す）
+  WRANGLER: wrangler@4.147.0
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # サードパーティの action はコミット SHA で固定する（supply-chain.yml と同じ）
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Use npm 12
+        run: npm install -g npm@12.2.0
+
+      # サイトの依存（marked）だけ入れる。Electron などは要らない
+      - name: Install
+        run: npm ci --workspace @gnosis-echo/site --include-workspace-root=false
+
+      # core は build しない。テストは core の選択肢を src/survey.ts から直に読む（Node 22 の型の取り除きで動く）
+      - name: Test
+        run: npm test -w @gnosis-echo/site
+
+      - name: Build
+        env:
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: npm run build -w @gnosis-echo/site
+
+      - name: Check deploy settings
+        id: cf
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ] && [ -n "$ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID が無いのでデプロイを飛ばします"
+          fi
+
+      # wrangler はリポジトリの外で動かす。リポジトリ直下の .npmrc（strict-allow-scripts）が
+      # wrangler の依存（workerd・esbuild）の install スクリプトを止めるため
+      - name: Deploy (production)
+        if: steps.cf.outputs.ready == 'true' && github.event_name != 'pull_request'
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: |
+          set -- --config "$GITHUB_WORKSPACE/apps/site/wrangler.jsonc"
+          if [ -n "$GA_MEASUREMENT_ID" ]; then set -- "$@" --var "GA_MEASUREMENT_ID:$GA_MEASUREMENT_ID"; fi
+          npx -y "$WRANGLER" deploy "$@"

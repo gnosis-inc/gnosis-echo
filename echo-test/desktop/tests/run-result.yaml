@@ -1,0 +1,107 @@
+id: run-result
+title: テストを流して結果を見る
+purpose: 試験のテスト先でテストを流すと、結果と録画が見られる
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトを開く
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+    cleanup:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 実行のタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-group-tabs .bside-tab-close
+  - id: back-to-list
+    after:
+      - run
+    steps:
+      - action: expectText
+        describe: 通知に終わったと出るまで待つ
+        timeoutMs: 120000
+        selector: '[data-testid="run-bar"]'
+        contains: 終了
+        page: about:blank#echo-notice
+      - action: click
+        describe: 左の欄のテストの一覧に戻る
+        role: button
+        name: テスト
+        exact: true
+  - id: result
+    after:
+      - back-to-list
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 結果が出ている
+          timeoutMs: 120000
+          role: button
+          name: 結果
+      causedBy: run
+  - id: open-result
+    after:
+      - result
+    steps:
+      - action: click
+        describe: 結果を開く
+        role: button
+        name: 結果
+        exact: true
+  - id: shown
+    after:
+      - open-result
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 結果が成功と出ている
+          text: 成功
+          exact: true
+        - action: expectVisible
+          describe: 録画が見られる
+          selector: video
+        - action: expectVisible
+          describe: 録画が勝手に再生されている
+          role: button
+          name: 一時停止する
+        - action: expectVisible
+          describe: trace を開く入口がある
+          role: button
+          name: trace を開く
+      causedBy: open-result

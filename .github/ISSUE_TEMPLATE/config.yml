@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 脆弱性の報告 / Report a vulnerability
+    url: https://github.com/gnosis-inc/gnosis-echo/security/advisories/new
+    about: 公開の Issue には書かず、こちらから非公開で / Report privately, not in a public issue
+  - name: 質問・相談 / Questions
+    url: https://github.com/gnosis-inc/gnosis-echo/discussions
+    about: 使い方の質問はディスカッションへ / Ask usage questions in Discussions

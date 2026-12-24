@@ -1,0 +1,78 @@
+# 依存の更新 PR（設計書 6）。
+#
+# cooldown: 公開から 3 日未満のバージョンは提案しない（.npmrc の min-release-age と同じ幅）。
+# 乗っ取られたパッケージの悪性バージョンが取り下げられる前に入るのを避けるため。
+# ※ 脆弱性修正（Dependabot security updates）には cooldown は掛からない。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      # minor / patch はまとめて 1 本にする（PR 数を抑える）
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Electron のメジャー更新は electron-builder.yml の electronVersion・Fuses・署名と
+      # 合わせて人が上げる（自動 PR にしない）
+      - dependency-name: electron
+        update-types: ["version-update:semver-major"]
+      # ビルド基盤（electron-vite / vite / plugin-react）は互いの対応版が決まっているので、
+      # メジャー更新は 3 つまとめて人が上げる（2026-09-26 に vite 8 / plugin-react 6 の単独 PR が
+      # ビルドを通らず閉じた）。2026-10-07 時点でも electron-vite の安定版（5.0.0）は vite 7 までで、
+      # vite 8 に対応するのは 6 系のベータだけ。electron-vite 6 が安定版になったら 3 つ一緒に上げる
+      - dependency-name: electron-vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
+      # react は react-dom と型定義を同時に上げないと起動しない（react だけ 19 の PR で画面が真っ白になった）
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      # TypeScript のメジャー（6 以降は moduleResolution 等の設定変更が要る）も人が上げる
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # @types/node のメジャーは「動かす Node のうち一番古いもの」に合わせる。今は package.json の
+      # engines（>=22.13）と CI の Node 22。型だけ先に上げると、古い Node に無い API を書いても
+      # 型チェックを通ってしまう。Node の下限を上げるときに engines・CI と一緒に人が上げる
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # 同梱の echo-net（packages/net。wireguard-go・gVisor・golang.org/x）。Trivy の scan が Go の既知の脆弱性で落ちるので、
+  # 直った版を自動で提案させる。標準ライブラリの直しは go.mod の toolchain を人が上げる
+  - package-ecosystem: gomod
+    directory: /packages/net
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      go:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,28 @@
+id: slow-miss
+title: 試験のサイトで出てこない文字をしばらく待つ
+purpose: しばらく走り続けてから落ちる（実行中の echo の画面の確かめに使う）
+features:
+  - 試験のサイト
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試験のサイトを開く
+        path: /
+      - action: click
+        describe: 「押す」を押す
+        role: button
+        name: 押す
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 試験のサイト
+      steps:
+        - action: expectText
+          describe: 無い文字が出ている
+          timeoutMs: 20000
+          text: 出てこない文字
+          contains: 出てこない文字
+      causedBy: open

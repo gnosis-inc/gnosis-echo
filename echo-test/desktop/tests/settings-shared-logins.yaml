@@ -1,0 +1,61 @@
+id: settings-shared-logins
+title: 設定の検索から「共通のログイン」の欄を開く
+purpose: 決めたサイト（Google・Vercel
+  など）のログインは、新しいアカウントへの持ち込みではなく、どのブラウザでも同じ「共通のログイン」になった。設定の検索で「共通のログイン」と打つと、その欄とサイトの一覧にたどり着ける
+features:
+  - 共通のログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: from-settings
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 設定を開く
+        key: Enter
+      - action: fill
+        describe: 設定の検索欄に「共通のログイン」と入れる
+        role: textbox
+        name: 設定を探す
+        value: 共通のログイン
+      - action: click
+        describe: 検索の候補の「共通のログイン」を押す
+        selector: .settings-hit:has-text("共通のログイン")
+  - id: shown
+    after:
+      - from-settings
+    check:
+      confirms: 共通のログイン
+      steps:
+        - action: expectVisible
+          describe: 「共通のログイン」の見出しが出ている
+          selector: h3.set-h
+          text: 共通のログイン
+        - action: expectVisible
+          describe: 既定のサイトに google.com が並んでいる
+          selector: .carry-site .set-k
+          text: google.com
+      causedBy: from-settings

@@ -1,0 +1,100 @@
+id: change-outcome
+title: 変更の一覧から確認結果を開き、想定と違った画面をたどる
+purpose: 処理が終了しただけで成功と見誤らないよう、実際の違いと対象画面への入口を先頭に出す
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+  - id: listed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 一覧で見直す画面の数を読める
+          text: 要確認 3 画面
+      causedBy: open
+  - id: detail-open
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 一覧の確認結果を見る
+        role: button
+        name: 変更の確認結果を見る
+        exact: true
+  - id: result
+    after:
+      - detail-open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 確認結果の欄に違いの件数がある
+          text: 想定と異なる 1 画面
+        - action: expectVisible
+          describe: AI またはその後に人が残した保存ボタンの違いが先頭に出る
+          selector: .co-outcome .co-note
+          text: 保存ボタン
+        - action: expectVisible
+          describe: 変更の詳細で「この変更の確認結果」を確認する
+          text: この変更の確認結果
+        - action: expectVisible
+          describe: 変更の詳細で「版を確認できず判定保留 1 画面」を確認する
+          text: 版を確認できず判定保留 1 画面
+        - action: expectVisible
+          describe: 変更の詳細で「未確認 1 画面」を確認する
+          text: 未確認 1 画面
+        - action: expectVisible
+          describe: 変更の詳細で「この変更で実行したテスト」を確認する
+          text: この変更で実行したテスト
+        - action: expectVisible
+          describe: 変更の詳細で「成功 1」を確認する
+          text: 成功 1
+        - action: expectVisible
+          describe: 変更の詳細で「失敗 1」を確認する
+          text: 失敗 1
+      causedBy: detail-open
+  - id: jump
+    after:
+      - result
+    steps:
+      - action: click
+        describe: 対象の画面へ移動する
+        role: button
+        name: 「設定」の確認内容を見る
+  - id: detail
+    after:
+      - jump
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 設定の画面にフォーカスが移る
+          selector: '[data-target="settings"]:focus'
+        - action: expectVisible
+          describe: 保留の理由と次にすることが読める
+          text: 判定保留：確認時の写真がありません。「見に行く」から変更後の画面を撮り直してください。
+      causedBy: jump

@@ -1,0 +1,44 @@
+id: try-popup-close
+title: 試すページで別窓を開き、閉じて元のタブに戻って続ける
+purpose: 押すと別窓で開く画面を見たあと、その窓を閉じる手（closeTab）で開いた元のタブに戻り、続きの操作ができることを確かめる
+features:
+  - 別窓を閉じて元のタブへ戻る
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試すページの「別窓」を開く
+        path: /try/#popup
+      - action: click
+        describe: 「色を選ぶ」で別窓を開く
+        selector: "[data-try-popup]"
+  - id: in-popup
+    after:
+      - open
+    check:
+      confirms: 別窓を閉じて元のタブへ戻る
+      steps:
+        - action: expectVisible
+          describe: 別窓に色を選ぶボタンが出ている
+          selector: "[data-try-pick]"
+      causedBy: open
+  - id: close
+    after:
+      - in-popup
+    steps:
+      - action: closeTab
+        describe: 別窓を閉じて元のタブへ戻る
+  - id: back-in-opener
+    after:
+      - close
+    check:
+      confirms: 別窓を閉じて元のタブへ戻る
+      steps:
+        - action: expectVisible
+          describe: 元のタブの「色を選ぶ」ボタンがまた押せる
+          selector: "[data-try-popup]"
+        - action: expectHidden
+          describe: 別窓の色のボタンはもう無い
+          selector: "[data-try-pick]"
+      causedBy: close

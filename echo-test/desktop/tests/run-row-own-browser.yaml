@@ -1,0 +1,88 @@
+id: run-row-own-browser
+title: 別のテスト先へ替えても、タブを持たない実行の行が左の欄に出続ける
+purpose: 自前のブラウザで動いている実行（人の操作待ち）の行が、別のテスト先を前に出している間もそのテスト先の下に出ていて、まだ終わっていないと分かる（#1551）
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 手動の操作を待つ
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: switch
+    after:
+      - run
+    steps:
+      - action: expectText
+        describe: 走らせたテストの行が出ている
+        timeoutMs: 60000
+        selector: .bside-target[aria-current="true"] .bside-ai-item
+        contains: 手動の操作を待つ
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: kept
+    after:
+      - switch
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 新しいテスト先が前に出ている
+          selector: .bside-target[aria-current="true"] .stree-name[title="127.0.0.1"]
+        - action: expectText
+          describe: 後ろのテスト先に「実行」の行がある
+          selector: .bside-target:not([aria-current="true"]) .bside-ai-item
+          contains: 実行
+        - action: expectText
+          describe: 行にテストの名前が出ている
+          selector: .bside-target:not([aria-current="true"]) .bside-ai-item
+          contains: 手動の操作を待つ
+      causedBy: switch

@@ -1,0 +1,177 @@
+/* ---- テスト（主画面の既定）。一覧は操作の一覧と同じ行（.lv-row）。行の下に開く詳細だけここで整える ---- */
+.tp-meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.nosteps p { margin: 0 0 8px; }
+/* 行の中: 題名と、端末ごとに走るテストならその下に端末の札（#609。横に並べると題名と機能の札が潰れる）。札は幅に収まらなければ折り返す */
+.tp-main { flex: 1 1 auto; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.tp-main .lv-title { flex: none; max-width: 100%; }
+/* 行の中: 直すところの数・確かめる機能のチップ（最後の結果で色が付く） */
+.tp-fix { flex: 0 0 auto; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--ng); color: var(--ng); white-space: nowrap; }
+
+/* 行の下に開く詳細（.lv-detail の中） */
+.tp-detail-wrap { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; cursor: default; }
+.tp-purpose { margin: 0; color: var(--muted); font-size: 13px; }
+.tp-results { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tp-fres { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; min-width: 120px; }
+.tp-fres span { color: var(--muted); font-size: 11px; }
+.tp-fres.confirmed { border-color: var(--ok); }
+.tp-fres.confirmed span { color: var(--ok); }
+.tp-fres.failed { border-color: var(--ng); }
+.tp-fres.failed span { color: var(--ng); }
+.tp-fres.unverified { border-style: dashed; }
+.tp-problems { border: 1px solid var(--ng); border-radius: 8px; padding: 8px 12px; background: color-mix(in srgb, var(--ng) 6%, transparent); font-size: 12px; }
+.tp-problems ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+
+.tp-graph { display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.tp-lanes { position: relative; flex: 0 0 auto; border-right: 1px solid var(--line); }
+.tp-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.tp-canvas { position: relative; }
+.tp-lane { position: absolute; left: 0; right: 0; border-bottom: 1px dashed var(--line); }
+.tp-lane:nth-child(even) { background: color-mix(in srgb, var(--line) 18%, transparent); }
+.tp-lane-label { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 10px; box-sizing: border-box; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.4; border-bottom: 1px dashed var(--line); }
+.tp-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.tp-edge { fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: 0.6; }
+.tp-edge.on { stroke: var(--accent); opacity: 1; stroke-width: 2; }
+.tp-arrowhead { fill: var(--muted); }
+.tp-cause { fill: none; stroke: var(--note); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: 0.55; }
+.tp-node { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; text-align: left; background: var(--bg); border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; color: inherit; font: inherit; overflow: hidden; }
+.tp-node.check { border-style: dashed; border-radius: 18px; }
+.tp-node:hover { border-color: var(--accent); }
+.tp-node.sel { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+.tp-node.passed { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 7%, var(--bg)); }
+.tp-node.failed { border-color: var(--ng); background: color-mix(in srgb, var(--ng) 8%, var(--bg)); }
+.tp-node.notRun { opacity: 0.55; }
+.tp-node-kind { font-size: 10px; font-weight: 700; color: var(--muted); }
+.tp-node.check .tp-node-kind { color: var(--note); }
+.tp-node-title { font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; word-break: break-all; -webkit-box-orient: vertical; overflow: hidden; }
+.tp-node-sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tp-detail { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.tp-detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tp-badge { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.tp-badge.passed { color: var(--ok); border-color: var(--ok); }
+.tp-badge.failed { color: var(--ng); border-color: var(--ng); }
+.tp-error { margin: 0; white-space: pre-wrap; color: var(--ng); font-size: 12px; background: color-mix(in srgb, var(--ng) 6%, transparent); padding: 8px; border-radius: 6px; }
+.tp-check-meta { margin: 0; color: var(--muted); font-size: 12px; }
+.tp-extended { margin: 0; font-size: 12px; color: var(--warn); }
+.tp-observed { margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.tp-observed .ok { color: var(--ok); }
+.tp-observed .ng { color: var(--ng); }
+
+/* ---- タグ（グループ）。行の札・上の欄の絞り込み・詳細のその場の付け外し（TestTags.tsx） ---- */
+.tags { display: inline-flex; flex: 0 0 auto; gap: 4px; }
+.tag { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; font: inherit; font-size: 11px; line-height: 1.4; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.tag:hover { border-color: var(--accent); color: var(--accent); }
+.tag.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.tag.more { cursor: default; border-style: dashed; }
+.tag.more:hover { border-color: var(--line); color: var(--muted); }
+.tag-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.tag-clear { font-size: 11px; margin-left: 4px; }
+.lv-run-tag { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; }
+.tag-run-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-run-count { flex: none; white-space: nowrap; }
+.lv-toolbar .lv-count { white-space: nowrap; }
+/* 詳細の先頭のその場の付け外し */
+.tag-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tag-editor-label { font-size: 12px; color: var(--muted); }
+.tag-editor .tag { cursor: default; padding-right: 3px; }
+.tag-x { background: none; border: none; padding: 0 2px; font: inherit; font-size: 12px; line-height: 1; color: inherit; cursor: pointer; }
+.tag-x:hover { color: var(--ng); }
+.tag-input { width: 120px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--fg); padding: 2px 8px; font-size: 11px; font-family: inherit; }
+.tag-input:focus { outline: none; border-color: var(--accent); }
+.tag-input.bad { border-color: var(--ng); }
+.tag-error { font-size: 11px; color: var(--ng); }
+.tp-problems.warn { border-color: var(--warn); background: var(--warnbg); }
+
+/* タグが長くても、狭い一覧の幅からはみ出させない。全文は札の title で読める。 */
+.tags { min-width: 0; max-width: 100%; }
+.tag { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tp-main .tags { flex-wrap: wrap; }
+.tests-list { container-type: inline-size; }
+@container (max-width: 600px) {
+  .tests-list .lv-toolbar { flex-wrap: wrap; }
+  .tests-list .lv-search { min-width: 0; flex: 1 1 120px; }
+  .tests-list .lv-run-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tests-list .lv-row { flex-wrap: wrap; }
+  .tests-list .tp-main { flex-basis: calc(100% - 36px); }
+  .tests-list .lv-row .tags { flex-wrap: wrap; }
+}
+
+/* ---- 一覧の上の成功率と落ちた理由（#985）。狭い幅では札が折り返す ---- */
+.rs { border-bottom: 1px solid var(--line); background: var(--panel); }
+.rs-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rs-line:hover { background: var(--panel2); }
+.rs-days { color: var(--muted); font-size: 12px; }
+.rs-rate { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rs-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rs-reasons { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.rs-table .rs-reasons { flex-wrap: nowrap; }
+.rs-chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rs-chip.r-login, .rs-chip.r-crashed { border-color: var(--warn); color: var(--warn); }
+.rs-chip.r-mismatch, .rs-chip.r-element { border-color: var(--ng); color: var(--ng); }
+.rs-chip.r-stopped, .rs-chip.r-unknown, .rs-chip.more { color: var(--muted); }
+.rs-caret { margin-left: auto; color: var(--muted); font-size: 13px; line-height: 1; }
+.rs-tables { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 12px; overflow-x: auto; }
+.rs-table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.rs-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rs-table td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); vertical-align: top; }
+.rs-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rs-table .name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- タスクの節（AI を利用者のように使う）の結果。札は できた / できなかった / 判断できなかった ---- */
+.tp-node.task { border-style: double; border-width: 3px; }
+.tp-node.task .tp-node-kind { color: var(--accent); }
+.tp-task { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.tp-task-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tp-task-badge { font-size: 12px; font-weight: 700; padding: 1px 10px; border-radius: 10px; border: 1px solid var(--line); }
+.tp-task-badge.done { color: var(--ok); border-color: var(--ok); }
+.tp-task-badge.not-done { color: var(--ng); border-color: var(--ng); }
+.tp-task-badge.not-judged { color: var(--warn); border-color: var(--warn); }
+.tp-task-reason { color: var(--muted); }
+.tp-task-slower { color: var(--warn); font-weight: 700; }
+.tp-task-note, .tp-task-path, .tp-task-compared { margin: 0; color: var(--muted); }
+.tp-task-nums { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.tp-task-nums div { display: flex; gap: 6px; }
+.tp-task-nums dt { color: var(--muted); }
+.tp-task-nums dd { margin: 0; font-weight: 600; }
+.tp-task-stuck { margin: 0; padding-left: 18px; }
+.tp-task-hand { margin-left: 8px; color: var(--muted); }
+.tp-task-impression { margin: 0; padding: 2px 10px; border-left: 3px solid var(--line); color: inherit; white-space: pre-wrap; }
+.tp-task-verdict.ok { color: var(--ok); margin: 0; }
+.tp-task-verdict.ng { color: var(--ng); margin: 0; }
+.tp-task-mark { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--warn); color: var(--warn); white-space: nowrap; }
+
+/* ---- 「タスクで作る」の入力（テストの画面の中の専用の面。モーダルにしない） ---- */
+.tp-taskform { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.tp-taskform label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
+.tp-taskform textarea, .tp-taskform input { font: inherit; color: var(--fg); box-sizing: border-box; width: 100%; min-width: 0; resize: vertical; }
+.tp-taskform-limits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 12px; }
+.tp-taskform-limits label { flex-direction: row; align-items: center; gap: 4px; }
+.tp-taskform-limits input { width: 76px; }
+.tp-taskform-acts { display: flex; gap: 8px; }
+
+/* ほかのブランチで足されたテスト（#1468）。走らせないので薄く、一覧の下にまとめる */
+.tp-other-head {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+.tp-other {
+  opacity: 0.55;
+}
+.tp-other:hover,
+.tp-other.sel {
+  opacity: 0.85;
+}
+.tp-branch {
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}

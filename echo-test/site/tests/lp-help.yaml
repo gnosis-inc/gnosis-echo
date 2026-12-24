@@ -1,0 +1,48 @@
+id: lp-help
+title: LP から使い方の記事を開く
+purpose: LP の「使い方」からヘルプの一覧に移り、記事を開ける
+features:
+  - 使い方の記事
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: LP のトップを開く
+        path: /
+      - action: click
+        describe: 上の「使い方」を押す
+        role: link
+        name: 使い方
+        exact: true
+  - id: list
+    after:
+      - open
+    check:
+      confirms: 使い方の記事
+      steps:
+        - action: expectVisible
+          describe: ヘルプの一覧の見出しが出ている
+          role: heading
+          name: ヘルプ
+          exact: true
+      causedBy: open
+  - id: article
+    after:
+      - list
+    steps:
+      - action: click
+        describe: 「操作を記録してテストを作る」の記事を開く
+        role: link
+        name: 操作を記録してテストを作る
+  - id: article-shown
+    after:
+      - article
+    check:
+      confirms: 使い方の記事
+      steps:
+        - action: expectVisible
+          describe: 記事の見出しが出ている
+          role: heading
+          name: 操作を記録してテストを作る
+      causedBy: article

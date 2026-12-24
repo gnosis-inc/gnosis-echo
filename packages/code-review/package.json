@@ -1,0 +1,35 @@
+{
+  "name": "@gnosis-echo/code-review",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "開発時のコードレビューと相談（Electron に依存しない）",
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./cli": {
+      "types": "./src/entry.d.mts",
+      "default": "./src/entry.mjs"
+    },
+    "./results": {
+      "types": "./src/results.d.mts",
+      "default": "./src/results.mjs"
+    },
+    "./shared": {
+      "types": "./src/shared.d.mts",
+      "default": "./src/shared.mjs"
+    },
+    "./screen": {
+      "types": "./src/screen-record.d.mts",
+      "default": "./src/screen-record.mjs"
+    }
+  },
+  "dependencies": {
+    "ajv": "^8.18.0",
+    "undici": "^8.14.1",
+    "yaml": "^2.6.1"
+  },
+  "scripts": {
+    "test": "node --test \"*.test.mjs\" \"test/*.test.mjs\""
+  }
+}

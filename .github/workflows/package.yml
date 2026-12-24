@@ -1,0 +1,691 @@
+# 配布パッケージのビルド。macOS 版と Windows 版を各OSのランナーで作る（Linux は CLI だけの tar.gz を ubuntu で作る。cli-linux ジョブ）。
+#
+# なぜ OS ごとにビルドするのか:
+#   同梱する Playwright のブラウザ（Chromium / headless shell / ffmpeg）は **OS ごとに別物**で、
+#   stage:browsers は実行した OS 向けのものを取得する。各 OS のランナーでテストも
+#   走らせたいので、ここではそれぞれの OS で作る（手元で mac から Windows 版を作るなら
+#   `make package-win`。apps/desktop/scripts/package-for.mjs）。
+#
+# 自動更新・署名・公証（設計書「2. 自動更新・署名公証・リリース運用」）:
+#   - リポジトリ変数 ECHO_UPDATE_URL があると、更新用の app-update.yml / latest*.yml が作られる
+#   - シークレットがあるときだけ署名・公証する。無ければ今まで通り未署名で通る
+#       macOS  : MAC_CERTS(.p12 の base64) / MAC_CERTS_PASSWORD / APPLE_ID /
+#                APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID
+#   - release ブランチへの push が出す道（docs/release.md「release ブランチで出す」）:
+#       署名して作り（ECHO_RELEASE=1）、draft の Release に載せ、R2 に置いて（apps/site/scripts/upload-release.mjs）
+#       Release を公開する。秘密は Environment「release」にあり、release ブランチの run だけが読める。起こした人が承認する人でなければ plan で止める。
+#       latest*.yml を R2 に置いた瞬間に配った版へ更新が届き、サイトの /dl/latest/ も新しい版を指す
+#       macOS  : MAC_CERTS / MAC_CERTS_PASSWORD と、公証は APPLE_API_KEY_P8（.p8 の中身）/ APPLE_API_KEY_ID / APPLE_API_ISSUER
+#       Windows: Azure の Artifact Signing。OIDC で入り（AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID）、
+#                ECHO_WIN_SIGN_ENDPOINT / ECHO_WIN_SIGN_ACCOUNT / ECHO_WIN_SIGN_PROFILE / ECHO_WIN_PUBLISHER で署名する（どれも変数。秘密は無い）
+#       R2     : R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY（バケット gnosis-echo-releases の Object Read & Write）と変数 CLOUDFLARE_ACCOUNT_ID
+#   - 手動実行で draft_release にチェックすると「正式リリース経路」になる（R2 には置かない。手元から置く）:
+#       秘密が揃っていなければ失敗し（ECHO_RELEASE=1）、揃っていれば成果物を
+#       **draft** の GitHub Release に載せる。公開（draft → published）は人が Releases 画面で行う。
+#       タグは公開のときに作られる（この workflow はタグを push しない）
+#
+#   - Cut Release（release-cut.yml）から呼ばれる回（workflow_call。docs/release.md「毎日の版出し」）:
+#       main の緑のコミット（inputs.sha）に版（inputs.version）を差し込んで署名して作り、R2 に **先行版（rc）** として置く
+#       （rc-mac.yml / rc.yml。latest*.yml は変えない）。Release v<版> は pre-release で公開し、本文に rc の印を残す。
+#       正式に上げる（latest*.yml を置く）のは Cut Release の promote。Environment「release」は main からも入れる必要がある。
+#       dry_run のときは Environment を使わず未署名で作り、ci-release-cut-dry-run に置く（R2 には置かない）
+#   - 毎晩の開発版（dev-build.yml、channel=dev）: 同じく署名して作り、R2 には開発版のフィード dev-mac.yml / dev.yml だけを置く。
+#       Release は pre-release の dev-<日付>-<コミット>（rc の印も枠の印も付けない）
+#
+# 成果物の置き場は Actions の artifact ではなく GitHub Release:
+#   artifact は組織の保存量（Free プランは 500MB/月）に数えられ、1 回 600〜800MB の配布物を置くと
+#   すぐ上限に当たって upload が失敗する（2026-10-18 に発生）。Release の添付ファイルは数えられない。
+#   正式でない回（手動実行で draft_release 無し・タグの push）は `ci-<ブランチ名>` という pre-release に
+#   置き、同じブランチの次の回で作り直す（古い添付は消える）。
+name: Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: ビルド対象
+        type: choice
+        options: [both, windows, macos, linux]
+        default: both
+      draft_release:
+        description: 正式リリース経路（署名必須）で作り、draft の Release に載せる
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        description: 差し込む版（1.2.3）
+        type: string
+        required: true
+      sha:
+        description: 作る main のコミット
+        type: string
+        required: true
+      slot:
+        description: 毎日の枠（schedule の回だけ。Release の本文に [release-slot:<枠>] を残して同じ日の 2 回目を止める）
+        type: string
+        default: ''
+      dry_run:
+        description: 署名せず作るだけ（R2・正式な Release には置かない）
+        type: boolean
+        default: false
+      prerelease_tag:
+        description: 置き場のタグ（dry_run の既定は ci-release-cut-dry-run。毎晩の開発版は dev-<日付>-<コミット>）
+        type: string
+        default: ''
+      channel:
+        description: dev = 毎晩の開発版（正式と同じく署名して作り、R2 の dev-mac.yml / dev.yml に置く。Release は prerelease_tag）
+        type: string
+        default: ''
+  push:
+    branches:
+      - release
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+# release の回（draft の作り直し → ビルドの添付 → R2 → 公開）は 1 本ずつ。途中で次の push が来ても、前の回を止めずに待たせる
+concurrency:
+  group: ${{ github.ref == 'refs/heads/release' && 'package-release' || format('package-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  # どの OS 向けに作るかを決める。
+  # ジョブの if では matrix を参照できない（GitHub Actions の制約。書くとワークフロー全体が
+  # 無効になり、push のたびに失敗として記録される）。対象を選ぶのは matrix を組み立てる側で行う
+  plan:
+    # 正式な回（release への push・手動の draft_release）だけ Environment「release」を通す（public にしたら承認を待つ。#642）。
+    # 正式でない回（ci-<ブランチ>）は Environment を使わない（release ブランチに絞ってあるので、ほかのブランチでは入れない）
+    environment: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/release') || inputs.draft_release || (inputs.version != '' && !inputs.dry_run)) && 'release' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+      # Linux の CLI を作るか（both と linux。linux は CLI だけを作って確かめる回）
+      cli: ${{ steps.pick.outputs.cli }}
+      tag: ${{ steps.release.outputs.tag }}
+      repo: ${{ steps.release.outputs.repo }}
+      # release ブランチの push（署名して R2 まで出す）か、手動の draft_release（署名して draft まで）
+      official: ${{ steps.release.outputs.official }}
+      publish: ${{ steps.release.outputs.publish }}
+      # Cut Release の回か（先行版として置く）と、差し込む版
+      cut: ${{ steps.release.outputs.cut }}
+      # R2 に置くフィードの種類（latest / rc / dev）
+      channel: ${{ steps.release.outputs.channel }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      # 成果物を載せる Release を先に用意する（build ジョブが OS ごとに添付する）
+      - id: release
+        shell: bash
+        env:
+          DRAFT: ${{ inputs.draft_release || (inputs.version != '' && !inputs.dry_run) }}
+          PUBLISH: ${{ (github.ref == 'refs/heads/release' && github.event_name == 'push') || (inputs.version != '' && !inputs.dry_run) }}
+          CUT_VERSION: ${{ inputs.version }}
+          CUT_SHA: ${{ inputs.sha }}
+          CUT_SLOT: ${{ inputs.slot }}
+          CUT_DRY_RUN: ${{ inputs.dry_run }}
+          PRERELEASE_TAG: ${{ inputs.prerelease_tag }}
+          DEV_CHANNEL: ${{ inputs.channel == 'dev' }}
+          # 配布用の別リポジトリ（vars.ECHO_RELEASE_REPO）に置く場合は、そこへ書ける
+          # トークンを secrets.RELEASE_TOKEN に入れる。未設定ならこのリポジトリ
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ vars.ECHO_RELEASE_REPO || github.repository }}
+        run: |
+          if [ "$PUBLISH" = "true" ]; then DRAFT=true; fi
+          echo "official=${DRAFT:-false}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+          cut=false
+          if [ -n "$CUT_VERSION" ]; then cut=true; fi
+          echo "cut=${cut}" >> "$GITHUB_OUTPUT"
+          echo "version=${CUT_VERSION}" >> "$GITHUB_OUTPUT"
+          channel=latest
+          if [ "$cut" = "true" ]; then channel=rc; fi
+          if [ "$DEV_CHANNEL" = "true" ]; then channel=dev; fi
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+          if [ "$DRAFT" = "true" ]; then
+            version="${CUT_VERSION:-$(node -p "require('./apps/desktop/package.json').version")}"
+            tag="v${version}"
+            # 開発版は版のタグを使わない（版は次の正式のための数字。v<版> は rc と正式だけ）
+            if [ "$channel" = "dev" ]; then tag="${PRERELEASE_TAG:?開発版は prerelease_tag が要ります}"; fi
+            # 正式な回は承認する人（CODEOWNERS の * の行）が起こしたものだけ。非公開の間は Free プランで
+            # Environment の承認もブランチの保護も使えないので、ここで止める（組織の誰でも release に push できるため）。
+            # Cut Release の回は起こした人を Cut Release の resolve が確かめる（schedule は人がいない）
+            owners="$(sed -n 's/^\*[[:space:]]\{1,\}//p' .github/CODEOWNERS | tr ' ' '\n' | sed 's/^@//' | grep -v '^$')"
+            if [ "$cut" != "true" ] && ! grep -qx "$GITHUB_ACTOR" <<<"$owners"; then
+              echo "::error::正式リリースは承認する人（${owners//$'\n'/, }）だけが起こせます（起こした人: ${GITHUB_ACTOR}）"
+              exit 1
+            fi
+            # release ブランチは、いま配っている版と同じなら止める（版を上げずに push しても、配った版は置き換えない）
+            if [ "$PUBLISH" = "true" ]; then
+              node apps/site/scripts/release-version-check.mjs "$version"
+            fi
+            if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+              # release の push で、前の回が公開まで届かず draft のまま残っていれば作り直す（配る前なので中身を入れ替えてよい。
+              # R2 に置いた版は plan の版の確かめと upload-release.mjs の照らし合わせが守る）
+              info="$(gh release view "$tag" --repo "$REPO" --json isDraft,assets)"
+              if [ "$PUBLISH" = "true" ] && [ "$(jq -r .isDraft <<<"$info")" = "true" ]; then
+                # 前の回が R2 に置き始めていたら（控え previous-feeds.tar.gz を添付済み）、配布物と控えを残すため消さない
+                if jq -e '.assets | any(.name == "previous-feeds.tar.gz")' <<<"$info" >/dev/null; then
+                  echo "::error::前の回が ${tag} を R2 に置き始めています。前の回の publish を Re-run して続きから置いてください（draft は消しません）"
+                  exit 1
+                fi
+                echo "前の回の draft ${tag} は R2 に置く前に止まっていたので、作り直します"
+                gh release delete "$tag" --repo "$REPO" --yes
+              else
+                echo "::error::${REPO} に ${tag} の Release がすでにあります。apps/desktop/package.json の version を上げてください"
+                exit 1
+              fi
+            fi
+            # 別リポジトリにはこのコミットが無いので、target は同じリポジトリのときだけ指定する
+            target=()
+            if [ "$REPO" = "$GITHUB_REPOSITORY" ]; then target=(--target "${CUT_SHA:-$GITHUB_SHA}"); fi
+            notes=()
+            prerelease=()
+            if [ "$channel" = "dev" ]; then
+              notes=(--notes "毎晩の開発版。main の ${CUT_SHA:0:7} から Dev Build が署名して作り、R2 の開発版のフィード（dev-mac.yml / dev.yml）に置きました。新しい方から 14 本だけ残します。")
+              prerelease=(--prerelease)
+            elif [ "$cut" = "true" ]; then
+              # rc の印（Cut Release が正式に上げる対象を見分ける）と、毎日の枠の印（同じ日の 2 回目を止める）
+              body="<!-- echo:rc -->"$'\n'"先行版（rc）。main の ${CUT_SHA:0:7} から Cut Release が作りました。寝かせてから同じ配布物を正式に上げます。"
+              if [ -n "$CUT_SLOT" ]; then body="${body} [release-slot:${CUT_SLOT}]"; fi
+              notes=(--notes "$body")
+            fi
+            gh release create "$tag" --repo "$REPO" --draft "${prerelease[@]}" "${target[@]}" --title "gnosis-echo ${version}" --generate-notes "${notes[@]}"
+            echo "draft を作成しました。両 OS のビルドが載ったら内容を確認して Releases 画面から公開してください: https://github.com/${REPO}/releases"
+          else
+            # 正式でない回はこのリポジトリの pre-release に置く。ブランチごとに 1 つで、毎回作り直す
+            REPO="$GITHUB_REPOSITORY"
+            # 日本語のブランチ名は記号の列に潰れて「ci-lydiassssz-」のように末尾が - になり、
+            # GitHub がタグ名として弾く（git は通す）。潰れた分は元の名前のハッシュで見分ける
+            safe="$(printf '%s' "$GITHUB_REF_NAME" | LC_ALL=C tr -c 'A-Za-z0-9._' '-' | tr -s '-' | sed 's/^-//; s/-$//')"
+            if [ "$safe" != "${GITHUB_REF_NAME//\//-}" ]; then
+              safe="${safe:+$safe-}$(printf '%s' "$GITHUB_REF_NAME" | sha1sum | cut -c1-7)"
+            fi
+            tag="ci-${safe}"
+            # Cut Release の dry_run は ci-main を上書きしない
+            if [ "$CUT_DRY_RUN" = "true" ]; then tag="${PRERELEASE_TAG:-ci-release-cut-dry-run}"; fi
+            if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+              gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
+            fi
+            sha="${CUT_SHA:-$GITHUB_SHA}"
+            note="同じブランチで次に Package を回すと作り直されます。"
+            draft=()
+            # 毎晩の開発版（dev-build.yml）は draft で作り、全部の OS がそろったら dev-build.yml の finish が公開する（落ちた回は消す。
+            # mac が無いまま Windows と Linux だけの開発版を残さない）
+            if [ -n "$PRERELEASE_TAG" ]; then
+              draft=(--draft)
+              note="毎晩の開発版です。新しい方から 14 本だけ残します。"
+            fi
+            gh release create "$tag" --repo "$REPO" --prerelease "${draft[@]}" --target "$sha" \
+              --title "CI ビルド: ${GITHUB_REF_NAME} (${sha:0:7})${CUT_VERSION:+ 版 ${CUT_VERSION}}" \
+              --notes "正式リリースではありません。${GITHUB_REF_NAME} の ${sha} から CI が作った配布物です（未署名）。${note}"
+            echo "置き場: https://github.com/${REPO}/releases/tag/${tag}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "repo=${REPO}" >> "$GITHUB_OUTPUT"
+
+      - id: pick
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          OS: ${{ inputs.os }}
+          DRAFT: ${{ steps.release.outputs.official }}
+          CUT: ${{ steps.release.outputs.cut }}
+          # mac を作るランナー（JSON。既定 "macos-latest"）。GitHub の mac が混んで付かない日が続くなら、
+          # オーナーの Mac の self-hosted runner のラベル（例 ["self-hosted","macOS","ARM64","gnosis"]）にできる（docs/release.md）
+          MAC_RUNNER: ${{ vars.ECHO_MAC_RUNNER }}
+        run: |
+          # push（release ブランチ・タグ）と正式リリース経路（draft_release）と Cut Release（dry_run も）は両方の OS が必須
+          if [ "$EVENT" != "workflow_dispatch" ] || [ "$DRAFT" = "true" ] || [ "$CUT" = "true" ]; then OS=both; fi
+          include="$(jq -c --arg os "$OS" --argjson mac "${MAC_RUNNER:-\"macos-latest\"}" 'map(if .name == "macos" then .os = $mac else . end) | map(select($os == "both" or .name == $os))' <<'JSON'
+          [
+            {
+              "os": "windows-latest",
+              "name": "windows",
+              "script": "package:win",
+              "artifacts": "apps/desktop/release/*.exe\napps/desktop/release/*.blockmap\napps/desktop/release/latest*.yml"
+            },
+            {
+              "os": "macos-latest",
+              "name": "macos",
+              "script": "package:mac",
+              "artifacts": "apps/desktop/release/*.dmg\napps/desktop/release/*.zip\napps/desktop/release/*.blockmap\napps/desktop/release/latest*.yml"
+            }
+          ]
+          JSON
+          )"
+          cli=false
+          if [ "$OS" = "both" ] || [ "$OS" = "linux" ]; then cli=true; fi
+          if [ "$include" = "[]" ] && [ "$cli" != "true" ]; then
+            echo "::error::ビルド対象がありません（os=${OS}）"
+            exit 1
+          fi
+          echo "include=${include}" >> "$GITHUB_OUTPUT"
+          echo "cli=${cli}" >> "$GITHUB_OUTPUT"
+          echo "ビルド対象: $(jq -r 'map(.name) | join(", ")' <<<"$include")（Linux の CLI: ${cli}）"
+
+  build:
+    needs: plan
+    # 手動実行の linux（CLI だけ）の回は作るものが無い（空の matrix はワークフローごと失敗になる）
+    if: needs.plan.outputs.include != '[]'
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
+    runs-on: ${{ matrix.os }}
+    # Windows は準備 4 分＋テスト（下）＋パッケージと入れての確かめ 15 分ほど
+    timeout-minutes: 100
+    # 署名の秘密は Environment「release」にだけ置く（release ブランチの run だけが読める）。正式な回だけそこから読む
+    environment: ${{ needs.plan.outputs.official == 'true' && 'release' || '' }}
+    permissions:
+      contents: write
+      # Windows の署名で Azure に OIDC で入る（秘密は置かない。Azure 側は Environment「release」の run だけを信頼する）
+      id-token: write
+
+    env:
+      ECHO_UPDATE_URL: ${{ vars.ECHO_UPDATE_URL }}
+      ECHO_RELEASE: ${{ needs.plan.outputs.official == 'true' && '1' || '' }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # 同梱の echo-net（packages/net）は Go で作る
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: packages/net/go.mod
+          cache-dependency-path: packages/net/go.sum
+
+      # タグ v1.2.3 と apps/desktop/package.json の version が食い違うと、
+      # 更新フィード（latest*.yml）の版とタグがずれて利用者に更新が届かない
+      - name: Check tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          app_version="$(node -p "require('./apps/desktop/package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${app_version}" ]; then
+            echo "::error::タグ ${GITHUB_REF_NAME} と apps/desktop/package.json の version (${app_version}) が一致しません"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Cut Release の回は版を差し込む（main の package.json の版は使わない。npm ci の後にする: 先に変えると lockfile と食い違う）
+      - name: Set version (Cut Release)
+        if: needs.plan.outputs.version != ''
+        run: node scripts/release-cut.mjs set-version "${{ needs.plan.outputs.version }}"
+
+      # 同梱用ブラウザ。このランナーの OS 向けのものが vendor/ に入る。
+      # テストより先に置く（ランナーのテストは headless の Chromium を本当に起動する）。
+      - name: Stage bundled browsers
+        run: npm run stage:browsers -w @gnosis-echo/desktop
+
+      # ランナーのテストは dist を使うので先にビルドする
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+        # Windows は 15 分を超えるようになった（0.2.0 の回で打ち切られた）。0.2.2 は 27 分、0.2.3 は 40 分を超えて打ち切られた
+        # （CI は 3 台に分けて最長 27 分のテストを、ここでは 1 台で順に回すため）。ビルド全体の 100 分の中で余裕を持たせる
+        timeout-minutes: 70
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/apps/desktop/vendor/ms-playwright
+
+      # 公証の API キー（.p8）はファイルのパスで渡すので、中身のシークレットを一時ファイルに書く（ジョブの後に消える）
+      - name: Write App Store Connect key (macOS)
+        if: matrix.name == 'macos'
+        shell: bash
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -n "$P8" ]; then
+            key="$RUNNER_TEMP/AuthKey.p8"
+            printf '%s\n' "$P8" > "$key" && chmod 600 "$key"
+            echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
+          fi
+
+      # --publish never: electron-builder にはアップロードさせない（Release への添付は下で gh が行う）
+      - name: Package (macOS)
+        if: matrix.name == 'macos'
+        run: npm run ${{ matrix.script }} -w @gnosis-echo/desktop -- --publish never
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # electron-builder が公証するのは中のアプリだけなので、dmg はここで公証して証明を添付する
+      - name: Notarize dmg (macOS)
+        if: matrix.name == 'macos'
+        run: node apps/desktop/scripts/notarize-dmg.mjs
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # Windows の署名（Azure の Artifact Signing。docs/release.md「Windows の署名」）は正式な回だけ。
+      # 変数（ECHO_WIN_SIGN_* と AZURE_*）は Environment「release」にだけあるので、正式でない回（ci-<ブランチ>）は未署名のまま作る。
+      # jsign は版を固定した jar をハッシュで確かめて使う（scripts/sign-win.cjs が java で動かす）。
+      # ハッシュは GitHub Release の digest と、Maven Central の net.jsign:jsign:7.7 の jar（同じ中身。.sha1 = 9be79655…）で照らした（2026-12-18）
+      - name: Prepare signing (Windows)
+        if: matrix.name == 'windows' && needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ENDPOINT != ''
+        shell: pwsh
+        env:
+          JSIGN_URL: https://github.com/ebourg/jsign/releases/download/7.7/jsign-7.7.jar
+          JSIGN_SHA256: 61045bff112a523422fc0a8aa90b45c3606666608ad07b180809adc25dea4db1
+        run: |
+          $jar = Join-Path $env:RUNNER_TEMP 'jsign.jar'
+          Invoke-WebRequest -Uri $env:JSIGN_URL -OutFile $jar
+          $sum = (Get-FileHash -Algorithm SHA256 $jar).Hash.ToLowerInvariant()
+          if ($sum -ne $env:JSIGN_SHA256) { throw "jsign の jar のハッシュが違います: $sum" }
+          java -version
+          if ($LASTEXITCODE -ne 0) { throw 'java がありません' }
+          # 発行元の照合に使う openssl（無ければ Git for Windows に入っているもの）
+          $openssl = (Get-Command openssl -ErrorAction SilentlyContinue).Source
+          if (-not $openssl) { $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe' }
+          if (-not (Test-Path $openssl)) { throw 'openssl がありません' }
+          & $openssl version
+          "ECHO_JSIGN_JAR=$jar" >> $env:GITHUB_ENV
+          "ECHO_OPENSSL=$openssl" >> $env:GITHUB_ENV
+
+      # GitHub の OIDC の札は数分で切れるので、ログインはパッケージの直前に置き、署名のトークンは次の段の頭で 1 回だけ取る
+      - name: Azure login (Windows)
+        if: matrix.name == 'windows' && needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ENDPOINT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Package (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          if ($env:ECHO_WIN_SIGN_ENDPOINT) {
+            $token = az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv
+            if ($LASTEXITCODE -ne 0 -or -not $token) { throw '署名のトークンを取れませんでした（Azure login の段を確認）' }
+            Write-Output "::add-mask::$token"
+            $env:ECHO_WIN_SIGN_TOKEN = $token
+          }
+          npm run ${{ matrix.script }} -w @gnosis-echo/desktop -- --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          ECHO_WIN_ALLOW_UNSIGNED: ${{ vars.ECHO_WIN_ALLOW_UNSIGNED }}
+          ECHO_WIN_SIGN_ENDPOINT: ${{ needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ENDPOINT || '' }}
+          ECHO_WIN_SIGN_ACCOUNT: ${{ needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ACCOUNT || '' }}
+          ECHO_WIN_SIGN_PROFILE: ${{ needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_PROFILE || '' }}
+          ECHO_WIN_PUBLISHER: ${{ needs.plan.outputs.official == 'true' && vars.ECHO_WIN_PUBLISHER || '' }}
+
+      # 出す前に、作ったインストーラーを人の Windows と同じ形で入れて起動する（手で実機に入れる確かめの代わり）。
+      # 無人（/S）でユーザー配下に入れ、同梱ブラウザと更新の配信先があり、起動して 20 秒落ちないことを見る。
+      # SmartScreen の見え方だけは実機でしか見られない（docs/release.md）
+      - name: Install and start (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/release -Filter '*Setup*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Setup の exe がありません' }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "インストーラーが $($p.ExitCode) で終わりました" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\gnosis-echo'
+          $exe = Join-Path $dir 'gnosis-echo.exe'
+          if (-not (Test-Path $exe)) { throw "インストール先に gnosis-echo.exe がありません: $dir" }
+          if (-not (Get-ChildItem (Join-Path $dir 'resources\ms-playwright') -Directory -Filter 'chromium*' -ErrorAction SilentlyContinue)) { throw '同梱ブラウザ（resources\ms-playwright）がありません' }
+          if ($env:ECHO_UPDATE_URL) {
+            $yml = Join-Path $dir 'resources\app-update.yml'
+            if (-not (Test-Path $yml) -or -not (Select-String -Path $yml -SimpleMatch $env:ECHO_UPDATE_URL -Quiet)) { throw "app-update.yml に配信先 $env:ECHO_UPDATE_URL がありません（この版は自動更新できない）" }
+          }
+          $ud = Join-Path $env:RUNNER_TEMP 'echo-smoke'
+          $app = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=$ud" -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "起動して 20 秒以内に終わりました（終了コード $($app.ExitCode)）" }
+          Stop-Process -Id $app.Id -Force
+          Write-Output "入れて起動できました: $exe"
+
+      # 署名した版は、入れた echo が更新を受け取るときと同じ照合（electron-updater）を通るかを確かめる。
+      # 通らない版を配ると、その版から先の自動更新がすべて止まる（社名のカンマ・ECHO_WIN_PUBLISHER の書き違い）
+      - name: Verify signature (Windows)
+        if: matrix.name == 'windows' && needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ENDPOINT != ''
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\gnosis-echo'
+          $exes = @(Get-ChildItem apps/desktop/release -Filter '*.exe' | ForEach-Object { $_.FullName })
+          foreach ($f in $exes + (Join-Path $dir 'gnosis-echo.exe')) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $f
+            Write-Output "$($sig.Status) $($sig.SignerCertificate.Subject) $f"
+            if ($sig.Status -ne 'Valid') { throw "署名が有効ではありません: $f" }
+          }
+          node apps/desktop/scripts/verify-win-signature.cjs $dir @exes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # 署名・公証が効いているかをログに残す（失敗にはしない。門番は ECHO_RELEASE=1 が担う）
+      - name: Show signature (macOS)
+        if: matrix.name == 'macos'
+        run: |
+          app="$(find apps/desktop/release -maxdepth 2 -type d -name gnosis-echo.app -path "*/mac*" | head -1)"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'Authority|TeamIdentifier|Signature' || true
+          spctl -a -vv -t exec "$app" 2>&1 || true
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ needs.plan.outputs.repo }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          FILES: ${{ matrix.artifacts }}
+        run: |
+          # FILES は改行区切りの glob。クォートせずに展開して実ファイルにする。
+          # 更新フィード（latest*.yml）は ECHO_UPDATE_URL が無い回には出ないので、当たらない glob は飛ばす
+          shopt -s nullglob
+          # shellcheck disable=SC2086
+          set -- $FILES
+          if [ "$#" -eq 0 ]; then echo "::error::成果物がありません"; exit 1; fi
+          ls -la "$@"
+          gh release upload "$TAG" "$@" --repo "$REPO" --clobber
+          echo "添付しました: https://github.com/${REPO}/releases/tag/${TAG}"
+
+  # Linux 向けの CLI（gnosis-echo-cli-<版>-linux-x64.tar.gz。別リポジトリの CI が使う #1070）。
+  # 作った tar.gz をリポジトリの外に解き、使い捨ての HOME・userData で、help（apps/site/src/help/cli.md「CI で使う」）と同じ手順で
+  # LP のテスト（echo-test/site）を全部回す。ソースの node_modules は外に解いた CLI からは見えないので、別リポジトリと同じ条件になる
+  cli-linux:
+    needs: plan
+    if: needs.plan.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 添付に使う RELEASE_TOKEN（配布用の別リポジトリに置く構成）は Environment「release」にある。正式な回だけそこから読む（build と同じ）
+    environment: ${{ needs.plan.outputs.official == 'true' && 'release' || '' }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # 同梱の echo-net（packages/net）は Go で作る
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: packages/net/go.mod
+          cache-dependency-path: packages/net/go.sum
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set version (Cut Release)
+        if: needs.plan.outputs.version != ''
+        run: node scripts/release-cut.mjs set-version "${{ needs.plan.outputs.version }}"
+
+      - name: Pack
+        run: npm run pack:linux -w @gnosis-echo/cli
+
+      # テストを当てる LP（ここだけリポジトリを使う。CLI は使わない）
+      - name: Serve site
+        run: |
+          npm run build -w @gnosis-echo/site
+          PORT=4321 nohup node apps/site/serve.mjs >/dev/null 2>&1 &
+
+      - name: Run tests with the packed CLI
+        shell: bash
+        env:
+          GNOSIS_ECHO_USER_DATA: ${{ runner.temp }}/echo-user-data
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+        run: |
+          dir="$RUNNER_TEMP/gnosis-echo"
+          mkdir -p "$dir"
+          (cd packages/cli/release && sha256sum -c gnosis-echo-cli-*-linux-x64.tar.gz.sha256)
+          tar -xzf packages/cli/release/gnosis-echo-cli-*-linux-x64.tar.gz -C "$dir" --strip-components=1
+          export PATH="$dir/bin:$PATH" HOME="$RUNNER_TEMP/echo-home"
+          mkdir -p "$HOME"
+          cd "$RUNNER_TEMP"
+          install-browsers --with-deps chromium
+          gnosis-echo accept-terms --yes
+          status=0
+          # expectAi は動いているアプリの AI に頼む（CI にアプリも echo の鍵も無い）ので、それを使うテストは外す（scripts/ci.mjs の testsWithoutAi と同じ判定。#996）
+          pick=()
+          for f in "$GITHUB_WORKSPACE"/echo-test/site/tests/*.yaml; do
+            grep -qE '^\s*-?\s*action:\s*expectAi\s*$' "$f" || pick+=(--test "$(basename "$f" .yaml)")
+          done
+          gnosis-echo run "${pick[@]}" --json --project "$GITHUB_WORKSPACE/echo-test/site" > echo-result.json || status=$?
+          # shellcheck disable=SC2016
+          node -e 'const r = require(process.argv[1]); for (const c of r.cases) console.log(`${c.status}\t${c.caseId}`)' "$RUNNER_TEMP/echo-result.json" || true
+          exit "$status"
+
+      # 落ちたときだけ証拠（結果の JSON・録画・trace。全部で数十 MB）を残す。artifact の保存量に数えられるので 7 日で消す
+      - name: Keep evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-linux-evidence
+          path: |
+            ${{ runner.temp }}/echo-result.json
+            ${{ runner.temp }}/echo-user-data/evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ needs.plan.outputs.repo }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh release upload "$TAG" packages/cli/release/gnosis-echo-cli-* --repo "$REPO" --clobber
+
+  # release ブランチの push と Cut Release の回: 両 OS の成果物と Linux の CLI を R2 に置き（更新フィードは最後）、Release を公開する。
+  # Cut Release の回は先行版（rc-mac.yml / rc.yml）として置き、pre-release で公開する（正式に上げるのは Cut Release の promote）
+  publish:
+    needs: [plan, build, cli-linux]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      # 公開の順番待ちの後でもう一度、いま配っている版より古くないかを見る（古い版で最新の更新フィードを上書きしない）。
+      # 同じ版は再実行（途中まで置いた）として通す
+      - name: Check version is newer than live
+        env:
+          CUT_VERSION: ${{ needs.plan.outputs.version }}
+        run: node apps/site/scripts/release-version-check.mjs "${CUT_VERSION:-$(node -p "require('./apps/desktop/package.json').version")}" --allow-same
+
+      - name: Download from release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ needs.plan.outputs.repo }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p apps/desktop/release
+          # 控え（previous-feeds.tar.gz）は落とさない。配布物と更新フィードだけ
+          gh release download "$TAG" --repo "$REPO" -D apps/desktop/release -p "*.dmg" -p "*.zip" -p "*.exe" -p "*.blockmap" -p "latest*.yml" -p "gnosis-echo-cli-*"
+          # GitHub は添付の名前の空白を . に変える（gnosis-echo Setup 0.1.0.exe → gnosis-echo.Setup.0.1.0.exe）。更新フィードの名前に戻す
+          node apps/site/scripts/restore-asset-names.mjs apps/desktop/release
+          # 再実行のとき: 最初の回が残した控え（置く前に公開していた latest*.yml）を戻す。upload-release.mjs は既にある控えを上書きしないので、
+          # 途中まで置いた後の再実行でも、控えは「置く前」のまま
+          if gh release download "$TAG" --repo "$REPO" -p previous-feeds.tar.gz -D "$RUNNER_TEMP" 2>/dev/null; then
+            tar -tzf "$RUNNER_TEMP/previous-feeds.tar.gz" | grep -vE '^previous/([^/]+/)?([^/]+)?$' && { echo "::error::控えの中身が想定外です"; exit 1; }
+            tar -xzf "$RUNNER_TEMP/previous-feeds.tar.gz" -C apps/desktop/release
+            echo "前の回の控えを戻しました"; find apps/desktop/release/previous -type f
+          fi
+          ls -la apps/desktop/release
+
+      # 版・大きさ・sha512 を照らし、版入りのファイル → サイト経由の確かめ → latest*.yml の順に置く。
+      # 途中で落ちたら、同じ run を Re-run すれば置いた分は照らして飛ばす
+      - name: Upload to R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          ECHO_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+        run: node apps/site/scripts/upload-release.mjs apps/desktop/release --channel "$CHANNEL"
+
+      # 置く前に公開していた latest*.yml の控え（--restore で戻すときに要る）は、ジョブが終わると消えるので Release に添付する
+      - name: Keep previous feeds
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ needs.plan.outputs.repo }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [ -d apps/desktop/release/previous ]; then
+            tar -czf previous-feeds.tar.gz -C apps/desktop/release previous
+            gh release upload "$TAG" previous-feeds.tar.gz --repo "$REPO" --clobber
+          fi
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ needs.plan.outputs.repo }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          CUT: ${{ needs.plan.outputs.cut }}
+        run: |
+          # 先行版・開発版: pre-release のまま公開する
+          if [ "$CUT" = "true" ]; then
+            # 先行版: pre-release のまま公開する（GitHub の Latest は正式に上げたときに付ける）
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease --latest=false
+            echo "先行版として公開しました: https://github.com/${REPO}/releases/tag/${TAG}"
+            exit 0
+          fi
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+          echo "公開しました: https://github.com/${REPO}/releases/tag/${TAG}"
+          curl -fsS https://gnosis-echo.com/api/release || true

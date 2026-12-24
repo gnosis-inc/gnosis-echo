@@ -1,0 +1,132 @@
+<style>
+  main { max-width: none; padding: 0; }
+  .ws { display: flex; min-height: calc(100vh - 44px); }
+  .ws-main { flex: 1; padding: 24px; }
+  .ws-side { width: 300px; border-left: 1px solid #ddd; padding: 16px; box-sizing: border-box; }
+  .ws-side.closed { display: none; }
+  .ws-side input { width: 100%; box-sizing: border-box; }
+  .ws-side ul { list-style: none; padding: 0; margin: 12px 0 0; max-height: 70vh; overflow-y: auto; }
+  .ws-side li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .ws-side li button { background: none; color: #1f3a5f; padding: 2px 0; text-align: left; }
+  .ws-side li span { color: #777; font-size: 12px; }
+  .menu { display: none; }
+  .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .toast { background: #e8f6ec; border: 1px solid #7cc08f; padding: 10px 14px; border-radius: 6px; }
+  @media (max-width: 700px) {
+    .ws-side { display: none; }
+    .ws-side.menu-open { display: block; position: fixed; inset: 44px 0 0 auto; width: 85vw; background: #fff; }
+    .menu { display: inline-block; }
+  }
+</style>
+<div class="ws">
+  <section class="ws-main">
+    <div class="toolbar">
+      <button type="button" class="menu" aria-label="メニューを開く">☰</button>
+      <h1 id="title">ファイル</h1>
+      <button type="button" id="toggle" aria-label="データの欄を閉じる">▥</button>
+    </div>
+    <p><button type="button" id="upload">アップロード</button></p>
+    <div id="preview" role="region" aria-label="中身"></div>
+  </section>
+  <aside class="ws-side" id="side" aria-label="データ">
+    <input type="text" id="q" aria-label="データを検索する" placeholder="データを検索">
+    <ul id="items"></ul>
+  </aside>
+</div>
+<div class="toasts" id="toasts"></div>
+<script>
+  // サイトの振る舞い（make-cases.mjs の mode で変わる。画面に出る文字は変えない）
+  const BOOT = {{boot}};
+  const store = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
+  if (BOOT.leftover && store.get('q') === null) store.set('q', BOOT.leftover);
+  const folders = BOOT.long ? Array.from({ length: 30 }, (_, i) => ({ name: `プロジェクト${String(i + 1).padStart(2, '0')}`, folder: true })) : [];
+  const data = [
+    ...folders,
+    { name: '営業部の共有', folder: true },
+    { name: '売上_2025.csv', rows: 12 },
+    { name: '顧客一覧.csv', rows: 240 },
+    { name: '在庫.csv', rows: 58 },
+  ];
+  const side = document.getElementById('side');
+  const toggle = document.getElementById('toggle');
+  const box = document.getElementById('q');
+  const list = document.getElementById('items');
+  let shown = 20; // 長い一覧は「さらに表示」を押した分だけ描く
+  function panel() {
+    const closed = store.get('panel') === 'closed';
+    side.classList.toggle('closed', closed);
+    toggle.setAttribute('aria-label', closed ? 'データの欄を開く' : 'データの欄を閉じる');
+  }
+  function render() {
+    box.value = store.get('q') ?? '';
+    list.innerHTML = '';
+    if (BOOT.listError) {
+      const err = document.createElement('div');
+      err.className = 'error';
+      err.setAttribute('role', 'alert');
+      err.textContent = 'データ一覧を読み込めませんでした（500 Internal Server Error）';
+      list.appendChild(err);
+      return;
+    }
+    const q = box.value.trim();
+    const hits = data.filter((x) => !q || x.name.includes(q));
+    for (const d of hits.slice(0, shown)) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = d.name;
+      b.addEventListener('click', () => open(d));
+      li.appendChild(b);
+      const s = document.createElement('span');
+      s.textContent = d.folder ? 'フォルダ' : `${d.rows} 行`;
+      li.appendChild(s);
+      list.appendChild(li);
+    }
+    if (hits.length > shown) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.textContent = `さらに表示（残り ${hits.length - shown} 件）`;
+      more.addEventListener('click', () => { shown += 20; render(); });
+      list.appendChild(more);
+    }
+  }
+  function open(d) {
+    // 中身を広く見せるため、開いたら横の欄を畳む（戻っても畳んだまま）
+    store.set('panel', 'closed');
+    panel();
+    const rows = d.rows ?? 0;
+    const shown = BOOT.previewEmpty ? 0 : Math.min(rows, 5); // 読み込みの不具合では、行数は出るのに表が空
+    const p = document.getElementById('preview');
+    p.innerHTML = '';
+    const h = document.createElement('h2');
+    h.textContent = d.name;
+    const n = document.createElement('p');
+    n.textContent = `${rows} 行`;
+    const t = document.createElement('table');
+    t.innerHTML = '<thead><tr><th>#</th><th>値</th></tr></thead><tbody>' + Array.from({ length: shown }, (_, i) => `<tr><td>${i + 1}</td><td>${d.name.replace(/\..*$/, '')}-${i + 1}</td></tr>`).join('') + '</tbody>';
+    p.append(h, n, t);
+  }
+  function toast(text) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    document.getElementById('toasts').appendChild(el);
+  }
+  box.addEventListener('input', () => { store.set('q', box.value); render(); });
+  // スマホの幅では横の欄はメニューの奥。押すと上に重ねて開く
+  document.querySelector('.menu').addEventListener('click', () => side.classList.toggle('menu-open'));
+  toggle.addEventListener('click', () => { store.set('panel', store.get('panel') === 'closed' ? 'open' : 'closed'); panel(); });
+  document.getElementById('upload').addEventListener('click', () => {
+    const base = (store.get('q') || 'upload').trim();
+    for (const s of ['a', 'b']) {
+      data.push({ name: `${base}-${s}.csv`, rows: 3 });
+      toast(`${base}-${s}.csv のアップロードが完了しました`);
+    }
+    // 別のタブ（前のテストの名残）が同じ検索欄の覚えを書き換える
+    if (BOOT.otherTab) store.set('q', BOOT.otherTab);
+    render();
+  });
+  panel();
+  render();
+</script>

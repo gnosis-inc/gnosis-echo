@@ -1,0 +1,115 @@
+id: auto-login-two-step
+title: メールアドレスとパスワードが別の画面のログインも保存して入る
+purpose: メールアドレスの画面（隠しのパスワード欄つき）→ パスワードの画面に分かれたログインでも、一度ログインすれば次から自動で入れる
+features:
+  - 自動ログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: first-login
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験の会員の入口の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: メールアドレスを入れる
+        page: 127.0.0.1:4390/members
+        role: textbox
+        name: メールアドレス
+        value: tester
+      - action: click
+        describe: 続けるを押す
+        page: 127.0.0.1:4390/members
+        role: button
+        name: 続ける
+        exact: true
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/members/step2
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: 127.0.0.1:4390/members/step2
+        role: button
+        name: ログイン
+        exact: true
+      - action: click
+        describe: ブラウザの下の列の「認証」を押して、道具の窓に出す（保存したログインが出る）
+        role: button
+        name: 認証
+        exact: true
+  - id: logged-in
+    after:
+      - first-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: ログインできて、ようこそが出ている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectVisible
+          describe: メールアドレスとパスワードのログインが保存された（アカウントに「ログインを忘れる」が出る）
+          timeoutMs: 30000
+          text: ログインを忘れる
+          exact: true
+          page: about:blank#echo-tools
+      causedBy: first-login
+  - id: logout
+    after:
+      - logged-in
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログアウトの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members/logout
+      - action: press
+        describe: 開く（ログアウトしてメールアドレスの画面に戻る）
+        role: textbox
+        name: URL
+        key: Enter
+  - id: auto-in
+    after:
+      - logout
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 何も入れなくても、保存したメールアドレスとパスワードで入れている
+          timeoutMs: 60000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+      causedBy: logout

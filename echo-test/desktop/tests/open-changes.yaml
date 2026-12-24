@@ -1,0 +1,62 @@
+id: open-changes
+title: 手元の変更を開く
+purpose: git の欄に手元の変更が並び、押すと中身が開く
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: git-tab
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左のテスト先の見出しの git を押して、道具の窓に git を出す
+        selector: '[data-tool="git"]'
+  - id: listed
+    after:
+      - git-tab
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 書き換えたファイルが一覧に出ている
+          text: notes.md
+          page: about:blank#echo-tools
+        - action: expectVisible
+          describe: 新しいファイルが一覧に出ている
+          text: todo.md
+          page: about:blank#echo-tools
+      causedBy: git-tab
+  - id: pick
+    after:
+      - listed
+    steps:
+      - action: click
+        describe: 書き換えたファイルを押す
+        text: notes.md
+        page: about:blank#echo-tools
+  - id: shown
+    after:
+      - pick
+    check:
+      confirms: 変更
+      steps:
+        - action: expectText
+          describe: 足した行が中身に出ている
+          text: 手元で足した行
+          contains: 手元で足した行
+      causedBy: pick

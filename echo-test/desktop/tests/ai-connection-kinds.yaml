@@ -1,0 +1,60 @@
+id: ai-connection-kinds
+title: AI の接続の種類をロゴのカードから選ぶ
+purpose: 設定の AI の接続で、接続を追加するときに種類をカードから選べ、選んだ種類に合う欄が出る
+features:
+  - AI の接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI API のカードを選ぶ
+        role: radio
+        name: OpenAI API
+  - id: shown
+    after:
+      - add
+    check:
+      confirms: AI の接続
+      steps:
+        - action: expectVisible
+          describe: ChatGPT プランのカードも並んでいる
+          role: radio
+          name: ChatGPT プラン
+        - action: expectVisible
+          describe: OpenAI API の API キーの欄が出ている
+          role: textbox
+          name: API キー
+      causedBy: add

@@ -1,0 +1,63 @@
+id: targets-remove-last
+title: 最後のテスト先を一覧から外すと、左の欄の下にテスト先を足す入口が出る
+purpose: テスト先が 1 つも無い人にだけ「＋ テスト先を足す」を見せる（#1265）
+features:
+  - プロジェクトを開く
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: one-target
+    after:
+      - open
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectHidden
+          describe: テスト先が 1 つあるうちは、テスト先を足す入口を出さない
+          role: button
+          name: ＋ テスト先を足す
+      causedBy: open
+  - id: remove
+    after:
+      - one-target
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を一覧から外す
+        role: button
+        name: fixture-targetを一覧から外す
+  - id: add-shown
+    after:
+      - remove
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 左の欄の下にテスト先を足す入口が出ている
+          role: button
+          name: ＋ テスト先を足す
+      causedBy: remove

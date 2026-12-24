@@ -1,0 +1,16 @@
+# 秘密情報（API キー・トークン・秘密鍵）の検出設定。gitleaks の既定ルールをそのまま使う。
+# 実行箇所: コミット前（.githooks/pre-commit）と CI（.github/workflows/secrets.yml）。
+#
+# 誤検知を黙らせるときは、なるべく狭く:
+#   - その行だけ: 行末に `gitleaks:allow` のコメントを付ける
+#   - ファイルごと / 値ごと: 下の [[allowlists]] に paths / regexes を足す（理由も書く）
+# テストに秘密っぽい値が要るときは、実在の秘密名・形式を避ける（ダミーと分かる値にする）。
+
+[extend]
+useDefault = true
+
+# gnosis-echo の実行トークン（packages/protocol の RUN_TOKEN_PREFIX）。CI の設定などに貼られたものを見つける
+[[rules]]
+id = "gnosis-echo-run-token"
+description = "gnosis-echo の実行トークン（echo_run_…）"
+regex = '''echo_run_[A-Za-z0-9_-]{20,}'''

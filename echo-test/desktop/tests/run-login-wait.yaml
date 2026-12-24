@@ -1,0 +1,69 @@
+id: run-login-wait
+title: 実行がログインの画面で止まっても、画面が消えずに対応待ちの案内が出る
+purpose: 保存したログインの無いアカウントのテストがログインの画面に着いたとき、アプリが真っ白にならず「ログインしない」で抜けられる（#1322 で見つけた不具合）
+features:
+  - 実行中のログイン待ち
+nodes:
+  - id: run
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: ログインの画面で止まる試験に絞る
+        role: textbox
+        name: テストを探す
+        value: ログインの画面で止まる
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: waiting
+    after:
+      - run
+    check:
+      confirms: 実行中のログイン待ち
+      steps:
+        - action: expectVisible
+          describe: 対応待ちの案内でログインを頼まれている
+          timeoutMs: 60000
+          page: about:blank#echo-notice
+          role: button
+          name: ログインしない
+      causedBy: run
+  - id: skip
+    after:
+      - waiting
+    steps:
+      - action: click
+        describe: ログインしないを押す
+        page: about:blank#echo-notice
+        role: button
+        name: ログインしない
+  - id: back
+    after:
+      - skip
+    check:
+      confirms: 実行中のログイン待ち
+      steps:
+        - action: expectVisible
+          describe: アプリの画面が残っていて、実行の終わりが出ている
+          page: about:blank#echo-notice
+          text: 失敗した 1 件を見る
+      causedBy: skip

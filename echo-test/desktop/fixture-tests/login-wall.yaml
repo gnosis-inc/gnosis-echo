@@ -1,0 +1,23 @@
+id: login-wall
+title: ログインの画面で止まる
+purpose: 保存したログインの無いアカウントで会員のページを開くとログインの画面に戻され、実行が人のログインを待つ（対応待ちの画面を出す試験。tests/run-login-wait.yaml）
+features:
+  - 会員のページ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 会員のページを開く（ログインしていないのでログインの画面に戻される）
+        path: /home
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 会員のページ
+      steps:
+        - action: expectVisible
+          describe: ようこそが出ている
+          text: ようこそ
+          timeoutMs: 3000
+      causedBy: open

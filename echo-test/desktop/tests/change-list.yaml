@@ -1,0 +1,45 @@
+id: change-list
+title: 「変更」の一覧に手元のコミットが並ぶ
+purpose: 左の「変更」を押すと、手元のコミットが状態の印・題・sha つきの一覧で出る
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: listed
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 手元のコミットの題が行に出ている
+          role: button
+          name: 最初
+          exact: true
+        - action: expectVisible
+          describe: 見出しの帯に確かめた数が出ている（最初のコミットは AI の確認の例が済んでいる。fixture-review.mjs）
+          text: 確認済み 1
+      causedBy: open

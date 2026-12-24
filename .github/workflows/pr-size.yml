@@ -1,0 +1,40 @@
+# PR の大きさを見えるようにする（止めはしない）。中身は scripts/pr-size.mjs。
+# 本文の先頭にテストと本番の行数の表を貼り、size/XS〜XL のラベルを付け替える。
+#
+# fork からの PR の本文・ラベルにも書けるよう pull_request_target で動かす。そのため
+# PR のコードは checkout も実行もしない。checkout するのは main（この PR を出された側）で、差分は API で読む。
+name: PR size
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # main のスクリプトを使う（PR の中身ではない）
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-size.mjs "$NUMBER"

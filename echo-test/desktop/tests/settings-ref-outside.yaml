@@ -1,0 +1,52 @@
+id: settings-ref-outside
+title: リポジトリの外のフォルダの参照は、許可するまで読めないと出る
+purpose: project.yaml に書かれただけのリポジトリの外のフォルダの参照は、設定の参照に「リポジトリの外」と出て、AI
+  が読めるようにするには人が「許可」を押す（#1368）
+features:
+  - 参照
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 参照の設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 参照
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 参照
+      steps:
+        - action: expectVisible
+          describe: リポジトリの外の参照に印が付いている
+          text: リポジトリの外
+        - action: expectVisible
+          describe: 許可するボタンが出ている
+          role: button
+          name: 許可
+      causedBy: open

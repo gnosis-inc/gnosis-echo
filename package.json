@@ -1,0 +1,46 @@
+{
+  "name": "gnosis-echo",
+  "private": true,
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "description": "要件から生成したテストを実行し、録画レビューでデグレを検知するデスクトップアプリ",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "npm run build -w @gnosis-echo/net && npm run build -w @gnosis-echo/core && npm run build -w @gnosis-echo/protocol && npm run build -w @gnosis-echo/ai && npm run build -w @gnosis-echo/ci-host && npm run build -w @gnosis-echo/runner && npm run build -w @gnosis-echo/cli",
+    "dev": "npm run build && npm run dev -w @gnosis-echo/desktop",
+    "typecheck": "tsc -b packages/core packages/protocol packages/ai packages/ci-host packages/runner packages/cli",
+    "setup": "npm install && npm run build && npx playwright install chromium",
+    "package": "npm run package -w @gnosis-echo/desktop",
+    "cli": "node packages/cli/dist/bin.js",
+    "test": "npm run test --workspaces --if-present",
+    "ci": "node scripts/ci.mjs run",
+    "echo-test": "node scripts/ci.mjs echo-test",
+    "review": "node scripts/review.mjs",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "electron-winstaller": false,
+    "fsevents": false,
+    "@stoprocent/noble": false,
+    "@stoprocent/bluetooth-hci-socket": false,
+    "@serialport/bindings-cpp": false,
+    "usb": false
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "node-gyp": "^13.2.0",
+    "minimatch@^9.0.0": "^11.0.8",
+    "minimatch@^10.0.0": "^11.0.8"
+  }
+}

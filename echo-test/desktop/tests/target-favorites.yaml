@@ -1,0 +1,155 @@
+id: target-favorites
+title: 登録したテスト先が左上にアイコンで並び、押すとそのテスト先に切り替わる
+purpose: Dia のお気に入りのように、テスト先をひと目で見て 1
+  クリックで移れることを確かめる（#1433）。アイコンのメニューは本物の右クリックとメニューキーの両方で開く（#1464）
+features:
+  - プロジェクトを開く
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: tiles
+    after:
+      - open
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先のアイコンが左上に並んでいる
+          role: button
+          name: fixture-targetに切り替える
+        - action: expectVisible
+          describe: 足したテスト先のアイコンが前に出している印つきで並んでいる
+          selector: .bside-favs .bside-fav.on[aria-label="127.0.0.1に切り替える"]
+      causedBy: open
+  - id: switch
+    after:
+      - tiles
+    steps:
+      - action: click
+        describe: 元のテスト先のアイコンを押す
+        role: button
+        name: fixture-targetに切り替える
+  - id: switched
+    after:
+      - switch
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先に切り替わった
+          selector: .bside-target[aria-current="true"] .stree-name[title="fixture-target"]
+        - action: expectVisible
+          describe: 押したアイコンに前に出している印が移った
+          selector: .bside-favs .bside-fav.on[aria-label="fixture-targetに切り替える"]
+      causedBy: switch
+  - id: reorder
+    after:
+      - switched
+    steps:
+      - action: press
+        describe: 元のテスト先のアイコンで Alt+→ を押して後ろへ回す
+        role: button
+        name: fixture-targetに切り替える
+        key: Alt+ArrowRight
+  - id: reordered
+    after:
+      - reorder
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 足したテスト先のアイコンが先頭に来た
+          selector: .bside-favs > li:first-child .bside-fav[aria-label="127.0.0.1に切り替える"]
+      causedBy: reorder
+  - id: right-click
+    after:
+      - reordered
+    steps:
+      - action: click
+        describe: アイコンを右クリックする
+        role: button
+        name: 127.0.0.1に切り替える
+        button: right
+  - id: right-click-menu
+    after:
+      - right-click
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: 右クリックでテスト先のメニューが開いた
+          role: menuitem
+          name: 一覧から外す
+      causedBy: right-click
+  - id: close-menu
+    after:
+      - right-click-menu
+    steps:
+      - action: press
+        describe: Escape でメニューを閉じる
+        key: Escape
+  - id: menu-closed
+    after:
+      - close-menu
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectHidden
+          describe: メニューが閉じた
+          role: menuitem
+          name: 一覧から外す
+      causedBy: close-menu
+  - id: menu
+    after:
+      - menu-closed
+    steps:
+      - action: press
+        describe: アイコンでメニューキーを押す
+        role: button
+        name: 127.0.0.1に切り替える
+        key: Shift+F10
+  - id: menu-shown
+    after:
+      - menu
+    check:
+      confirms: プロジェクトを開く
+      steps:
+        - action: expectVisible
+          describe: テスト先のメニューが開いた
+          role: menuitem
+          name: 一覧から外す
+      causedBy: menu

@@ -1,0 +1,53 @@
+id: ref-open-web-only
+title: http(s) 以外の URL の参照は「開く」で開かず、理由を出す
+purpose: 参照はリポジトリに入った信頼できない入力。file などの URL を OS に渡すとアプリやスクリプトが起動し得るので、「開く」は http
+  / https だけにし、それ以外は理由を出して断る（#1367）
+features:
+  - 参照
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: 設定の「参照」を開く
+        role: button
+        name: 参照
+        exact: true
+      - action: click
+        describe: file の URL を指す参照 local-script の「開く」を押す
+        selector: li.ref:has(.acc-label:text("local-script")) button:text-is("開く")
+  - id: refused
+    after:
+      - open
+    check:
+      confirms: 参照
+      steps:
+        - action: expectVisible
+          describe: http / https の URL だけ開ける、と理由が出ている
+          selector: .uierror
+          text: http / https の URL だけ開けます
+      causedBy: open

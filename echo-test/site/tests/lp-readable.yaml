@@ -1,0 +1,42 @@
+id: lp-readable
+title: 人の目に見えるかを確かめる
+purpose: 見えるかの確かめ（readable / framed）が、読めるボタンを通し、白地に白文字・枠の消えたボタンを見分けられる
+features:
+  - 見えるかの確認
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: 試すページを開く
+        path: /try/
+      - action: click
+        describe: 見えるかの確かめの見本へのリンクを押す
+        role: link
+        name: 見えるかの確かめの見本（白地に白文字・枠の無いボタン）
+  - id: readable
+    after:
+      - open
+    check:
+      confirms: 見えるかの確認
+      steps:
+        - action: expectVisible
+          describe: 保存ボタンの文字が読める
+          role: button
+          name: 保存
+          readable: true
+        - action: expectVisible
+          describe: 保存ボタンが枠と背景で周りと区切られている
+          role: button
+          name: 保存
+          framed: true
+        - action: expectVisible
+          describe: 枠の無い削除ボタンも文字は読める
+          role: button
+          name: 削除
+          readable: true
+        - action: expectVisible
+          describe: 白地に白文字のボタンも、表示されているかだけなら通る
+          role: button
+          name: "-"
+      causedBy: open

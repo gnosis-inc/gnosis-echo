@@ -1,0 +1,69 @@
+id: middle-click-close-tab
+title: タブをホイールクリック（中ボタン）で閉じられる
+purpose: ふつうのブラウザと同じく、左の欄のタブをマウスのホイールで押すと、× を押したときと同じくそのタブが閉じる
+features:
+  - ブラウザ
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験のページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>中ボタンのページ</title><h1>中ボタンのページ</h1>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: one-tab
+    after:
+      - open
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 左の欄にタブが出ている
+          role: tab
+          name: 中ボタンのページ
+          exact: true
+      causedBy: open
+  - id: middle
+    after:
+      - one-tab
+    steps:
+      - action: click
+        describe: タブをホイールクリックする
+        role: tab
+        name: 中ボタンのページ
+        exact: true
+        button: middle
+  - id: closed
+    after:
+      - middle
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectHidden
+          describe: ホイールクリックしたタブは左の欄から消える
+          role: tab
+          name: 中ボタンのページ
+          exact: true
+      causedBy: middle

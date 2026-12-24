@@ -1,0 +1,119 @@
+id: run-tab-stays
+title: テストが終わってもタブが残り、本物の画面と操作の一覧が見られる。タブを閉じると行も消える
+purpose: echo のタブで走ったテストは終わってもタブが残り、実行の行を押すと写しではなくそのタブが出て、操作の一覧を開ける。そのタブを閉じると実行の行も消える
+features:
+  - テストの実行
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 試験のテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトを開く
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: done
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectText
+          describe: 通知に終わった結果が出ている
+          timeoutMs: 120000
+          selector: '[data-testid="run-bar"]'
+          contains: 終了：成功 1・失敗 0
+          page: about:blank#echo-notice
+      causedBy: run
+  - id: to-browser
+    after:
+      - done
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+  - id: kept
+    after:
+      - to-browser
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 実行のタブがグループとして残っている
+          role: button
+          name: グループを畳む
+      causedBy: run
+  - id: open-run
+    after:
+      - kept
+    steps:
+      - action: click
+        describe: 実行の行を押す
+        selector: .bside-group-head .bside-tab-name
+  - id: real-tab
+    after:
+      - open-run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 操作の一覧を開くボタンが出ている
+          role: button
+          name: 操作の一覧
+          exact: true
+        - action: expectHidden
+          describe: 写しの「終わりました」は出ていない
+          text: 終わりました
+          exact: true
+      causedBy: open-run
+  - id: close-tab
+    after:
+      - real-tab
+    steps:
+      - action: click
+        describe: 実行のタブを閉じる
+        selector: .bside-group-tabs .bside-tab-close
+  - id: row-gone
+    after:
+      - close-tab
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectCount
+          describe: 実行のグループが無くなっている
+          selector: .bside-group-head
+          count: 0
+        - action: expectCount
+          describe: 実行の行も残っていない
+          text: 試験のサイトを開く
+          exact: true
+          count: 0
+      causedBy: close-tab

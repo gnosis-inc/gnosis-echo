@@ -1,0 +1,46 @@
+#!/bin/sh
+# gnosis-echo CLI のランチャー（アプリ同梱版。macOS / Linux）。
+#
+# アプリ本体（Electron）を ELECTRON_RUN_AS_NODE=1 で Node として使い、
+# Resources/runner/cli.cjs を実行する。VS Code の `code`・Orca の `orca` と同じ方式で、
+# Node や npm を別途入れなくても、アプリを入れるだけで CLI が使える。
+#
+# /usr/local/bin 等からシンボリックリンクで呼ばれるので、まずリンクを辿って実体の場所を求める。
+set -e
+
+SOURCE=$0
+while [ -h "$SOURCE" ]; do
+  DIR=$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)
+  SOURCE=$(readlink "$SOURCE")
+  case $SOURCE in
+    /*) ;;
+    *) SOURCE=$DIR/$SOURCE ;;
+  esac
+done
+BIN_DIR=$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)
+RESOURCES=$(dirname "$BIN_DIR")
+
+# macOS: <app>.app/Contents/Resources/bin → Contents/MacOS/gnosis-echo
+# Linux: <dir>/resources/bin → <dir>/gnosis-echo
+if [ -x "$RESOURCES/../MacOS/gnosis-echo" ]; then
+  ELECTRON="$RESOURCES/../MacOS/gnosis-echo"
+elif [ -x "$RESOURCES/../gnosis-echo" ]; then
+  ELECTRON="$RESOURCES/../gnosis-echo"
+else
+  echo "gnosis-echo: アプリ本体が見つかりません（$RESOURCES の近く）" >&2
+  exit 2
+fi
+CLI="$RESOURCES/runner/cli.cjs"
+
+# 利用者の NODE_OPTIONS がアプリ本体の Node に注入されないようにする（Orca と同じ）。
+unset NODE_OPTIONS
+unset NODE_REPL_EXTERNAL_MODULE
+
+# 同梱ブラウザを使う（npx playwright install を不要にする）。明示指定があればそちらを優先。
+if [ -z "${PLAYWRIGHT_BROWSERS_PATH-}" ]; then
+  export PLAYWRIGHT_BROWSERS_PATH="$RESOURCES/ms-playwright"
+fi
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+export GNOSIS_ECHO_BUNDLED=1
+
+ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"

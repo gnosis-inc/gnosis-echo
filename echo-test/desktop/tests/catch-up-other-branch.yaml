@@ -1,0 +1,71 @@
+id: catch-up-other-branch
+title: 追うブランチと違うブランチでは取り込まない
+purpose: 手元のブランチ（main）と追うブランチ（develop）が違うと、画面の上部に追うブランチと「追うブランチと違うブランチです」が出て、「追いつく」は出ない（echo
+  は取り込まない）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: track
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 追うブランチの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 追うブランチ
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: fill
+        describe: 追うブランチに develop と書く
+        role: textbox
+        name: 追うブランチ
+        value: develop
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+  - id: shown
+    after:
+      - track
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 画面の上部に追うブランチ origin/develop が出ている
+          text: origin/develop
+          exact: true
+        - action: expectVisible
+          describe: 追うブランチと違うブランチだと出ている
+          text: 追うブランチと違うブランチです
+        - action: expectHidden
+          describe: 別のブランチとの遅れの数は出ていない
+          text: ↓1
+          exact: true
+        - action: expectHidden
+          describe: 追いつくボタンは出ていない
+          role: button
+          name: 追いつく
+          exact: true
+      causedBy: track

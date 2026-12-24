@@ -1,0 +1,17 @@
+{
+  "name": "@gnosis-echo/ci-host",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "手元の PC で GitLab / GitHub の CI のジョブを回すとき、PC の空き具合で拾う本数を決め、スリープの前にジョブを手放す",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

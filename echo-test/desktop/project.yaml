@@ -1,0 +1,22 @@
+name: gnosis-echo-desktop
+target:
+  kind: electron
+  cwd: ../../apps/desktop
+  args:
+    - .
+    - --background-window
+    - --lang=ja
+    - --memory-keyring
+    # mac でも Windows / Linux と同じ ☰ のメニューを出す
+    - --window-menu
+    - --open-project=../../echo-test/desktop/.fixture/target
+    - --ci-host-config=../../echo-test/desktop/.fixture/ci-host.yaml
+    - --forge-fixture=../../echo-test/desktop/.fixture/forge.json
+    # 試験のサイトの https の口（fixture-site.mjs の自己署名の証明書）だけを通す
+    - --ignore-certificate-errors-spki-list=kCap6kfzdJQABj5l/jTlQdTrWF5+hlD18sX9iuAEKBk=
+  prepare:
+    - npm ci
+    - node node_modules/electron/install.js
+    - npm run build
+    - npm run build -w @gnosis-echo/desktop
+stepTimeoutMs: 15000

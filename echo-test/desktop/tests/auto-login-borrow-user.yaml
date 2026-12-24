@@ -1,0 +1,152 @@
+id: auto-login-borrow-user
+title: ユーザー名の無い保存したログインでも、メールアドレスの画面のあとは自動で入り、次からは全部自動になる
+purpose: パスワードだけを保存したログイン（メールアドレスの画面を拾えなかった前の版の保存）でも、メールアドレスの画面で止まって失敗にせず、人がメールアドレスを入れたらパスワードは
+  echo が入れる。通ったらメールアドレスも保存し、次からは何も入れなくても入れる
+features:
+  - 自動ログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: password-only-login
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: パスワードだけの画面の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members/password-only
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/members/password-only
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す（ユーザー名の無いログインが保存される）
+        page: 127.0.0.1:4390/members/password-only
+        role: button
+        name: ログイン
+        exact: true
+      - action: click
+        describe: ブラウザの下の列の「認証」を押して、道具の窓に出す（保存したログインが出る）
+        role: button
+        name: 認証
+        exact: true
+  - id: saved-without-user
+    after:
+      - password-only-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: ログインできて、ようこそが出ている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectVisible
+          describe: ユーザー名の無いログインが保存された（アカウントに「ログインを忘れる」が出る）
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          text: ログインを忘れる
+          exact: true
+      causedBy: password-only-login
+  - id: logout-to-members
+    after:
+      - saved-without-user
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログアウトの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members/logout
+      - action: press
+        describe: 開く（ログアウトしてメールアドレスの画面に戻る）
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: メールアドレスだけ人が入れる
+        page: 127.0.0.1:4390/members
+        role: textbox
+        name: メールアドレス
+        value: tester
+      - action: click
+        describe: 続けるを押す（パスワードは入れない）
+        page: 127.0.0.1:4390/members
+        role: button
+        name: 続ける
+        exact: true
+  - id: password-by-echo
+    after:
+      - logout-to-members
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: パスワードの画面で echo が保存したパスワードを入れて、ログインできている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectHidden
+          describe: echo がログインできたと見届けて「ログインしています」の帯が消える（このときメールアドレスを保存に足す）
+          timeoutMs: 30000
+          page: about:blank#echo-notice
+          text: ログインしています
+          exact: true
+      causedBy: logout-to-members
+  - id: logout-again
+    after:
+      - password-by-echo
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログアウトの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members/logout
+      - action: press
+        describe: 開く（もう一度メールアドレスの画面に戻る）
+        role: textbox
+        name: URL
+        key: Enter
+  - id: all-auto
+    after:
+      - logout-again
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 何も入れなくても、覚えたメールアドレスと保存したパスワードで入れている
+          timeoutMs: 60000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+      causedBy: logout-again

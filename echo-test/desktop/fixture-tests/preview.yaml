@@ -1,0 +1,44 @@
+id: preview
+title: ファイル一覧からプレビューを別窓で開き、閉じて一覧に戻る
+purpose: 押すと別窓で開くプレビューを見たあと、タブを閉じる手で一覧に戻って続けられる
+features:
+  - 別窓のプレビュー
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: goto
+        describe: ファイル一覧を開く
+        path: /files
+      - action: click
+        describe: プレビューを押す
+        role: button
+        name: プレビュー
+  - id: previewed
+    after:
+      - open
+    check:
+      confirms: 別窓のプレビュー
+      steps:
+        - action: expectText
+          describe: 別窓に CSV の中身が出る
+          text: 渋谷店
+          contains: 渋谷店
+      causedBy: open
+  - id: close
+    after:
+      - previewed
+    steps:
+      - action: closeTab
+        describe: プレビューの別窓を閉じて一覧に戻る
+  - id: back
+    after:
+      - close
+    check:
+      confirms: 別窓のプレビュー
+      steps:
+        - action: expectVisible
+          describe: 一覧のプレビューのボタンがまた押せる
+          role: button
+          name: プレビュー
+      causedBy: close
