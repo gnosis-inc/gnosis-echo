@@ -150,9 +150,29 @@ const TEXT = {
     openSource: 'ソースを見る',
     openReport: '不具合を報告',
     openAsk: '質問する',
+    roadmapTitle: '<em>ロードマップ</em>',
+    roadmapLead: '時期と内容は変わることがあります。',
+    roadmapMonths: ['1月', '2月', '3月'],
+    // [名前, 時期, 説明, 中身]
+    roadmapJan: [
+      ['スマホアプリ版', '（リリース予定日：1月上旬）'],
+      ['有料サーバー', '（リリース予定日：1月上旬）', '次の 3 つを盛り込む予定です。', [
+        ['サーバー実行', '自分の PC を閉じていても、サーバーでテストを実行できます。'],
+        ['メール', 'テスト用のアドレスで、登録の確認などのメールを受け取れます。'],
+        ['共有ストレージ', 'テストの結果をサーバーに置いて、チームで共有できます。'],
+      ]],
+    ],
+    roadmapFebMar: [
+      ['GitHub 上での動作', '（リリース予定日：2〜3月）', 'PR を出すと、echo が変更を確かめて、結果を GitHub の上で知らせます。'],
+      ['企業向けセルフホスト版', '（リリース予定日：2〜3月）', '自社の環境に echo のサーバーを置いて使えます。'],
+    ],
+    roadmapAlways: [
+      ['UI・バグの改善'],
+      ['セキュリティパッチ'],
+    ],
     faqTitle: 'よくある<em>質問</em>',
     faq: [
-      ['無料ですか？', 'はい、アプリは無料で使えます。今後、有料版も提供する予定ですが、有料版だけに機能を追加することはありません。有料になるのは、サーバーや API の運用に費用がかかるものだけです。同様の機能は、セルフホストすればご自身の環境でも使えるように設計しています。'],
+      ['無料ですか？', 'はい、アプリは無料で使えます。今後、有料サーバーも提供する予定ですが、アプリの機能を有料にすることはありません。有料になるのは、サーバーや API の運用に費用がかかるものだけです。同様の機能は、セルフホストすればご自身の環境でも使えるように設計しています。'],
       ['データはどこに置かれますか？', 'テストはリポジトリの <code>echo-test/</code> か、アプリの設定用フォルダに保存します。録画・ログイン状態・パスキーはこの PC にだけ保存します。利用状況やクラッシュの要約は既定では送らず、送ると選んだときだけ送ります。', 'data-location', '保存場所と外に送るもの'],
       ['使える AI は？', 'Anthropic（Claude）、OpenAI、Azure OpenAI、Amazon Bedrock、Vertex AI、OpenAI 互換の API、ChatGPT プラン（Plus / Pro）に対応しています。AI の機能を使うと、依頼文・添付した資料・必要な画面の情報が、選んだ提供元に送られます。', 'ai-fix', 'AI の接続'],
       ['対応している OS は？', 'macOS 13 以降（Apple Silicon）と Windows 10 / 11（x64）です。Intel Mac と Linux のアプリには対応していません。CLI は Linux の CI でも動きます。'],
@@ -306,9 +326,29 @@ const TEXT = {
     openSource: 'View source',
     openReport: 'Report a bug',
     openAsk: 'Ask a question',
+    roadmapTitle: '<em>Roadmap</em>',
+    roadmapLead: 'Timing and details may change.',
+    roadmapMonths: ['Jan', 'Feb', 'Mar'],
+    // [title, when, description, what it includes]
+    roadmapJan: [
+      ['Smartphone app', ' (planned release: early January)'],
+      ['Paid server', ' (planned release: early January)', 'We plan to include these three things.', [
+        ['Server runs', 'Run tests on our server, even when your computer is off.'],
+        ['Mail', 'Receive emails such as sign-up confirmations at a test address.'],
+        ['Shared storage', 'Keep test results on the server and share them with your team.'],
+      ]],
+    ],
+    roadmapFebMar: [
+      ['echo on GitHub', ' (planned release: February–March)', 'Open a PR, and echo checks the change and reports back right on GitHub.'],
+      ['Self-hosted edition for companies', ' (planned release: February–March)', 'Run the echo server in your own company’s environment.'],
+    ],
+    roadmapAlways: [
+      ['UI improvements and bug fixes'],
+      ['Security patches'],
+    ],
     faqTitle: 'Common <em>questions</em>',
     faq: [
-      ['Is it free?', 'Yes, the app is free to use. We plan to offer a paid version, but we won’t add features just for it. You’d pay only for things that cost us money to run, such as servers and APIs. We’re designing these so you can also get similar functionality by self-hosting in your own environment.'],
+      ['Is it free?', 'Yes, the app is free to use. We plan to offer a paid server, but we won’t charge for the app’s features. You’d pay only for things that cost us money to run, such as servers and APIs. We’re designing these so you can also get similar functionality by self-hosting in your own environment.'],
       ['Where is my data kept?', 'Tests are saved in <code>echo-test/</code> in your repository or in the app’s settings folder. Recordings, sign-ins and passkeys stay on this computer. Usage data and crash summaries are not sent unless you choose to send them.', 'data-location', 'Where data is kept and what is sent'],
       ['Which AI can I use?', 'Anthropic (Claude), OpenAI, Azure OpenAI, Amazon Bedrock, Vertex AI, OpenAI-compatible APIs, and ChatGPT plans (Plus / Pro). When you use AI features, your request, attached files and the screen details needed are sent to the provider you chose.', 'ai-fix', 'Connecting AI'],
       ['Which systems are supported?', 'macOS 13 or later (Apple Silicon) and Windows 10 / 11 (x64). The app does not support Intel Macs or Linux; the CLI runs in Linux CI.'],
@@ -554,6 +594,10 @@ function petCompanion(site) {
 </div>`;
 }
 
+/** ロードマップの 1 枚。[名前, 時期, 説明, 中身]（名前のほかは無くてよい） */
+const plan = ([title, when, text, items]) => `
+      <article class="lp-plan"><h3>${esc(title)}${when ? `<span>${esc(when)}</span>` : ''}</h3>${text ? `<p>${esc(text)}</p>` : ''}${items ? `<ul>${items.map(([name, note]) => `<li><strong>${esc(name)}</strong><span>${esc(note)}</span></li>`).join('')}</ul>` : ''}</article>`;
+
 export function homePage(articles, site = {}) {
   const t = textOf(site);
   const lang = langOf(site);
@@ -629,6 +673,17 @@ ${PET_DEFS}
 <section class="lp-in lp-rule lp-open" id="source" aria-labelledby="open-title">
   <div><h2 id="open-title">${rich(t.openTitle)}</h2><p class="lp-sub">${esc(site.released ? t.openReady : t.openSoon)}</p></div>
   ${site.released ? `<div class="lp-actions"><a class="lp-btn lp-outline" href="${esc(sourceUrl)}">${GITHUB_MARK}${esc(t.openSource)}</a><a href="${esc(issuesNew)}">${esc(t.openReport)} ↗</a><a href="${esc(discussions)}">${esc(t.openAsk)} ↗</a></div>` : ''}
+</section>
+
+<section class="lp-in lp-rule" id="roadmap" aria-labelledby="roadmap-title">
+  <h2 id="roadmap-title">${rich(t.roadmapTitle)}</h2>
+  <p class="lp-sub">${esc(t.roadmapLead)}</p>
+  <div class="lp-road">
+    ${t.roadmapMonths.map((m) => `<div class="lp-month"><span>${esc(m)}</span></div>`).join('')}
+    <div class="lp-road-jan">${t.roadmapJan.map(plan).join('')}</div>
+    <div class="lp-road-febmar">${t.roadmapFebMar.map(plan).join('')}</div>
+    <div class="lp-road-always">${t.roadmapAlways.map(plan).join('')}</div>
+  </div>
 </section>
 
 <div class="lp-wash">
