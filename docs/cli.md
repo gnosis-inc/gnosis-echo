@@ -1049,7 +1049,7 @@ Yahoo! 広告・TikTok・X・LINE・Microsoft 広告・Microsoft Clarity・Hotja
 
 ユーザー設定（この PC）を基本にして、プロジェクトで上書きできる。
 
-- ユーザー設定: 設定の「実行」→「計測・広告の送信」。既定は止める。CLI 単体では環境変数 `GNOSIS_ECHO_TRACKERS`（`mark` / `send`）
+- ユーザー設定: 設定の「ブラウザ」→「計測・広告の送信」。既定は止める。CLI 単体では環境変数 `GNOSIS_ECHO_TRACKERS`（`mark` / `send`）
 - プロジェクト: 設定の「対象サービス」→「計測・広告の送信」（ユーザー設定に従う / 止める / GA に印を付けて送る / 送る）、または `project.yaml`
 
 ```yaml
@@ -1175,7 +1175,7 @@ env:
 | `GNOSIS_ECHO_AI_CONNECTION` | 上の鍵で使う AI の接続の名前か id（無ければ鍵の最初の接続） |
 | `GNOSIS_ECHO_USER_DATA` | アプリの設定領域（userData）の場所を明示する。実行記録の DB（`records.sqlite`）と「あなたの名前」（`identity.json`）をアプリと共有するために使う。未設定なら OS ごとの既定の場所 |
 | `GNOSIS_ECHO_RUNS_QUOTA_MB` | 実行記録（`runs/`）の保存上限（MB、プロジェクトごと）。実行が終わるたびに超えたぶんを古いランから消す。未設定ならアプリの「設定 → 保存容量」の値（それも無ければ 200）、`0` で消さない |
-| `GNOSIS_ECHO_TRACKERS` | `send` で計測・広告の送信を止めない・`mark` で送って GA に内部トラフィックの印を付ける（project.yaml の `trackers.mode` が無いとき）。未設定は止める。アプリは「設定 → 実行」の値を渡す |
+| `GNOSIS_ECHO_TRACKERS` | `send` で計測・広告の送信を止めない・`mark` で送って GA に内部トラフィックの印を付ける（project.yaml の `trackers.mode` が無いとき）。未設定は止める。アプリは「設定 → ブラウザ」の値を渡す |
 | `GNOSIS_ECHO_NET_BIN` | echo-net（IP 制限のあるテスト先への VPN の中継口）の場所を明示する。未設定なら配布物の `net/` か、ソースのビルド（`packages/net/bin`） |
 | `GNOSIS_ECHO_GITLAB_HOST` | 自前ホストの GitLab のホスト名（例: `gitlab.example.co.jp`）。保存した GitLab トークンは `gitlab.com` とここに書いたホストにだけ送られる |
 

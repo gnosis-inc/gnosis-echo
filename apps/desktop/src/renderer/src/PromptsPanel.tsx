@@ -85,7 +85,6 @@ export function PromptsPanel({ flash }: { flash: (id: string, base: string) => R
   return (
     <section className="prompts">
       <div className="prompts-head">
-        <h3 className="set-h">{t('プロンプト')}</h3>
         <label {...flash('prompts.model', 'prompts-head-item')}>
           <span className="set-k">{t('モデル')}</span>
           <select

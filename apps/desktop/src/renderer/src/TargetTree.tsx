@@ -54,7 +54,6 @@ export function TargetsPanel(p: {
   };
   return (
     <section>
-      <h3 className="set-h">{t('テスト先')}</h3>
       <div className="targets-add">
         <button type="button" onClick={p.onAdd}>{t('＋ テスト先を足す')}</button>
       </div>

@@ -53,7 +53,6 @@ export function PrivacySettings({ telemetry, flashProps, onTelemetry, onCrash }:
   const recent = (telemetry?.recent ?? []).slice(-20).reverse();
   return (
     <section className="privacy">
-      <h3 className="set-h">{t('プライバシー')}</h3>
       <div {...flashProps('privacy.telemetry', 'privacy-card')}>
         <ConsentRow title={t('匿名の利用状況を送る')} consent={telemetry?.consent} onChange={onTelemetry} />
         {telemetry?.noop && (

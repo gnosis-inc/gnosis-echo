@@ -46,7 +46,6 @@ export function MobilePanel({ flash }: { flash: (id: string, base: string) => Re
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return (
     <section>
-      <h3 className="set-h">{t('スマホ')}</h3>
       <div className="set-rows">
         {status.state === 'none' && (
           <div {...flash('mobile.link', 'set-row')}>

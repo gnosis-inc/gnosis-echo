@@ -106,7 +106,6 @@ export function NetPanel({
   const valid = NAME.test(name.trim());
   return (
     <section>
-      <h3 className="set-h">{t('VPN')}</h3>
       <p className="s-hint">{t('IP 制限のあるテスト先へ、echo の中だけで通す接続です。PC の VPN には触りません')}</p>
       <ul {...flash('vpn.list', 'set-list')}>
         {list.length === 0 && <li className="set-row vpn-none">{t('接続はまだありません')}</li>}

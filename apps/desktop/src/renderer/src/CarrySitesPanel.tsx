@@ -3,7 +3,7 @@ import { groupCarrySites, type CarrySiteGroup } from '@gnosis-echo/core/carry-si
 import { t } from './lib/i18n.js';
 
 /**
- * 設定（アカウント）の「共通のログイン」。このサイトたち（Google・Vercel など）のログインは echo の中で 1 つで、
+ * 設定（ブラウザ）の「共通のログイン」。このサイトたち（Google・Vercel など）のログインは echo の中で 1 つで、
  * どのブラウザ（共通のセッション・アカウント・新しいアカウント）でも同じものを使う。
  * テスト先そのもののサイトは一覧にあっても共通にしない（main が決める）
  */

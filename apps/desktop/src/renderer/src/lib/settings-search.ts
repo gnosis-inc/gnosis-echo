@@ -10,17 +10,14 @@ export type SettingsTab =
   | 'service'
   | 'refs'
   | 'connections'
-  | 'login'
-  | 'secrets'
-  | 'inboxes'
+  | 'materials'
   | 'triggers'
   | 'targets'
   | 'account'
   | 'plan'
   | 'shortcuts'
-  | 'host'
+  | 'general'
   | 'vpn'
-  | 'ciHost'
   | 'browser'
   | 'storage'
   | 'run'
@@ -29,35 +26,37 @@ export type SettingsTab =
   | 'cli'
   | 'privacy';
 
-export type SettingsSection = 'project' | 'app';
+export type SettingsSection = 'project' | 'app' | 'running' | 'link';
+
+/** 左の並びのまとまり（上から） */
+export const SETTINGS_SECTIONS: SettingsSection[] = ['project', 'app', 'running', 'link'];
 
 export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: SettingsSection }> = [
   { key: 'service', label: t('対象サービス'), section: 'project' },
   { key: 'refs', label: t('参照'), section: 'project' },
-  { key: 'login', label: t('ログイン情報'), section: 'project' },
-  { key: 'secrets', label: t('シークレット'), section: 'project' },
-  { key: 'inboxes', label: t('受信口'), section: 'project' },
+  { key: 'materials', label: t('ログイン・秘密・受信口'), section: 'project' },
   { key: 'triggers', label: t('きっかけ'), section: 'project' },
-  { key: 'targets', label: t('テスト先'), section: 'app' },
+  { key: 'general', label: t('一般'), section: 'app' },
   { key: 'account', label: tc('settings', 'アカウント'), section: 'app' },
   { key: 'plan', label: t('プラン'), section: 'app' },
+  { key: 'targets', label: t('テスト先'), section: 'app' },
   { key: 'shortcuts', label: t('ショートカット'), section: 'app' },
-  { key: 'host', label: t('この PC の名前'), section: 'app' },
-  { key: 'browser', label: t('ブラウザ'), section: 'app' },
-  { key: 'run', label: t('実行'), section: 'app' },
-  { key: 'vpn', label: t('VPN'), section: 'app' },
-  { key: 'ciHost', label: t('手元の CI'), section: 'app' },
-  { key: 'storage', label: t('保存容量'), section: 'app' },
-  { key: 'connections', label: t('接続'), section: 'app' },
-  { key: 'prompts', label: t('プロンプト'), section: 'app' },
-  { key: 'phone', label: t('スマホ'), section: 'app' },
-  { key: 'cli', label: t('コマンドライン'), section: 'app' },
   { key: 'privacy', label: t('プライバシー'), section: 'app' },
+  { key: 'browser', label: t('ブラウザ'), section: 'running' },
+  { key: 'run', label: t('実行'), section: 'running' },
+  { key: 'storage', label: t('保存容量'), section: 'running' },
+  { key: 'vpn', label: t('VPN'), section: 'running' },
+  { key: 'connections', label: t('接続'), section: 'link' },
+  { key: 'prompts', label: t('プロンプト'), section: 'link' },
+  { key: 'phone', label: t('スマホ'), section: 'link' },
+  { key: 'cli', label: t('コマンドライン'), section: 'link' },
 ];
 
 export const SECTION_LABEL: Record<SettingsSection, string> = {
   project: t('テスト先の設定'),
   app: t('アプリ'),
+  running: t('ブラウザと実行'),
+  link: t('AI と連携'),
 };
 
 export type SettingsItem = {
@@ -169,21 +168,21 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   },
   {
     id: 'login.accounts',
-    tab: 'login',
+    tab: 'materials',
     title: t('ログイン状態'),
     description: t('アカウントごとの保存済みログイン状態（Cookie 等）。パスワードは保存しない'),
     keywords: ['login', 'session', 'cookie', 'mfa', 'ログイン', 'パスワード', '二段階認証', 'アカウント', 'セッション', '誰として', 'password', '2fa', 'account'],
   },
   {
     id: 'secrets.list',
-    tab: 'secrets',
+    tab: 'materials',
     title: t('シークレット'),
     description: t('テストが valueFrom で使う API キーやパスワードの登録状況（値は表示しない）'),
     keywords: ['secret', 'api key', 'password', 'keychain', 'キーチェーン', '環境変数', 'valuefrom', 'パスワード', '秘密', 'env'],
   },
   {
     id: 'inboxes.list',
-    tab: 'inboxes',
+    tab: 'materials',
     title: t('受信口'),
     description: t('テストが expectMessage で待つメール・Slack の受け口（Gmail・Microsoft 365・Slack）。足す・直すは道具の窓の「テストの材料」'),
     keywords: ['inbox', 'mail', 'email', 'メール', '受信', '受信箱', 'メールボックス', 'mailpit', 'gmail', 'microsoft', 'outlook', 'office 365', 'imap', 'slack', 'echo-mail', 'expectmessage', '認証コード', 'ワンタイムコード', 'otp', '招待', 'パスワード再設定'],
@@ -197,42 +196,42 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   },
   {
     id: 'notify.waiting',
-    tab: 'account',
+    tab: 'general',
     title: t('対応待ちを知らせる'),
     description: t('2段階認証コードの入力や手での操作が必要になったとき OS の通知で知らせる。Dock のバッジにも件数'),
     keywords: ['通知', '対応待ち', 'mfa', '2段階認証', 'ワンタイムコード', '手動', '手で操作', 'バッジ', 'notification', '2fa', 'otp', 'manual', 'badge'],
   },
   {
     id: 'notify.finished',
-    tab: 'account',
+    tab: 'general',
     title: t('終了を知らせる'),
     description: t('「ぜんぶ実行」が終わったとき、成功・失敗の件数を OS の通知で知らせる'),
     keywords: ['通知', '終了', '完了', '結果', '失敗', 'ぜんぶ実行', 'notification', 'finished', 'done', 'result', 'run all'],
   },
   {
     id: 'notify.sound',
-    tab: 'account',
+    tab: 'general',
     title: t('通知に音を付ける'),
     description: t('OS の通知に音を付ける。切ると表示だけ'),
     keywords: ['通知', '音', 'サウンド', 'ミュート', '消音', 'sound', 'mute'],
   },
   {
     id: 'look.theme',
-    tab: 'account',
+    tab: 'general',
     title: t('配色'),
     description: t('画面を明るくするか暗くするか。OS に合わせるときは、OS の明暗に従って切り替わる'),
     keywords: ['外観', '配色', 'テーマ', 'ダークモード', 'ライト', 'ダーク', '暗い', '明るい', '黒', '白', 'theme', 'dark mode', 'light', 'appearance', 'color'],
   },
   {
     id: 'language.ui',
-    tab: 'account',
+    tab: 'general',
     title: t('画面の言語'),
     description: t('日本語か英語か。OS に合わせるときは、OS が日本語なら日本語、それ以外は英語'),
     keywords: ['言語', 'げんご', '英語', '日本語', 'language', 'english', 'japanese', 'locale'],
   },
   {
     id: 'you.name',
-    tab: 'account',
+    tab: 'general',
     title: t('あなたの名前'),
     description: t('実行記録の「誰が実行したか」に残す名前。空なら PC の名前が出る。同じアカウントの端末と共有する'),
     keywords: ['名前', 'なまえ', '氏名', '誰が', '実行者', '担当', 'ユーザー', 'name', 'user', 'who', 'your name'],
@@ -274,14 +273,14 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   },
   {
     id: 'ciHost.pause',
-    tab: 'ciHost',
+    tab: 'run',
     title: t('手元の CI'),
     description: t('この PC で CI のジョブを回す様子を見る・止める・再開する'),
     keywords: ['ci', 'cd', 'gitlab', 'runner', 'ランナー', 'セルフホスト', 'self-hosted', 'ジョブ', 'job', 'スリープ', 'sleep', '止める', 'pause'],
   },
   {
     id: 'you.host',
-    tab: 'host',
+    tab: 'general',
     title: t('この PC の名前'),
     description: t('実行記録の「どこで実行したか」に残す名前。既定はコンピュータ名'),
     keywords: ['pc', 'パソコン', 'マシン', 'コンピュータ', 'ホスト', 'どこで', 'host', 'machine', 'computer', 'name'],
@@ -302,14 +301,14 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   },
   {
     id: 'run.trackers',
-    tab: 'account',
+    tab: 'browser',
     title: t('計測・広告の送信'),
     description: t('echo のアクセスで GA・広告タグの送信を止めるか送るか。GA に印を付けて送ると GA4 の内部トラフィックのフィルタで分けられる。プロジェクトごとにも変えられる'),
     keywords: ['analytics', 'ga', 'gtm', 'tag', 'pixel', 'ads', 'tracking', '計測', '解析', 'アナリティクス', '広告', 'タグ', 'コンバージョン', 'advertising', 'internal', '内部トラフィック', 'フィルタ'],
   },
   {
     id: 'logins.carry',
-    tab: 'account',
+    tab: 'browser',
     title: t('共通のログイン'),
     description: t('Google・Vercel など、どのブラウザ（共通のセッション・アカウント・新しいアカウント）でも同じログインを使うサイト。どこでログイン・ログアウトしても全部に入る。サイトを足す・外す'),
     keywords: ['login', 'carry', 'cookie', 'session', 'new account', 'google', 'vercel', 'ログイン', '持ち込む', '新しいアカウント', 'shared login', '共通のログイン', '共通', 'セッション'],

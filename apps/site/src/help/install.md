@@ -17,7 +17,7 @@ echo はデスクトップアプリです（アプリ名・コマンド名・配
 | macOS | macOS 13（Ventura）以降、Apple Silicon（M1 以降） | `.dmg`（おすすめ）/ `.zip` |
 | Windows | Windows 10 / 11（x64） | インストーラ `.exe`（おすすめ）/ ポータブル版 `.exe` |
 
-Intel Mac と Linux には対応していません（Linux の CI では、アプリを入れずに CLI だけを使えます。[CLI・LLM から使う](/help/cli/)の「CI（Linux）で使う」を参照してください）。テストの対象は、同梱の Chromium で開ける Web アプリです。画面と CLI は日本語と英語で、OS の言語に合わせて決まります（「設定 → アカウント → 画面の言語」で変えられます）。
+Intel Mac と Linux には対応していません（Linux の CI では、アプリを入れずに CLI だけを使えます。[CLI・LLM から使う](/help/cli/)の「CI（Linux）で使う」を参照してください）。テストの対象は、同梱の Chromium で開ける Web アプリです。画面と CLI は日本語と英語で、OS の言語に合わせて決まります（「設定 → 一般 → 画面の言語」で変えられます）。
 
 ## 必要なスペック
 
