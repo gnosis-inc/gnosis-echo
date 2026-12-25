@@ -61,6 +61,9 @@ export function resolveNetBin(candidates: string[] = []): string {
   return found;
 }
 
+/** コマンドが途中経過を出し続けるときに echo-net が待つ上限（秒。packages/net/relay の MaxOutputWait と同じ） */
+const MAX_OUTPUT_WAIT_S = 180;
+
 const registryPath = (userData: string, name: string): string => path.join(netDir(userData), `${name}.run`);
 const lockPath = (userData: string, name: string): string => path.join(netDir(userData), `${name}.lock`);
 
@@ -84,7 +87,7 @@ function writeRegistry(userData: string, name: string, r: Registry): void {
 
 /**
  * 同じ接続の起動を 1 つずつにする（アプリと CLI が同時に開いても 2 本にならない）。持ち主が落ちた鍵は 30 秒で取り直す。
- * 待つ長さは持ち主が起動を待つ長さ（コマンドで開く中継は readyTimeoutSeconds + 10 秒）に合わせる
+ * 待つ長さは持ち主が起動を待つ長さ（コマンドで開く中継は readyTimeoutSeconds と MAX_OUTPUT_WAIT_S の長いほう + 10 秒）に合わせる
  */
 async function withLock<T>(userData: string, name: string, waitMs: number, fn: () => Promise<T>): Promise<T> {
   const file = lockPath(userData, name);
@@ -219,7 +222,7 @@ export async function openNetRelay(userData: string, name: string, opts: OpenNet
   const { config } = found;
   const hash = crypto.createHash('sha256').update(found.text).digest('hex');
   // コマンドで開く中継は、echo-net がコマンドの SOCKS が開くまで待ってから返事をする（IAP・SSH の認証に数十秒かかる）
-  const startMs = config.kind === 'command' ? (config.readyTimeoutSeconds ?? 60) * 1000 + 10_000 : 15_000;
+  const startMs = config.kind === 'command' ? Math.max(config.readyTimeoutSeconds ?? 60, MAX_OUTPUT_WAIT_S) * 1000 + 10_000 : 15_000;
   const relay = await withLock(userData, name, startMs, async () => {
     const current = readRegistry(userData, name);
     if (current && current.hash === hash) {

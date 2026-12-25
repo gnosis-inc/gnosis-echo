@@ -34,6 +34,15 @@ func TestMain(m *testing.M) {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "ERROR: (gcloud) 踏み台に入れません")
 		os.Exit(3)
+	case "progress", "progress-hang":
+		// 認証のやり直しの代わり: 途中経過を 1 行出して、待ち時間（1 秒）より長くかかる
+		fmt.Fprintln(os.Stderr, "認証をやり直しています")
+		if os.Getenv(helperEnv) == "progress-hang" {
+			time.Sleep(time.Minute)
+			os.Exit(0)
+		}
+		time.Sleep(2500 * time.Millisecond)
+		fakeSocks(os.Args[len(os.Args)-1])
 	case "sleep":
 		time.Sleep(time.Minute)
 		os.Exit(0)
@@ -260,6 +269,27 @@ func TestCommandReadyTimeout(t *testing.T) {
 	_, err := relay.Start(relay.Config{Kind: relay.KindCommand, Command: []string{os.Args[0], "{port}"}, ReadyTimeoutSeconds: 1, Password: password})
 	if err == nil || !strings.Contains(err.Error(), "1 秒たっても") || time.Since(start) > 10*time.Second {
 		t.Fatalf("待ちきれないコマンドで止まりません: %v", err)
+	}
+}
+
+func TestCommandWaitsWhileItReportsProgress(t *testing.T) {
+	startBastion(t, "progress")
+	running, err := relay.Start(relay.Config{Kind: relay.KindCommand, Command: []string{os.Args[0], "{port}"}, ReadyTimeoutSeconds: 1, Password: password})
+	if err != nil {
+		t.Fatalf("途中経過を出しているコマンドを待たずに止めました: %v", err)
+	}
+	t.Cleanup(running.Close)
+	if !running.Command.Ready() {
+		t.Fatal("SOCKS につながりません")
+	}
+}
+
+func TestCommandProgressThenSilenceTimesOut(t *testing.T) {
+	startBastion(t, "progress-hang")
+	start := time.Now()
+	_, err := relay.Start(relay.Config{Kind: relay.KindCommand, Command: []string{os.Args[0], "{port}"}, ReadyTimeoutSeconds: 1, OutputGrace: 3 * time.Second, Password: password})
+	if took := time.Since(start); err == nil || !strings.Contains(err.Error(), "認証をやり直しています") || took < 3*time.Second || took > 15*time.Second {
+		t.Fatalf("途中経過のあと黙ったコマンドの止まり方が違います（%v）: %v", took, err)
 	}
 }
 
