@@ -10,7 +10,7 @@ test('テスト先は英数字の語の頭 2 つ、それ以外は先頭 2 文�
 });
 
 test('アカウントは名前、なければメールの @ の前から', () => {
-  assert.equal(accountInitials({ name: 'Sota Mamiya', email: 'a@example.com' }), 'SM');
+  assert.equal(accountInitials({ name: 'Taro Yamada', email: 'a@example.com' }), 'TY');
   assert.equal(accountInitials({ email: 'taro.yamada@example.com' }), 'TY');
   assert.equal(accountInitials({ name: '  ', email: 'hanako@example.com' }), 'HA');
   assert.equal(accountInitials({ name: '山田 花子' }), '山田');

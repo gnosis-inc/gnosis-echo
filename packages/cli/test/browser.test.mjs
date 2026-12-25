@@ -474,7 +474,7 @@ test('app settings: 設定を見せ、set の鍵と値を頼みに直す（形�
     assert.match(show.stdout, /run-concurrency {2}2\n/);
     assert.match(show.stdout, /theme {12}dark\n/);
     assert.match(show.stdout, /runs-quota-mb {4}2000（いま 5\.0 MB・実行 3 件）/);
-    assert.equal((await cli('app', 'settings', 'set', 'run-concurrency', '4', 'theme', 'light', 'notify-sound', 'off', 'carry-sites', 'a.test, b.test', 'name', '間宮')).code, 0);
+    assert.equal((await cli('app', 'settings', 'set', 'run-concurrency', '4', 'theme', 'light', 'notify-sound', 'off', 'carry-sites', 'a.test, b.test', 'name', '山田')).code, 0);
     assert.match((await cli('app', 'settings', 'prune')).stdout, /消した実行 1 件/);
     assert.equal((await cli('app', 'settings', 'set', 'notify-sound', 'maybe')).code, 2);
     assert.equal((await cli('app', 'settings', 'set', 'nope', '1')).code, 2);
@@ -483,7 +483,7 @@ test('app settings: 設定を見せ、set の鍵と値を頼みに直す（形�
     const sent = asks.filter((a) => a.op === 'settings').map(({ token: _t, caller: _c, ...a }) => a);
     assert.deepEqual(sent, [
       { op: 'settings' },
-      { op: 'settings', set: { runConcurrency: 4, theme: 'light', notifications: { sound: false }, carrySites: ['a.test', 'b.test'], identity: { name: '間宮' } } },
+      { op: 'settings', set: { runConcurrency: 4, theme: 'light', notifications: { sound: false }, carrySites: ['a.test', 'b.test'], identity: { name: '山田' } } },
       { op: 'settings', prune: true },
     ]);
   } finally {
