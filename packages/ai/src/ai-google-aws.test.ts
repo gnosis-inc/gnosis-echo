@@ -49,6 +49,9 @@ test('Bedrock: gcloud のログイン → 身元証明 → ロール の順に�
   assert.deepEqual([form.get('Action'), form.get('RoleArn'), form.get('WebIdentityToken')], ['AssumeRoleWithWebIdentity', ROLE.role_arn, 'id-token']);
   assert.match(bedrock.headers.get('authorization') ?? '', /^AWS4-HMAC-SHA256 Credential=ASIATEST\/\d+\/ap-northeast-1\/bedrock\/aws4_request/);
   assert.equal(bedrock.headers.get('x-amz-security-token'), 'session');
+  // 署名には host が入るが、ヘッダーでは渡さない（Electron の net.fetch が断る）
+  assert.match(bedrock.headers.get('authorization') ?? '', /SignedHeaders=[^,]*\bhost\b/);
+  assert.ok(calls.every((x) => !x.headers.has('host')));
   assert.ok(calls.every((x) => x.redirect === 'error'));
   // Google のトークンは Google にだけ、証明は STS にだけ渡る
   assert.ok(calls.filter((x) => JSON.stringify([x.body, [...x.headers]]).includes('gcloud-token')).every((x) => x.host === 'iamcredentials.googleapis.com'));
