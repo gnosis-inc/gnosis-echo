@@ -3,7 +3,7 @@
  *
  * - デバイスフローにするのは、client secret が要らないため（ブラウザから戻る方式は、GitHub では配るアプリに秘密を入れることになる）
  * - 得たトークンは、貼り付けた Personal Access Token と同じ場所（OS キーチェーン）に置く。使う側はどちらかを見分けない
- * - OAuth アプリのトークンは期限が無く、更新も要らない。1 年使わない・人が許可を外すと無効になる
+ * - OAuth アプリのトークンは期限が無く、更新も要らない（アプリの Token expiration をオフにしているため）。1 年使わない・人が許可を外すと無効になる
  *
  * クライアントの管理は docs/github-oauth.md。
  */
@@ -18,8 +18,8 @@ const SCOPE = 'repo';
 /** OAuth アプリが出すトークンの頭（Personal Access Token は ghp_ / github_pat_） */
 const OAUTH_PREFIX = 'gho_';
 
-/** gnosis の OAuth アプリの Client ID（公開してよい値）。登録するまで空で、空の間はログインの入口を出さない */
-const BUILT_IN_CLIENT_ID = '';
+/** gnosis の OAuth アプリの Client ID（公開してよい値）。空にすると、ログインの入口を出さない */
+const BUILT_IN_CLIENT_ID = 'Ov23liVpeCCuW87Yzb7z';
 
 export function githubClientId(): string | null {
   return process.env.ECHO_GITHUB_CLIENT_ID || BUILT_IN_CLIENT_ID || null;
