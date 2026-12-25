@@ -34,6 +34,7 @@ import { clock, currentSection, pathnameWithin, seenPaths, type HistoryItem } fr
 import type { BrowserState } from '../../main/browser/browser-host';
 import { useAiAttachments } from './AiAttachments';
 import { AiConnections } from './AiConnections';
+import { readLater } from './lib/read-later';
 import { ServiceConnections, type ConnectionStatus } from './ServiceConnections';
 import { SignInPanel } from './SignInPanel';
 import { PlanPanel } from './PlanPanel';
@@ -1228,7 +1229,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     setSecretsInfo((await window.echo.secretsStatus()) as SecretsStatus);
     const inboxes: unknown = await window.echo.inboxesList().catch(() => []);
     setInboxesInfo(Array.isArray(inboxes) ? (inboxes as InboxRow[]) : []);
-    setConnections((await window.echo.connectionsStatus()) as ConnectionStatus[]);
+    readLater(() => window.echo.connectionsStatus(), (v) => setConnections(v as ConnectionStatus[]));
     setNotif((await window.echo.getNotifications()) as NotificationSettings);
     setCliInfo((await window.echo.cliStatus()) as CliInstallStatus);
     setTelemetry((await window.echo.getTelemetry()) as TelemetryView);

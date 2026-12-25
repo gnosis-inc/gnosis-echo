@@ -47,4 +47,4 @@ On PCs where you can't install apps, you can run the portable `.exe` directly. H
 
 ## First launch
 
-After you review the terms and a few other items and register an AI connection (you can also do this later under **Settings → Connections**), the "gnosis-echo" test target and a practice page open, and a tutorial starts. You can skip it. Continue with [Create your first test](/en/help/first-test/).
+First, review the terms and a few other items. You can also connect GitHub and GitLab on the same screen (optional; if you are already signed in with `gh` or `glab`, that sign-in is used as is). When you start, the "gnosis-echo" test target and a practice page open, and a tutorial starts. You can skip it. Continue with [Create your first test](/en/help/first-test/).

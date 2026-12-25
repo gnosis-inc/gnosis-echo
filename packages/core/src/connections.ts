@@ -6,7 +6,7 @@
  *
  * - トークンは **OS キーチェーン**（secrets と同じ基盤）。資産ファイル・設定ファイルには書かない
  * - GitHub は保存トークンが無くても、この PC の `gh` CLI のログインに自動で乗る
- *   （多くの開発機では追加設定ゼロで private が読める）
+ *   （多くの開発機では追加設定ゼロで private が読める）。GitLab も `glab` CLI のログインに乗る（glab.ts）
  * - git の clone/pull 自体は常にこの PC の git 設定（SSH 鍵 / credential helper）が
  *   最優先。トークンはそれで届かない場合の補助
  */
@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { githubClientId, isGithubLoginToken } from './github-oauth';
 import { googleAccessToken, googleLogin, googleOAuthConfig } from './google-oauth';
 import { deleteInternalSecret, KeychainValueBroken, resolveInternalSecret, setInternalSecret } from './secrets';
+import { glabHosts } from './glab';
 import { findServiceCli } from './service-cli';
 
 const execFileP = promisify(execFile);
@@ -78,7 +79,8 @@ export async function connectionToken(service: ConnectionService): Promise<{
 export type ConnectionStatus = {
   service: ConnectionService;
   connected: boolean;
-  via: 'keychain' | 'gh-cli' | 'env' | null;
+  /** glab-cli は、保存したトークンが無く glab のログインで届く GitLab（トークンはホストごとに glab.ts が読む） */
+  via: 'keychain' | 'gh-cli' | 'glab-cli' | 'env' | null;
   /** キーチェーンに項目はあるが読めない（保存し直すか消す） */
   broken?: boolean;
   /** 未接続時に人が次に何をすればいいか。 */
@@ -88,6 +90,9 @@ export type ConnectionStatus = {
   /** github だけ。GitHub でログイン（OAuth）を使えるか・保存してあるのがそのトークンか */
   github?: { available: boolean; signedIn: boolean };
 };
+
+/** 状態を見るだけのときに glab を待つ上限（過ぎたら glab ごと止める）。届かない社内の GitLab があっても、接続の一覧を止めない */
+const GLAB_STATUS_WAIT_MS = 5_000;
 
 const hints = (): Record<ConnectionService, string> => ({
   github: githubClientId()
@@ -117,10 +122,11 @@ export async function connectionStatus(service: ConnectionService): Promise<Conn
     if (e instanceof KeychainValueBroken) return { service, connected: false, via: null, broken: true, hint: e.message, ...google(false), ...github(false) };
     throw e;
   }
+  const glab = service === 'gitlab' && !tok && (await glabHosts(undefined, GLAB_STATUS_WAIT_MS)).length > 0;
   return {
     service,
-    connected: tok !== null || login !== null,
-    via: tok?.via ?? (login ? 'keychain' : null),
+    connected: tok !== null || login !== null || glab,
+    via: tok?.via ?? (login ? 'keychain' : glab ? 'glab-cli' : null),
     hint: hints()[service],
     ...google(tok !== null),
     ...github(tok?.via === 'keychain' && isGithubLoginToken(tok.token)),
@@ -211,6 +217,11 @@ export async function testConnection(service: ConnectionService): Promise<string
     return t('Google Drive に {user} としてログインしています', { user: user?.emailAddress ?? 'Google' });
   }
   const tok = await connectionToken(service);
+  if (!tok && service === 'gitlab') {
+    // glab のログインは、glab 自身がホストごとに API で確かめる
+    const hosts = await glabHosts();
+    if (hosts.length > 0) return t('glab CLI のログインで GitLab に接続できました（{hosts}）', { hosts: hosts.join(', ') });
+  }
   if (!tok) throw new Error(t('未接続です。{hint}', { hint: hints()[service] }));
   switch (service) {
     case 'github': {

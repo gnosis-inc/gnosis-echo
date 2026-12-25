@@ -500,7 +500,7 @@ const SERVICES = [
 ];
 
 export const SCENES = [
-  { name: 'onboarding-terms', echo: { getOnboarding: { step: 'terms', pending: ['terms', 'telemetry'], termsVersion: '1', privacyVersion: '1', privacyUpdated: false } } },
+  { name: 'onboarding-terms', echo: { connectionsStatus: SERVICES, getOnboarding: { step: 'terms', pending: ['terms', 'telemetry'], termsVersion: '1', privacyVersion: '1', privacyUpdated: false } } },
   { name: 'onboarding-telemetry', echo: { getOnboarding: { step: 'telemetry', pending: ['telemetry'], termsVersion: '1', privacyVersion: '1', privacyUpdated: false } } },
   { name: 'home', echo: HOME },
   ...[300, 420].map((side) => ({ name: `side-${side}-files-tagged`, side, echo: FILES_TAGGED, run: async (page) => {
@@ -716,6 +716,16 @@ export const SCENES = [
     await page.getByText('ABCD-1234', { exact: true }).waitFor();
     await page.locator('[data-setting="connections.notion"]').getByRole('button', { name: /^(トークン|Token)$/ }).click();
   } })),
+  // 接続の確認が返らなくても、ほかの設定（名前）は出る（#1660）
+  { name: 'settings-slow-connections', echo: { ...TARGET, aiUsage: {}, getIdentity: { name: 'Demo User', hostLabel: '' } }, run: async (page) => {
+    await page.evaluate(() => {
+      const original = window.echo;
+      window.echo = new Proxy(original, { get: (target, name) => (name === 'connectionsStatus' ? () => new Promise(() => {}) : target[name]) });
+    });
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(一般|General)$/ }).click();
+    await page.waitForFunction(() => document.querySelector('[data-setting="you.name"] input')?.value === 'Demo User');
+  } },
   // 接続からリポジトリの一覧へ。つないでいない GitHub は、一覧の画面の中でログインすると、そのまま一覧が出る（#1571）
   ...[undefined, 640].flatMap((width) => ['connect', 'list'].map((step) => ({ name: `repo-import-${step}${width ? `-${width}` : ''}`, width, echo: {
     ...TARGET,
