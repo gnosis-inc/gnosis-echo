@@ -27,15 +27,15 @@ test('identity: 無ければ作り、次回も同じ id。名前と PC の名前
   assert.equal(a.actorId, b.actorId);
   assert.equal(a.hostId, b.hostId);
   assert.ok(a.hostLabel.length > 0, 'PC の名前はホスト名で埋まる');
-  const c = saveIdentity(dir, { name: '  間宮 ', hostLabel: '間宮の MacBook' });
-  assert.equal(c.name, '間宮');
-  assert.equal(c.hostLabel, '間宮の MacBook');
-  assert.deepEqual(actorOf(c), { kind: 'local', id: a.actorId, name: '間宮' });
-  assert.deepEqual(hostOf(c, 'cli'), { kind: 'cli', id: a.hostId, label: '間宮の MacBook' });
+  const c = saveIdentity(dir, { name: '  山田 ', hostLabel: '山田の MacBook' });
+  assert.equal(c.name, '山田');
+  assert.equal(c.hostLabel, '山田の MacBook');
+  assert.deepEqual(actorOf(c), { kind: 'local', id: a.actorId, name: '山田' });
+  assert.deepEqual(hostOf(c, 'cli'), { kind: 'cli', id: a.hostId, label: '山田の MacBook' });
   // 名前を空にすると消える → 表には PC の名前が出る
   const d = saveIdentity(dir, { name: '' });
   assert.equal(d.name, undefined);
-  assert.equal(actorLabel(actorOf(d), hostOf(d, 'desktop')), '間宮の MacBook');
+  assert.equal(actorLabel(actorOf(d), hostOf(d, 'desktop')), '山田の MacBook');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -46,7 +46,7 @@ test('store: 実行 → 記録 → 証拠 を書いて読み戻す。記録は�
     project: 'p1',
     runId: '2026-10-07T00-00-00-000Z',
     trigger: 'manual',
-    actor: { kind: 'local', id: 'a1', name: '間宮' },
+    actor: { kind: 'local', id: 'a1', name: '山田' },
     host: { kind: 'desktop', id: 'h1', label: 'MacBook' },
     definition: { commit: 'abc123', branch: 'main', dirty: false },
     environment: { baseUrl: 'https://example.com', label: 'staging' },
@@ -80,7 +80,7 @@ test('store: 実行 → 記録 → 証拠 を書いて読み戻す。記録は�
   assert.equal(runs[0].records.length, 2);
   const login = runs[0].records.find((r) => r.test === 'login');
   assert.equal(login.as, 'admin');
-  assert.deepEqual(login.actor, { kind: 'local', id: 'a1', name: '間宮' });
+  assert.deepEqual(login.actor, { kind: 'local', id: 'a1', name: '山田' });
   assert.deepEqual(login.host, { kind: 'desktop', id: 'h1', label: 'MacBook' });
   assert.equal(login.evidence.length, 2);
   assert.equal(rec.evidence.length, 2);

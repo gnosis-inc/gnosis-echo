@@ -202,8 +202,8 @@ test("AI の接続と PC ごとの設定は送らない", () => {
 });
 
 test("あなたの名前は共有し、空や長すぎるものは受け取らない", () => {
-  assert.deepEqual(readSyncedSettings({ name: "間宮", hostLabel: "mac" }), { name: "間宮" });
-  assert.equal(acceptSetting("name", "間宮"), true);
+  assert.deepEqual(readSyncedSettings({ name: "山田", hostLabel: "mac" }), { name: "山田" });
+  assert.equal(acceptSetting("name", "山田"), true);
   assert.equal(acceptSetting("name", undefined), true);
   assert.equal(acceptSetting("name", "  "), false);
   assert.equal(acceptSetting("name", 1), false);
