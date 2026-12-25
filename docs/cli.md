@@ -879,7 +879,7 @@ gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --jso
   手元の変更と重なる（`overlap`。取り込む側で増えるファイルが手元に既にあるときも）なら何もせず `ok: false` と理由・重なるファイル（終了コード 1）。重ならない変更はそのまま残る
 - アプリでは、開いたときと 5 分ごとにアプリ本体が同じ守りで取得し、遅れていればタイトルバーに「↓N テスト +M」を出す。早送りできるときはアプリが自動で追いつく（テストの実行中・組み立て中は終わってから。重なるなどで早送りできなければ理由を出して何もしない）。認証で失敗したら「もう一度取得」まで自動の取得を休む
 - `pr` は push してから既定のブランチに向けて PR（GitLab は MR）を作る。既にあればその URL（state: exists）
-  - トークンはリモートと同じホストのものだけ使う（GitHub は `gh auth token` → git の credential helper、GitLab は credential helper）
+  - トークンはリモートと同じホストのものだけ使う（GitHub は `gh auth token`、GitLab は `glab` のログイン → git の credential helper → echo の「接続」に保存したトークン。「接続」のものは github.com・gitlab.com・`GNOSIS_ECHO_GITLAB_HOST` のホストにだけ送る）
   - トークンが無い・権限が無い・GitHub/GitLab 以外は作らずに state: manual・理由・PR/MR を作る画面の URL を返す（終了コード 1）
 
 ### mobile doctor / setup（Android のアプリを試せるか・Appium を入れる）

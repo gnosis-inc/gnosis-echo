@@ -16,7 +16,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { t, tc } from './i18n';
 import { maskSecrets, maskedCount } from './secret-scan';
+import { connectionToken } from './connections';
 import { glabHosts, glabToken } from './glab';
+import { tokenServiceFor } from './refs';
 import { cleanIssueFields, droppedIssueFields, issueFieldsForUrl, issueOptionsViaApi, resolveIssueFields, withRecentUse, type IssueFields, type IssueOptions, type ResolvedIssueFields } from './issue-fields';
 
 const execFileP = promisify(execFile);
@@ -1216,7 +1218,7 @@ function findTool(name: string): string | null {
   return null;
 }
 
-/** リモートと同じホストのトークン。gh のログイン → git の credential helper。無ければ null。 */
+/** リモートと同じホストのトークン。gh / glab のログイン → git の credential helper → echo の「接続」。無ければ null。 */
 async function tokenFor(root: string, h: PrHost): Promise<string | null> {
   if (h.kind === 'github') {
     const gh = findTool('gh');
@@ -1241,7 +1243,27 @@ async function tokenFor(root: string, h: PrHost): Promise<string | null> {
     child.stdin?.end(`protocol=https\nhost=${h.host}\n\n`);
   });
   const pw = out ? /^password=(.*)$/m.exec(out)?.[1]?.trim() : null;
-  return pw || null;
+  if (pw) return pw;
+  // echo の「接続」でつないだトークン（gh も git の資格情報も無い PC）。送ってよいホストは参照の読み取りと同じ完全一致で決める。読めない値は無いのと同じに扱う
+  const service = tokenServiceFor(`https://${h.host}`);
+  const saved = service ? await connectionToken(service).catch(() => null) : null;
+  // gh-cli で返るのは、上でこのホストのログインが無かった gh の別のホスト（GitHub Enterprise など）のトークン。ここへは送らない
+  return saved && saved.via !== 'gh-cli' ? saved.token : null;
+}
+
+/** ログインが無いときの理由と、次にすること */
+function noLoginReason(h: PrHost): string {
+  // 「接続」のトークンを使えるホストでだけ、つなぎ方として案内する
+  const connect = tokenServiceFor(`https://${h.host}`) !== null;
+  const how =
+    h.kind === 'github'
+      ? connect
+        ? t('echo の「設定 → 接続」で GitHub をつなぐか、ターミナルで gh auth login してください')
+        : t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください')
+      : connect
+        ? t('echo の「設定 → 接続」で GitLab をつなぐか、ターミナルで glab auth login してください')
+        : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
+  return t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how });
 }
 
 /**
@@ -1269,8 +1291,7 @@ export async function gitOpenPullRequest(
   if (!h) return { branch, state: 'manual', url: manualUrl, reason: t('GitHub・GitLab 以外のリモートなので、PR はリモートのサイトで作ってください') };
   const token = await tokenFor(root, h);
   if (!token) {
-    const how = h.kind === 'github' ? t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください') : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
-    return { branch, state: 'manual', url: manualUrl, reason: t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how }) };
+    return { branch, state: 'manual', url: manualUrl, reason: noLoginReason(h) };
   }
   try {
     const net = netFor ? await netFor(h) : null;
@@ -1283,7 +1304,7 @@ export async function gitOpenPullRequest(
 }
 
 // ---- Issue を作る（会話の AI・画面・CLI）----
-// トークンは PR と同じ（リモートと同じホストの gh のログイン → git の credential helper）。
+// トークンは PR と同じ（リモートと同じホストの gh / glab のログイン → git の credential helper → echo の「接続」）。
 // 作れないときは、題と本文を入れた Issue の作成画面の URL を返す（人がそこで作る）。
 
 export type CreateIssueResult = {
@@ -1452,16 +1473,17 @@ export async function gitCreateIssue(
     const url = issueUrl(redactCredentials(remoteUrl), title, `${text}${forUrl.body}`, kind);
     return url && `${url}${forUrl.query}`;
   };
-  const manual = formUrl(body);
+  // 作成画面には写しを渡せない（呼んだ側がクリップボードに入れる）。貼り忘れに気づけるよう、貼る場所を本文に残す
+  const paste = issue.image ? t('（ここに画面の写しを貼り付けてください）') : '';
+  const manual = formUrl([body, paste].filter(Boolean).join('\n\n'));
   // 長すぎる URL はブラウザ・サーバーが受け付けないので、そのときは題（と担当者など）だけ入れる
-  const manualUrl = manual && manual.length > 7000 ? formUrl('') : manual;
+  const manualUrl = manual && manual.length > 7000 ? formUrl(paste) : manual;
   const h = prHostOf(remoteUrl, kind);
   if (!h) return { state: 'manual', url: manualUrl, masked, reason: t('GitHub・GitLab 以外のリモートなので、Issue はリモートのサイトで作ってください') };
   const root = await requireRoot(projectRoot);
   const token = await tokenFor(root, h);
   if (!token) {
-    const how = h.kind === 'github' ? t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください') : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
-    return { state: 'manual', url: manualUrl, masked, reason: t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how }) };
+    return { state: 'manual', url: manualUrl, masked, reason: noLoginReason(h) };
   }
   const manualBecause = (e: unknown): CreateIssueResult => ({ state: 'manual', url: manualUrl, masked, reason: e instanceof Error ? e.message : String(e) });
   let net: { fetchImpl: FetchLike; uploadFetch: UploadFetchLike } | null;
@@ -1549,8 +1571,7 @@ export async function gitCommentOnChange(
   const root = await requireRoot(projectRoot);
   const token = await tokenFor(root, h);
   if (!token) {
-    const how = h.kind === 'github' ? t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください') : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
-    return { state: 'manual', ...result, reason: t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how }) };
+    return { state: 'manual', ...result, reason: noLoginReason(h) };
   }
   try {
     const net = !fetchImpl && netFor ? await netFor(h) : null;
