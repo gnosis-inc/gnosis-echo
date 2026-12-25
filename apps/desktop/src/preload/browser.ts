@@ -6,7 +6,7 @@ import { DATA_JS } from './data-script';
 import { LOGIN_FORM_JS } from '@gnosis-echo/core/login-form-script';
 import { installAudit } from './audit-script';
 import { installPasskeyGuard } from './passkey-script';
-import { installBookmarkKey } from './bookmark-key';
+import { installPageFirstKey } from './bookmark-key';
 
 /**
  * アプリの中のブラウザ（対象サービスのページ）に入れる preload。
@@ -28,8 +28,9 @@ type RecorderWindow = Window & {
   __echoLoginSubmit?: (payload: unknown) => void;
 };
 
-// ⌘D はどのフレームでも見る（埋め込みの画面に焦点があっても足せるように）。ほかの仕組みは最上位のフレームだけ
-installBookmarkKey(() => ipcRenderer.send('browser:bookmark-key'));
+// ⌘D・⇧⌘S はどのフレームでも見る（埋め込みの画面に焦点があっても受けられるように）。ほかの仕組みは最上位のフレームだけ
+installPageFirstKey({ letter: 'd', shift: false }, () => ipcRenderer.send('browser:bookmark-key'));
+installPageFirstKey({ letter: 's', shift: true }, () => ipcRenderer.send('browser:issue-key'));
 if (window.top === window) mainFrame();
 
 function mainFrame(): void {

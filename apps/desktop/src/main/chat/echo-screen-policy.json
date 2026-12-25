@@ -120,6 +120,7 @@
     "closeTarget": {"how":"ask","args":"dir: string","ja":"テスト先を閉じる","en":"Close a test target","after":true},
     "gitDiscard": {"how":"ask","args":"paths: string[]","ja":"まだコミットしていない変更を捨てる。戻せません","en":"Discard uncommitted changes. This cannot be undone"},
     "issueCapture": {"how":"do","args":"","ja":"いまの画面の写しを撮る","en":"Capture the current screen"},
+    "issueAhead": {"how":"do","args":"on: boolean","ja":"Issue に添えるページの写しを先に撮っておく","en":"Capture the page ahead of writing an issue"},
     "updateNode": {"how":"do","args":"nodeId: string, patch: { title?: string; test?: boolean; pos?: { x: number; y: number }; as?: string | null; steps?: unknown[]; finally?: unknown[]; }","ja":"古い形の操作を直す","en":"Edit an old-style operation"},
     "resolveDiagnosis": {"how":"ask","args":"runId: string, caseId: string, action: 'apply' | 'reject'","ja":"失敗の判定の修正案を当てる・見送る","en":"Apply or reject the suggested fix for a failure"},
     "revealResultFile": {"how":"do","args":"runId: string, caseId: string, rel: string","ja":"受け取ったファイルをフォルダで見せる","en":"Show a downloaded file in the folder"},

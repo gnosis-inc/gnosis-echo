@@ -18,6 +18,7 @@ export type ShortcutId =
   | 'new-project'
   | 'open-project'
   | 'close-project'
+  | 'issue'
   | 'find'
   | 'run-open'
   | 'run-all'
@@ -117,6 +118,15 @@ export const SHORTCUTS: Shortcut[] = [
     keywords: ['close', 'project', 'ウェルカム'],
     binding: { key: 'w', mod: true, shift: true },
     menu: true,
+  },
+  {
+    id: 'issue',
+    title: t('Issue を書く'),
+    group: 'browser',
+    keywords: ['issue', 'bug', 'report', 'screenshot', '不具合', '報告', '写し'],
+    binding: { key: 's', mod: true, shift: true },
+    global: true,
+    isNew: true,
   },
   {
     id: 'find',

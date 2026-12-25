@@ -437,6 +437,8 @@ const api = {
   gitIssue: (input: { title: string; body: string }): Promise<IssueOpened> => ipcRenderer.invoke('git:issue', input),
   /** 右上の「Issue」: いま見ている画面の写し（窓と、見えているページとその枠）と出す先のリポジトリ */
   issueCapture: (): Promise<IssueCapture> => ipcRenderer.invoke('issue:capture'),
+  /** 「Issue」のボタンに重ねた・離れた。重ねている間に、押すと閉じるメニューなどが出たままのページを先に撮っておく */
+  issueAhead: (on: boolean) => ipcRenderer.send('issue:ahead', on),
   /** 出す先のリポジトリで選べる担当者・ラベルなど（ログインが無いなど、選べないときは null） */
   issueOptions: (): Promise<IssueOptions | null> => ipcRenderer.invoke('issue:options'),
   /** 書き込んだ写し（PNG の data URL）つきで Issue を作って開く（作れなければ写しをクリップボードに入れて書く画面を開く） */
