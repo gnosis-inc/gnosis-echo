@@ -10,6 +10,7 @@ export * from './ai-openai.ts';
 export * from './ai-chat-completions.ts';
 export * from './chatgpt-plan.ts';
 export * from './ai-cloud.ts';
+export * from './ai-google-aws.ts';
 export * from './ai-connections.ts';
 export * from './ai-fallback.ts';
 export * from './echo-ai.ts';

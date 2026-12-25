@@ -171,7 +171,7 @@ export default {
   リージョン: 'Region',
   'プロジェクト ID / リージョン': 'Project ID / region',
   '認証の JSON': 'Credentials JSON',
-  'Bedrock の API キー': 'Bedrock API key',
+  'Bedrock の API キーか、ロールの設定の JSON': 'Bedrock API key, or role settings JSON',
   'サービスアカウントのキーなどの中身を貼る': 'Paste the contents of a service account key or similar',
   保存: 'Save',
 

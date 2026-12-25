@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { openAiKey, type KeyCrypt } from './ai-key-seal.ts';
 import { ClaudeProvider } from './ai-claude.ts';
 import { bedrockEndpoint, bedrockProvider, checkBedrockModel, checkVertexModel, parseGoogleKey, vertexEndpoint, vertexFamily, vertexProvider } from './ai-cloud.ts';
+import { isAwsRole, parseAwsRole } from './ai-google-aws.ts';
 import { ChatCompletionsProvider, compatibleBaseUrl } from './ai-chat-completions.ts';
 import { OpenAiProvider, azureBaseUrl } from './ai-openai.ts';
 import { echoAiFetch, echoBaseUrl, echoModelApi, type EchoAiModel } from './echo-ai.ts';
@@ -18,7 +19,7 @@ import { t } from './i18n.ts';
 
 /**
  * compatible: OpenAI 互換の任意の URL（Chat Completions）。Sarashina などを試すための口
- * bedrock: Amazon Bedrock の Claude。キーは Bedrock の API キー
+ * bedrock: Amazon Bedrock の Claude。キーは Bedrock の API キーか、AWS のロールの設定の JSON（ai-google-aws.ts）
  * vertex: Google Cloud の Vertex AI の Claude・Gemini。キーの代わりに認証の JSON を入れる（ai-cloud.ts）
  * chatgpt: ChatGPT のプラン（Plus / Pro）でログインして使う。キーの代わりにログイン情報（chatgpt-plan.ts）を指す
  * echo: echo のサーバーが用意する AI（protocol の ai.md）。キーの代わりにサインインのトークンで、ワークスペースのクレジットで使う。
@@ -170,6 +171,7 @@ export function resolveDraft(s: AiSettings, draft: AiConnectionDraft): AiConnect
   if (kind === 'bedrock') {
     checkBedrockModel(model);
     conn.endpoint = bedrockEndpoint(str(draft.endpoint));
+    if (isAwsRole(str(draft.apiKey))) parseAwsRole(apiKey);
   }
   if (kind === 'vertex') {
     checkVertexModel(model);
@@ -231,11 +233,12 @@ export function setDefaultConnection(s: AiSettings, id: string): AiSettings {
  * planToken: ChatGPT のログイン情報からアクセストークンをもらう（main の ChatGptPlan）
  * onUsage: 呼び出しごとの使った量（接続の id とモデルを添えて、main の AiUsageLog へ）
  * fetch: Bedrock・Vertex AI を呼ぶ fetch（アプリは OS のプロキシ設定に乗る Electron の net）。省くと Node の fetch
+ * googleToken: Bedrock のロールに入るための Google のアクセストークン。省くと PC の gcloud に聞く（ai-google-aws.ts）
  * crypt: 封をした API キーを開く（ai-key-seal）。開けないキーはここで止める
  */
 export function createProvider(
   conn: AiConnection,
-  deps: { planToken?: (credential: string) => Promise<string>; onUsage?: (connection: string, model: string, u: AgentUsage) => void; crypt?: KeyCrypt; echo?: EchoAiDeps; fetch?: typeof fetch } = {},
+  deps: { planToken?: (credential: string) => Promise<string>; onUsage?: (connection: string, model: string, u: AgentUsage) => void; crypt?: KeyCrypt; echo?: EchoAiDeps; fetch?: typeof fetch; googleToken?: () => Promise<string> } = {},
 ): AiProvider {
   const { onUsage: record } = deps;
   const onUsage = record ? (u: AgentUsage) => record(conn.id, conn.model, u) : undefined;
@@ -260,7 +263,7 @@ export function createProvider(
     case 'compatible':
       return new ChatCompletionsProvider({ label: conn.label, apiKey, model: conn.model, baseURL: compatibleBaseUrl(conn.endpoint ?? ''), onUsage });
     case 'bedrock':
-      return bedrockProvider({ label: conn.label, apiKey, model: conn.model, endpoint: conn.endpoint ?? '', fetch: deps.fetch, onUsage });
+      return bedrockProvider({ label: conn.label, apiKey, model: conn.model, endpoint: conn.endpoint ?? '', fetch: deps.fetch, googleToken: deps.googleToken, onUsage });
     case 'vertex':
       return vertexProvider({ label: conn.label, apiKey, model: conn.model, endpoint: conn.endpoint ?? '', fetch: deps.fetch, onUsage });
     case 'chatgpt': {

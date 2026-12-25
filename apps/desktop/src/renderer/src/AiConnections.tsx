@@ -409,7 +409,7 @@ export function AiConnections({ flash, onSaved, startAdding = false }: { flash: 
                 type="password"
                 autoComplete="new-password"
                 value={draft.apiKey}
-                placeholder={editing?.hasKey ? t('変えないなら空のまま') : draft.kind === 'anthropic' ? 'sk-ant-…' : draft.kind === 'openai' ? 'sk-…' : draft.kind === 'azure' ? t('Azure のキー') : draft.kind === 'bedrock' ? t('Bedrock の API キー') : draft.kind === 'vertex' ? t('サービスアカウントのキーなどの中身を貼る') : t('API キー')}
+                placeholder={editing?.hasKey ? t('変えないなら空のまま') : draft.kind === 'anthropic' ? 'sk-ant-…' : draft.kind === 'openai' ? 'sk-…' : draft.kind === 'azure' ? t('Azure のキー') : draft.kind === 'bedrock' ? t('Bedrock の API キーか、ロールの設定の JSON') : draft.kind === 'vertex' ? t('サービスアカウントのキーなどの中身を貼る') : t('API キー')}
                 spellCheck={false}
                 onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
               />
