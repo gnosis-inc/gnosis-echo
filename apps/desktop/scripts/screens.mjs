@@ -656,6 +656,17 @@ export const SCENES = [
       await page.locator('.vault-ci-form').waitFor();
     }
   } }))),
+  // サイトの /joined/ の「echo を開く」（招待されたあと）: サインイン前はサインインの行、済みならワークスペースの行を光らせる
+  ...[false, true].map((signedIn) => ({ name: `settings-invited${signedIn ? '' : '-signed-out'}`, echo: {
+    ...TARGET,
+    ...(signedIn ? {
+      authStatus: { configured: true, signedIn: true, pending: false, user: { id: 'user_demo', name: 'デモ', email: 'demo@example.test' }, accounts: [{ id: 'user_demo', name: 'デモ', email: 'demo@example.test' }] },
+      workspacesStatus: { signedIn: true, items: [{ id: 'org_demo', name: 'デモのチーム', role: 'member' }], current: 'org_demo', portal: { enabled: true, create: 'https://accounts.example.test/create', manage: 'https://accounts.example.test/organization' } },
+    } : { authStatus: { configured: true, signedIn: false, pending: false, user: null, accounts: [] } }),
+  }, run: async (page) => {
+    await page.evaluate(() => window.__emit('onAppLink', 'workspaces'));
+    if (!process.argv.includes('--renderer')) await page.locator(`[data-setting="signin.${signedIn ? 'workspace' : 'account'}"].flash`).waitFor();
+  } })),
   // きっかけ（時刻）: タグで選ぶ行（保留 1 件・ログインを保存していないアカウント・最後の回）・id で選ぶ行・ぜんぶの行
   ...[undefined, 640].map((width) => ({ name: width ? `settings-schedules-${width}` : 'settings-schedules', width, echo: { ...TARGET, schedules: SCHEDULES }, run: async (page) => {
     await page.locator('.trail-account').click();
