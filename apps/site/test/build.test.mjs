@@ -435,6 +435,7 @@ test('build: 招待の受け入れ・サインインのあとに着く /joined/ 
     assert.match(html, /<a class="btn-primary" href="gnosis-echo:\/\/workspaces">/, page);
     assert.match(html, /<meta name="robots" content="noindex">/, page);
     assert.match(html, /href="(\/en)?\/#download"/, page);
+    assert.match(html, page.startsWith('en/') ? /<a href="\/en\/help\/share\/">/ : /<a href="\/help\/share\/">/, page);
   }
   assert.doesNotMatch(await readFile(path.join(out, 'sitemap.xml'), 'utf8'), /joined/);
   assert.doesNotMatch(await readFile(path.join(out, 'index.html'), 'utf8'), /noindex/);

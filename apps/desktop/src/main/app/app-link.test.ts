@@ -29,3 +29,17 @@ test('AppLinkInbox: 画面に渡せなかったリンクは取っておき、tak
   assert.deepEqual(sent, ['workspaces']);
   assert.equal(inbox.take(), null);
 });
+
+test('AppLinkInbox: 初回の規約の画面の間に届いたリンクは、送れる窓があっても取っておく（#1655）', () => {
+  const sent: string[] = [];
+  const inbox = new AppLinkInbox((l) => {
+    sent.push(l);
+    return true;
+  });
+  inbox.push('workspaces');
+  assert.deepEqual(sent, []);
+  // 規約に同意していつもの画面が出た
+  assert.equal(inbox.take(), 'workspaces');
+  inbox.push('workspaces');
+  assert.deepEqual(sent, ['workspaces']);
+});

@@ -203,10 +203,14 @@ const TEXT = {
     joinedTitle: 'サインインが済みました',
     joinedLead: 'ワークスペースへの招待を受け入れた場合は、そのワークスペースが echo のアプリで使えるようになっています。',
     joinedOpen: 'echo を開く',
-    joinedOpenNote: 'アプリの「設定 → アカウント」に、招待されたワークスペースが出ます。サインインしていなければ、招待を受けたメールアドレスでサインインしてください。',
+    joinedOpenNote: 'アプリの「設定 → アカウント」に、招待されたワークスペースが出ます。複数のワークスペースに入っているときは、そこで切り替えます。',
+    joinedAccountNote: 'サインインしていないとき、別のアカウントでサインインしているときは、招待を受けたメールアドレスでサインインしてください。',
     joinedNoApp: 'echo をまだ入れていない場合',
     joinedNoAppBody: (download) => `${download}から入れて開き、「設定 → アカウント」で招待を受けたメールアドレスでサインインしてください。`,
     joinedDownload: 'ダウンロード',
+    joinedTests: 'チームのテストを開く',
+    joinedTestsBody: (share) => `テストは対象サービスのリポジトリで共有します。開き方は${share}を見てください。`,
+    joinedShare: '「チームでテストを共有する」',
     joinedClose: 'このページは閉じてかまいません。',
   },
   en: {
@@ -379,10 +383,14 @@ const TEXT = {
     joinedTitle: 'You are signed in',
     joinedLead: 'If you accepted an invitation to a workspace, that workspace is now ready to use in the echo app.',
     joinedOpen: 'Open echo',
-    joinedOpenNote: 'The workspace you were invited to shows up under Settings → Account in the app. If you are not signed in there, sign in with the email address the invitation was sent to.',
+    joinedOpenNote: 'The workspace you were invited to shows up under Settings → Account in the app. If you belong to more than one workspace, switch between them there.',
+    joinedAccountNote: 'If you are not signed in, or are signed in with a different account, sign in with the email address the invitation was sent to.',
     joinedNoApp: "Don't have echo yet?",
     joinedNoAppBody: (download) => `Get it from ${download}, open it, and sign in under Settings → Account with the email address the invitation was sent to.`,
     joinedDownload: 'the download page',
+    joinedTests: "Open your team's tests",
+    joinedTestsBody: (share) => `Tests are shared through the target service's repository. See ${share} for how to open them.`,
+    joinedShare: '"Share tests with your team"',
     joinedClose: 'You can close this page.',
   },
 };
@@ -824,8 +832,11 @@ export function joinedPage(site = {}) {
   <p>${esc(t.joinedLead)}</p>
   <p><a class="btn-primary" href="${JOINED_APP_URL}">${esc(t.joinedOpen)}</a></p>
   <p>${esc(t.joinedOpenNote)}</p>
+  <p>${esc(t.joinedAccountNote)}</p>
   <h2>${esc(t.joinedNoApp)}</h2>
   <p>${t.joinedNoAppBody(`<a href="${localPath(lang, '/')}#download">${esc(t.joinedDownload)}</a>`)}</p>
+  <h2>${esc(t.joinedTests)}</h2>
+  <p>${t.joinedTestsBody(`<a href="${localPath(lang, '/help/share/')}">${esc(t.joinedShare)}</a>`)}</p>
   <p class="muted">${esc(t.joinedClose)}</p>
 </div>`;
   return layout({ title: `${t.joinedTitle} — echo`, description: t.joinedLead, active: '', canonical: '/joined/', body, site, noindex: true });

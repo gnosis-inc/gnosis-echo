@@ -1150,10 +1150,13 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     window.addEventListener(OPEN_SETTINGS_EVENT, open);
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
   }, []);
-  // サイトの「echo を開く」（招待を受け入れたあとの /joined/、#1405）: 設定 → アカウントのワークスペースの行を開く
+  // サイトの「echo を開く」（招待を受け入れたあとの /joined/、#1405）: 設定 → アカウントのワークスペースの行を開く。
+  // サインインするまでワークスペースの行は無いので、サインインの行を光らせる（#1655）
   useEffect(() => {
     const go = (link: 'workspaces' | null) => {
-      if (link === 'workspaces') openSettings('account', 'signin.workspace');
+      if (link !== 'workspaces') return;
+      const open = (signedIn: boolean) => openSettings('account', signedIn ? 'signin.workspace' : 'signin.account');
+      void window.echo.authStatus().then((s) => open(s.signedIn), () => open(false));
     };
     void window.echo.takeAppLink().then(go, () => {});
     return window.echo.onAppLink(go);
