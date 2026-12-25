@@ -59,12 +59,12 @@ export function glabHostsFromText(output: string): string[] {
   return hosts;
 }
 
-/** glab で HTTPS の API にログイン済みのホスト。glab が無い・読めないときは空 */
-export async function glabHosts(host?: string): Promise<string[]> {
+/** glab で HTTPS の API にログイン済みのホスト。glab が無い・読めない・timeout（ミリ秒）までに答えないときは空 */
+export async function glabHosts(host?: string, timeout?: number): Promise<string[]> {
   const args = ['auth', 'status', ...(host ? ['--hostname', host] : ['--all'])];
   const status = async (json: boolean) => {
     try {
-      return await glabRun(json ? [...args, '--output', 'json'] : args);
+      return await glabRun(json ? [...args, '--output', 'json'] : args, timeout);
     } catch (error) {
       const result = error as { code?: number; stdout?: string; stderr?: string };
       if (json && /unknown flag: --output/i.test(result.stderr ?? '')) return null;

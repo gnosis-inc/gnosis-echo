@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -117,4 +117,50 @@ if (args.includes('--show-token')) process.stderr.write('  ✓ Token found in op
   process.env.PATH = dir;
   assert.equal(await glabToken('git.example.test'), 'test-token-value');
   assert.equal(await glabToken('other.test'), null);
+});
+
+test('GitLab の接続の状態: 保存したトークンが無ければ glab のログインで接続済みになり、あればトークンが先', { skip: process.platform === 'win32' }, async (t) => {
+  const { connectionStatus, testConnection, useMemoryKeyring } = await import('../dist/index.js');
+  const name = 'GNOSIS_ECHO_GITLAB_TOKEN';
+  const dir = mkdtempSync(join(tmpdir(), 'echo-glab-status-'));
+  const saved = { path: process.env.PATH, token: process.env[name] };
+  t.after(() => {
+    process.env.PATH = saved.path;
+    if (saved.token === undefined) delete process.env[name];
+    else process.env[name] = saved.token;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  useMemoryKeyring();
+  delete process.env[name];
+  process.env.PATH = dir;
+  const glab = (state) => writeFileSync(join(dir, 'glab'), `#!/bin/sh
+echo '{"hosts":[{"host":"git.example.test","state":"${state}","api_protocol":"https","api_endpoint":"https://git.example.test/api/v4/"}]}'
+`, { mode: 0o700 });
+  glab('error');
+  assert.equal((await connectionStatus('gitlab')).connected, false);
+  glab('success');
+  const status = await connectionStatus('gitlab');
+  assert.deepEqual([status.connected, status.via], [true, 'glab-cli']);
+  assert.match(await testConnection('gitlab'), /git\.example\.test/);
+  process.env[name] = 'saved-token';
+  assert.equal((await connectionStatus('gitlab')).via, 'env');
+});
+
+test('答えない glab は期限で止め、待っている側を引き止めない', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'echo-slow-glab-'));
+  const original = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = original;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  writeFileSync(join(dir, 'glab'), `#!/bin/sh
+echo $$ > '${join(dir, 'pid')}'
+exec /bin/sleep 20
+`, { mode: 0o700 });
+  process.env.PATH = dir;
+  const from = Date.now();
+  assert.deepEqual(await glabHosts(undefined, 1_000), []);
+  assert.ok(Date.now() - from < 10_000);
+  const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });

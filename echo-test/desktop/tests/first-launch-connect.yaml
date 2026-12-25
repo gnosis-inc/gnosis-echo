@@ -1,0 +1,75 @@
+id: first-launch-connect
+title: 初回起動の画面で GitLab をつないでから始める
+purpose: 規約の画面で GitHub・GitLab をつなげる。2 つのチェックが入るまでは押せず、つないだらそのまま始められる（#1660）
+features:
+  - 初回起動
+  - 接続
+nodes:
+  - id: locked
+    after: []
+    check:
+      confirms: 接続
+      steps:
+        - action: expectDisabled
+          describe: 同意する前は GitLab のトークンの欄を開けない
+          selector: .onb-connect li:nth-child(2) button[aria-expanded]
+      waiver: 何も操作していない最初の状態を見るため
+  - id: agree
+    after:
+      - locked
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+  - id: connect
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: GitLab のトークンの欄を開く
+        selector: .onb-connect li:nth-child(2) button[aria-expanded]
+      - action: fill
+        describe: GitLab のトークンを入れる（試験の値）
+        role: textbox
+        name: トークン
+        value: echo-test-dummy
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+  - id: connected
+    after:
+      - connect
+    check:
+      confirms: 接続
+      steps:
+        - action: expectText
+          describe: GitLab がキーチェーンのトークンで接続済みになった
+          selector: .onb-connect li:nth-child(2) .pill
+          contains: キーチェーン
+      causedBy: connect
+  - id: start
+    after:
+      - connected
+    steps:
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: home
+    after:
+      - start
+    check:
+      confirms: 初回起動
+      steps:
+        - action: expectVisible
+          describe: テスト・操作・設定を探す欄が出ている
+          role: button
+          name: テスト・操作・設定を探す
+      causedBy: start

@@ -60,7 +60,8 @@
 .onb-doc {
   overflow-wrap: anywhere;
   flex: 1 1 0;
-  min-height: 340px;
+  /* 高さ 800px の窓で「同意して始める」まで収まるように */
+  min-height: 200px;
   font-size: 14px;
   overflow-y: auto;
   background: var(--panel);
@@ -118,6 +119,19 @@
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+}
+
+/* GitHub・GitLab の接続。読み込む前後で規約の本文の高さが跳ねないよう、2 行ぶんを空けておく */
+.onb-connect {
+  flex: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 112px;
+}
+.onb-connect legend {
+  padding: 0 0 6px;
 }
 
 .onb-actions {
