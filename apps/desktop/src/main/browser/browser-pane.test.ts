@@ -652,6 +652,31 @@ test('cover: 写しを返してページを隠す。隠している間は見せ�
   assert.equal(log.at(-1), 'visible:admin:true');
 });
 
+test('cover: 写しを撮り終える前に外したら、遅れて撮れてもページを隠さない', async () => {
+  const { pane, log, args } = setup();
+  await pane.open(args('admin'));
+  const shots: Array<(v: string) => void> = [];
+  pane.screenshot = () => new Promise((r) => shots.push(r));
+  // URL 欄に打って一覧が出た直後に、Enter・更新で閉じる
+  const first = pane.cover(true);
+  await pane.cover(false);
+  shots[0]('shot:late');
+  await first;
+  assert.equal(log.at(-1), 'visible:admin:true');
+  // 閉じてすぐ開き直したら、前の頼みの写しでは隠さず、新しい頼みの写しが撮れてから隠す
+  const old = pane.cover(true);
+  await pane.cover(false);
+  const again = pane.cover(true);
+  shots[1]('shot:old');
+  await old;
+  assert.equal(log.at(-1), 'visible:admin:true');
+  shots[2]('shot:new');
+  assert.equal(await again, 'shot:new');
+  assert.equal(log.at(-1), 'visible:admin:false');
+  await pane.cover(false);
+  assert.equal(log.at(-1), 'visible:admin:true');
+});
+
 test('AI のタブ: 開いていないセッションは隠したまま作り、見えているセッションは替えない。並びの保存には入れない', async () => {
   const { pane, log, args } = setup();
   await pane.open(args('member'));
