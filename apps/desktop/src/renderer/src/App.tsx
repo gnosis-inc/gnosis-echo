@@ -87,7 +87,7 @@ import type { AiBrowserView } from '../../main/browser/ai-browsers';
 import { browserTabKey, detectOs, formatShortcut, isTextInputTarget, matchShortcut, type BrowserTabKey } from './lib/shortcuts.js';
 import type { ShortcutId } from './lib/shortcuts.js';
 import { asTheme, type ThemeSetting } from './lib/theme';
-import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_TABS, searchSettings, tabLabel } from './lib/settings-search.js';
+import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, searchSettings, tabLabel } from './lib/settings-search.js';
 import { bodyAt, onBrowserSignal, openDetailFrom, shownMode, type BodyMode, type BodyState } from './lib/body-mode.js';
 import type { SettingsItem, SettingsTab } from './lib/settings-search.js';
 import { INBOX_KIND, kindOf } from './lib/inbox-form.js';
@@ -5865,7 +5865,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                   ))}
                 </div>
               )}
-              {(['project', 'app'] as const).map((section) => (
+              {SETTINGS_SECTIONS.map((section) => (
                 <Fragment key={section}>
                   <h2>{SECTION_LABEL[section]}</h2>
                   {/* どのテスト先の設定かを状態として出す（左の欄から来ても、別のテスト先を直さないように） */}
@@ -5881,6 +5881,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                       <button
                         key={t.key}
                         className={`settings-nav-item ${settingsTab === t.key ? 'on' : ''} ${off ? 'off' : ''}`}
+                        aria-current={settingsTab === t.key ? 'page' : undefined}
                         onClick={() => setSettingsTab(t.key)}
                       >
                         {t.label}
@@ -5891,18 +5892,18 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                 </Fragment>
               ))}
             </nav>
-            <div className="settings-body">
-              <button
-                className="drawer-close settings-close"
-                title={t('閉じる (Esc)')}
-                onClick={() => setSettingsOpen(false)}
-              >
-                ✕
-              </button>
-
-              {settingsTab === 'service' && (
+            <div className="settings-main">
+              <header className="settings-head">
+                <h2>{tabLabel(settingsTab)}</h2>
+                <button className="drawer-close settings-close" title={t('閉じる (Esc)')} onClick={() => setSettingsOpen(false)}>
+                  ✕
+                </button>
+              </header>
+              <div className="settings-body" key={settingsTab}>
+              <div className="settings-page">
+              {settingsTab === 'service' && (<>
                 <section>
-                  <h3 className="set-h">{t('対象サービス')}</h3>
+                  <h3 className="set-h">{t('基本')}</h3>
                   <div className="set-rows">
                     <div {...flashProps('service.name', 'set-row')}>
                       <span className="set-k">{t('名前')}</span>
@@ -6008,6 +6009,28 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         </span>
                       </div>
                     )}
+                    {!project?.appTarget && (
+                      <div {...flashProps('service.map', 'set-row')}>
+                        <span className="set-k">{t('遷移図')}</span>
+                        <span className="s-btns">
+                          <button
+                            data-open-map
+                            disabled={!project}
+                            onClick={() => {
+                              setSettingsOpen(false);
+                              switchMode('map');
+                            }}
+                          >
+                            {t('遷移図を開く')}
+                          </button>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </section>
+                <section>
+                  <h3 className="set-h">{t('アクセス先')}</h3>
+                  <div className="set-rows">
                     {!project?.appTarget && (<>
                     <div {...flashProps('service.url', 'set-row')}>
                       <span className="set-k">URL</span>
@@ -6130,6 +6153,23 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         </span>
                       </div>
                     )}
+                    </>)}
+                    <NetSelectRow
+                      value={config?.net}
+                      disabled={!config || busy}
+                      flash={flashProps}
+                      onImport={(name) => {
+                        setNetImportName(name);
+                        setSettingsTab('vpn');
+                      }}
+                      onChange={(net) => void setProjectNet(net)}
+                    />
+                  </div>
+                </section>
+                <section>
+                  <h3 className="set-h">{t('実行')}</h3>
+                  <div className="set-rows">
+                    {!project?.appTarget && (
                     <div {...flashProps('service.device', 'set-row')}>
                       <span className="set-k">{t('端末')}</span>
                       <span className="set-devices">
@@ -6163,7 +6203,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         })}
                       </span>
                     </div>
-                    </>)}
+                    )}
                     <div {...flashProps('service.trackers', 'set-row')}>
                       <span className="set-k">{t('計測・広告の送信')}</span>
                       <span className="set-devices">
@@ -6201,33 +6241,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         ))}
                       </span>
                     </div>
-                    <NetSelectRow
-                      value={config?.net}
-                      disabled={!config || busy}
-                      flash={flashProps}
-                      onImport={(name) => {
-                        setNetImportName(name);
-                        setSettingsTab('vpn');
-                      }}
-                      onChange={(net) => void setProjectNet(net)}
-                    />
-                    {!project?.appTarget && (
-                      <div {...flashProps('service.map', 'set-row')}>
-                        <span className="set-k">{t('遷移図')}</span>
-                        <span className="s-btns">
-                          <button
-                            data-open-map
-                            disabled={!project}
-                            onClick={() => {
-                              setSettingsOpen(false);
-                              switchMode('map');
-                            }}
-                          >
-                            {t('遷移図を開く')}
-                          </button>
-                        </span>
-                      </div>
-                    )}
                     <div {...flashProps('service.env', 'set-row')}>
                       <span className="set-k">{t('実行環境')}</span>
                       <span className="set-v">
@@ -6242,11 +6255,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     </div>
                   </div>
                 </section>
-              )}
+              </>)}
 
               {settingsTab === 'refs' && (
                 <section>
-                  <h3 className="set-h">{t('参照')}</h3>
                   <ul {...flashProps('refs.list', 'refs')}>
                     {refs.map((r) => (
                       <li key={r.id} className={`ref ${r.available ? '' : 'off'}`}>
@@ -6454,7 +6466,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                 </section>
               )}
 
-              {settingsTab === 'login' && (
+              {settingsTab === 'materials' && (<>
                 <section>
                   <h3 className="set-h">{t('ログイン情報')}</h3>
                   <ul {...flashProps('login.accounts', 'set-list')}>
@@ -6483,9 +6495,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     {t('アカウントの管理へ →')}
                   </button>
                 </section>
-              )}
-
-              {settingsTab === 'secrets' && (
                 <section>
                   <h3 className="set-h">{t('シークレット')}</h3>
                   <ul {...flashProps('secrets.list', 'set-list')}>
@@ -6518,9 +6527,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     <p className="s-hint">{t('OS キーチェーンが使えないため、環境変数 GNOSIS_ECHO_SECRET_<名前> を読みます')}</p>
                   )}
                 </section>
-              )}
-
-              {settingsTab === 'inboxes' && (
                 <section>
                   <h3 className="set-h">{t('受信口')}</h3>
                   <ul {...flashProps('inboxes.list', 'set-list')}>
@@ -6542,7 +6548,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     {t('テストの材料で管理 →')}
                   </button>
                 </section>
-              )}
+              </>)}
 
               {settingsTab === 'triggers' && (
                 <SchedulePanel
@@ -6601,47 +6607,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                 />
               )}
 
-              {settingsTab === 'host' && (
+              {settingsTab === 'browser' && (<>
                 <section>
-                  <h3 className="set-h">{t('この PC の名前')}</h3>
-                  <div className="set-rows">
-                    <div {...flashProps('you.host', 'set-row')}>
-                      <span className="set-k">{t('この PC の名前')}</span>
-                      <span className="conn-form">
-                        <input
-                          className="set-input"
-                          type="text"
-                          value={hostDraft}
-                          placeholder={t('例: 間宮の MacBook')}
-                          spellCheck={false}
-                          onChange={(e) => setHostDraft(e.target.value)}
-                        />
-                        <button
-                          disabled={!identity || hostDraft.trim() === (identity.hostLabel ?? '')}
-                          onClick={() =>
-                            void (async () => {
-                              try {
-                                const me = (await window.echo.setIdentity({ hostLabel: hostDraft })) as IdentityView;
-                                setIdentity(me);
-                                setHostDraft(me.hostLabel ?? '');
-                                setUiError(null);
-                              } catch (e) {
-                                setUiError(e instanceof Error ? e.message : String(e));
-                              }
-                            })()
-                          }
-                        >
-                          {t('保存')}
-                        </button>
-                      </span>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {settingsTab === 'browser' && (
-                <section>
-                  <h3 className="set-h">{t('ブラウザ')}</h3>
                   <div className="set-rows">
                     <div {...flashProps('browser.tabIdle', 'set-row')}>
                       <span className="set-k">{t('使っていないタブを閉じる')}</span>
@@ -6668,13 +6635,44 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         <option value="0">{t('閉じない')}</option>
                       </select>
                     </div>
+                    <div {...flashProps('run.trackers', 'set-row')}>
+                      <span className="set-k">{t('計測・広告の送信')}</span>
+                      <span className="set-devices">
+                        {(
+                          [
+                            ['block', tc('trackers', '止める')],
+                            ['mark', t('GA に印を付けて送る')],
+                            ['send', t('送る')],
+                          ] as const
+                        ).map(([mode, label]) => (
+                          <label key={mode} className="set-check">
+                            <input
+                              type="radio"
+                              name="user-trackers"
+                              checked={userTrackers === mode}
+                              onChange={() =>
+                                void (async () => {
+                                  try {
+                                    setUserTrackers(await window.echo.setTrackers(mode));
+                                    setUiError(null);
+                                  } catch (e) {
+                                    setUiError(e instanceof Error ? e.message : String(e));
+                                  }
+                                })()
+                              }
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </span>
+                    </div>
                   </div>
                 </section>
-              )}
+                <CarrySitesPanel flash={flashProps} />
+              </>)}
 
-              {settingsTab === 'run' && (
+              {settingsTab === 'run' && (<>
                 <section>
-                  <h3 className="set-h">{t('実行')}</h3>
                   <div className="set-rows">
                     <div {...flashProps('run.concurrency', 'set-row')}>
                       <span className="set-k">
@@ -6712,8 +6710,9 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     </div>
                   </div>
                 </section>
-              )}
-              {settingsTab === 'ciHost' && <CiHostPanel flash={flashProps} />}
+                <CiHostPanel flash={flashProps} />
+              </>)}
+
               {settingsTab === 'vpn' && (
                 <NetPanel
                   key={netImportName ?? ''}
@@ -6726,7 +6725,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
               {settingsTab === 'storage' && (
                 <section>
-                  <h3 className="set-h">{t('保存容量')}</h3>
                   <div className="set-rows">
                     <div {...flashProps('storage.quota', 'set-row')}>
                       <span className="set-k">{t('実行記録の保存上限')}</span>
@@ -6824,16 +6822,14 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
               {settingsTab === 'shortcuts' && (
                 <section {...flashProps('shortcuts.table', '')}>
-                  <h3 className="set-h">{t('ショートカット')}</h3>
                   <ShortcutTable os={OS} />
                 </section>
               )}
 
-              {settingsTab === 'account' && (
+              {settingsTab === 'general' && (
                 <>
-                  <SignInPanel flash={flashProps} project={project ? { path: project.path, name: project.name } : null} />
                   <section>
-                    <h3 className="set-h">{t('あなたの名前')}</h3>
+                    <h3 className="set-h">{t('実行記録に残す名前')}</h3>
                     <div className="set-rows">
                       <div {...flashProps('you.name', 'set-row')}>
                         <span className="set-k">{t('あなたの名前')}</span>
@@ -6854,6 +6850,36 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                                   const me = (await window.echo.setIdentity({ name: nameDraft })) as IdentityView;
                                   setIdentity(me);
                                   setNameDraft(me.name ?? '');
+                                  setUiError(null);
+                                } catch (e) {
+                                  setUiError(e instanceof Error ? e.message : String(e));
+                                }
+                              })()
+                            }
+                          >
+                            {t('保存')}
+                          </button>
+                        </span>
+                      </div>
+                      <div {...flashProps('you.host', 'set-row')}>
+                        <span className="set-k">{t('この PC の名前')}</span>
+                        <span className="conn-form">
+                          <input
+                            className="set-input"
+                            type="text"
+                            value={hostDraft}
+                            placeholder={t('例: 開発用の MacBook')}
+                            spellCheck={false}
+                            onChange={(e) => setHostDraft(e.target.value)}
+                          />
+                          <button
+                            disabled={!identity || hostDraft.trim() === (identity.hostLabel ?? '')}
+                            onClick={() =>
+                              void (async () => {
+                                try {
+                                  const me = (await window.echo.setIdentity({ hostLabel: hostDraft })) as IdentityView;
+                                  setIdentity(me);
+                                  setHostDraft(me.hostLabel ?? '');
                                   setUiError(null);
                                 } catch (e) {
                                   setUiError(e instanceof Error ? e.message : String(e));
@@ -6934,44 +6960,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                       ))}
                     </div>
                   </section>
-                  <section>
-                    <h3 className="set-h">{t('ブラウザ')}</h3>
-                    <div className="set-rows">
-                      <div {...flashProps('run.trackers', 'set-row')}>
-                        <span className="set-k">{t('計測・広告の送信')}</span>
-                        <span className="set-devices">
-                          {(
-                            [
-                              ['block', tc('trackers', '止める')],
-                              ['mark', t('GA に印を付けて送る')],
-                              ['send', t('送る')],
-                            ] as const
-                          ).map(([mode, label]) => (
-                            <label key={mode} className="set-check">
-                              <input
-                                type="radio"
-                                name="user-trackers"
-                                checked={userTrackers === mode}
-                                onChange={() =>
-                                  void (async () => {
-                                    try {
-                                      setUserTrackers(await window.echo.setTrackers(mode));
-                                      setUiError(null);
-                                    } catch (e) {
-                                      setUiError(e instanceof Error ? e.message : String(e));
-                                    }
-                                  })()
-                                }
-                              />
-                              {label}
-                            </label>
-                          ))}
-                        </span>
-                      </div>
-                    </div>
-                  </section>
-                  <CarrySitesPanel flash={flashProps} />
                 </>
+              )}
+
+              {settingsTab === 'account' && (
+                <SignInPanel flash={flashProps} project={project ? { path: project.path, name: project.name } : null} />
               )}
 
               {settingsTab === 'connections' && <>
@@ -6998,7 +6991,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
               {settingsTab === 'cli' && (
                 <section {...flashProps('cli.install', '')}>
-                  <h3 className="set-h">{t('コマンドライン')}</h3>
                   {cliInfo && !cliInfo.supported && <p className="s-hint">{cliInfo.reason}</p>}
                   {cliInfo?.supported && (
                     <div className="set-rows">
@@ -7058,6 +7050,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                   onCrash={(on) => void chooseCrashReports(on)}
                 />
               )}
+              </div>
+              </div>
             </div>
           </div>
         </div>

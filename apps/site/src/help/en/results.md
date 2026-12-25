@@ -30,7 +30,7 @@ Each row in the list shows **Running / Needs Action / Queued / Passed / Failed /
 
 When a person's input is needed, such as a two-step verification code, the test stops with **Needs Action**. → [Stopped at "Needs Action"](/en/help/waiting/)
 
-When you're not looking at the app, OS notifications appear when a test needs action and when **Run All** finishes. You can turn notifications and their sound on or off with **Notify When Action Is Needed** and **Notify When Finished** under **Settings → Account**.
+When you're not looking at the app, OS notifications appear when a test needs action and when **Run All** finishes. You can turn notifications and their sound on or off with **Notify When Action Is Needed** and **Notify When Finished** under **Settings → General**.
 
 ## Try other devices and conditions
 

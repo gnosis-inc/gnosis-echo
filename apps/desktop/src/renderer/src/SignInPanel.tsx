@@ -70,7 +70,6 @@ export function SignInPanel({ flash, project }: { flash: (id: string, base: stri
   );
   return (
     <section>
-      <h3 className="set-h">{t('サインイン')}</h3>
       <div className="set-rows">
         {accounts.length === 0 ? (
           <div {...flash('signin.account', 'set-row')}>

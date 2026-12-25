@@ -1,7 +1,7 @@
 // 設定検索のテスト。lib/ を tsc で out-test/ に出してから読む。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETTINGS_ITEMS, SETTINGS_TABS, searchSettings } from '../out-test/settings-search.js';
+import { SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, searchSettings } from '../out-test/settings-search.js';
 import { highlightRanges, scoreFields } from '../out-test/search.js';
 
 test('定義: id が重複せず、タブは既知のもの', () => {
@@ -9,6 +9,21 @@ test('定義: id が重複せず、タブは既知のもの', () => {
   assert.equal(new Set(ids).size, ids.length);
   const tabs = new Set(SETTINGS_TABS.map((t) => t.key));
   for (const i of SETTINGS_ITEMS) assert.ok(tabs.has(i.tab), i.id);
+});
+
+test('左の並び: どの分類もまとまりのどれかに入り、検索から開ける項目を持つ', () => {
+  for (const s of SETTINGS_SECTIONS) assert.ok(SETTINGS_TABS.some((t) => t.section === s), s);
+  for (const t of SETTINGS_TABS) {
+    assert.ok(SETTINGS_SECTIONS.includes(t.section), t.key);
+    assert.ok(SETTINGS_ITEMS.some((i) => i.tab === t.key), t.key);
+  }
+});
+
+test('まとめた分類: 前の分類の名前でも移った先に当たる（#1648）', () => {
+  for (const [query, id, tab] of [['この PC の名前', 'you.host', 'general'], ['画面の言語', 'language.ui', 'general'], ['シークレット', 'secrets.list', 'materials'], ['受信口', 'inboxes.list', 'materials'], ['手元の CI', 'ciHost.pause', 'run'], ['共通のログイン', 'logins.carry', 'browser']]) {
+    const hit = searchSettings(query).hits.find((h) => h.item.id === id);
+    assert.equal(hit?.item.tab, tab, query);
+  }
 });
 
 test('空の問い合わせは何も返さない', () => {

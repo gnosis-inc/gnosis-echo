@@ -17,7 +17,7 @@ echo is a desktop app (the app, command and downloads are named gnosis-echo; thi
 | macOS | macOS 13 (Ventura) or later, Apple Silicon (M1 or later) | `.dmg` (recommended) / `.zip` |
 | Windows | Windows 10 / 11 (x64) | Installer `.exe` (recommended) / portable `.exe` |
 
-Intel Macs and Linux are not supported (on Linux CI you can use just the CLI without the app; see "Use in CI (Linux)" in [Use from the CLI and LLMs](/en/help/cli/)). echo tests web apps that open in the bundled Chromium. The app and the CLI are available in Japanese and English, chosen from the OS language (change it under **Settings → Account → Display Language**).
+Intel Macs and Linux are not supported (on Linux CI you can use just the CLI without the app; see "Use in CI (Linux)" in [Use from the CLI and LLMs](/en/help/cli/)). echo tests web apps that open in the bundled Chromium. The app and the CLI are available in Japanese and English, chosen from the OS language (change it under **Settings → General → Display Language**).
 
 ## Hardware requirements
 

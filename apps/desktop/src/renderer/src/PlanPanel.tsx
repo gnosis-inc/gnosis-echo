@@ -107,7 +107,6 @@ export function PlanPanel({ flash, workspace }: { flash: (id: string, base: stri
   const c = view?.credits ?? null;
   return (
     <section>
-      <h3 className="set-h">{t('プラン')}</h3>
       <div className="set-rows">
         {view && ws && (
           <div {...flash('plan.workspace', 'set-row')}>

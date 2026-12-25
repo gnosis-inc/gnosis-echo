@@ -14,7 +14,7 @@ In echo, you set up a "test target" for each service you test. If you already ha
 
 Choose **+** (Add Test Target) in the strip at the left edge of the screen and enter the URL of the service to test. The URL of the page you were viewing in the browser is filled in for you. The test target is created inside the app's data.
 
-The test target's name, URL, references, login info, secrets and triggers can be changed under **Test Target Settings** (**Target Service**, **References**, **Login Info**, **Secrets**, **Triggers**) in the settings, opened with the **gear** to the right of the test target's name in the left panel, **Settings…** in the test target's right-click menu, or <kbd>⌘,</kbd> (on Windows, <kbd>Ctrl+,</kbd>).
+The test target's name, URL, references, login info, secrets and triggers can be changed under **Test Target Settings** (**Target Service**, **References**, **Logins, Secrets & Inboxes**, **Triggers**) in the settings, opened with the **gear** to the right of the test target's name in the left panel, **Settings…** in the test target's right-click menu, or <kbd>⌘,</kbd> (on Windows, <kbd>Ctrl+,</kbd>).
 
 To keep tests in the target service's repository, choose **Import from Repository** on the same screen. If you are connected to GitHub or GitLab, you can pick from your repositories; if not, you can connect right on that screen. You can also paste a URL, or choose a folder with **From a Folder on This Computer…**. echo looks for `echo-test/` in the repository and creates it if there is none. If a screen appears asking you to choose a target in a monorepo, choose the app you want to test.
 

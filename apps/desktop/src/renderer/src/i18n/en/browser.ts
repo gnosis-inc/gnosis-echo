@@ -202,7 +202,7 @@ export default {
   '認証アプリの鍵': 'Authenticator key',
   '入れる': 'Set',
 
-  // 設定 → アカウント → 共通のログイン（CarrySitesPanel）
+  // 設定 → ブラウザ → 共通のログイン（CarrySitesPanel）
   '共通のログイン': 'Shared Logins',
   'ログイン': 'Sign-in',
   'SNS': 'Social',

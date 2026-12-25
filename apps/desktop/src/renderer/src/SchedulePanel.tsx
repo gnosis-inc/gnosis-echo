@@ -175,7 +175,6 @@ export function SchedulePanel(p: {
 
   return (
     <section>
-      <h3 className="set-h">{t('きっかけ')}</h3>
       <ul {...p.rowProps('triggers.list', 'set-list')}>
         {commit && (
           <li className="set-row sched-row">

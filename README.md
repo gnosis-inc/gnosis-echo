@@ -58,7 +58,7 @@ echo は、開発中の Web アプリの変更を確かめるための、macOS /
 | スペック | 最低 メモリ 8GB・CPU 2 コア、推奨 メモリ 16GB・CPU 4 コア以上（[詳細](https://gnosis-echo.com/help/install/)） |
 | テストの対象 | 同梱の Chromium で開ける Web アプリ。スマホの画面は端末エミュレーションで試せます |
 | 使える AI | Anthropic（Claude）、OpenAI、Azure OpenAI、OpenAI 互換の API、ChatGPT プラン（Plus / Pro） |
-| 画面と CLI の言語 | 日本語 / 英語（OS の言語に合わせ、「設定 → アカウント → 画面の言語」で変更） |
+| 画面と CLI の言語 | 日本語 / 英語（OS の言語に合わせ、「設定 → 一般 → 画面の言語」で変更） |
 | データの置き場所 | 録画とログイン情報は PC に保存。echo アカウントにサインインすると、ログイン情報は承認した自分の端末どうしで暗号化して共有します（「設定 → アカウント」で外せます）。AI を使うと、依頼文・添付・必要な画面の情報が選んだ提供元に送られます（[詳細](https://gnosis-echo.com/help/data-location/)） |
 
 アプリ名・コマンド名・配布物は **gnosis-echo**、文中では **echo** と呼びます。
