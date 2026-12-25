@@ -22,6 +22,7 @@ import { actOnProjectTask, createProjectTask, listProjectTasks, setForgeFixture 
 import { parseNewTask, parseTaskAction, taskBoardUrl, type TaskItem } from './review/tasks';
 import { reviewImpactContext, impactPath } from './review/impact';
 import { waitForLook } from './review/look-login';
+import { AheadShots } from './browser/ahead-shots';
 import { isHumanOnlyTab } from './browser/human-only-tabs';
 import { reviewTestResults } from './review/test-results';
 import { parseReviewPr } from './review/github';
@@ -1959,6 +1960,8 @@ function buildMenu(): void {
             if (url) clipboard.writeText(url);
           },
         },
+        // マウスも焦点もページに置いたまま写す（重ねている間だけ出るメニューも残る。#1664）。キーは ⌘D と同じくページが先で、使わなかったときだけ受ける（browser:issue-key）。echo の画面に焦点があるときは renderer が拾う
+        { label: t('Issue を書く'), accelerator: 'Shift+CmdOrCtrl+S', registerAccelerator: false, click: () => sendMenuAction({ type: 'write-issue' }) },
         { label: t('印刷…'), accelerator: 'CmdOrCtrl+P', click: () => shownBrowser()?.print() },
         // 開け閉めの切り替え（右の欄で開発者ツールを出していれば前のタブに戻す。renderer が決める）
         {
@@ -6372,8 +6375,22 @@ function registerIpc(): void {
   ipcMain.handle('git:issue', async (_e, input: { title: string; body: string }): Promise<IssueOpened> =>
     createIssueAndOpen(needProject(), String(input?.title ?? ''), String(input?.body ?? '')),
   );
+  // 押すとページから焦点が外れてメニューなどが閉じるので、ボタンに重ねている間に先に撮っておく（#1664）。焦点があるのは見えているページのうち 1 つだけ
+  const issueAhead = new AheadShots(() => {
+    const focused = webContents.getFocusedWebContents();
+    const h = (['a', 'b'] as const).map((id) => panes.host(id)).find((x) => x?.shownBounds() && focused && x.pageContents() === focused) ?? issueAheadHost;
+    issueAheadHost = h;
+    if (!h?.shownBounds()) return null;
+    return { key: () => issueShotKey(h), focused: () => h.pageContents()?.isFocused() === true, shoot: () => h.screenshot() };
+  });
+  ipcMain.on('issue:ahead', (_e, on: unknown) => {
+    issueAheadHost = null;
+    if (on === true) issueAhead.start();
+    else issueAhead.stop();
+  });
   // 右上の「Issue」: いま見ているテスト先のページを写す（窓の写しにはページ＝native の view が写らないので、ページを別に撮る。並べ方は renderer）
   ipcMain.handle('issue:capture', async (): Promise<IssueCapture> => {
+    const ahead = await issueAhead.take();
     const p = currentProject();
     if (!p) throw new Error(t('テスト先を開いていません'));
     const w = win;
@@ -6396,7 +6413,7 @@ function registerIpc(): void {
     let skipped = false;
     for (const { h, rect } of shown) {
       // 認証アプリの鍵が出ているページは撮らない（そのページの所は空けたまま）
-      const page = await h.screenshot().catch(() => null);
+      const page = ahead?.key === issueShotKey(h) ? ahead.shot : await h.screenshot().catch(() => null);
       if (page) pages.push({ shot: page, rect: { ...rect, x: rect.x - left, y: rect.y - top }, url: redactNetUrl(h.state().url) });
       else skipped = true;
     }
@@ -6520,6 +6537,11 @@ function registerIpc(): void {
     const host = panes.ownerOf(e.sender);
     const sp = host ? panes.paneOf(host) : null;
     if (sp) addShownFavorite?.(paneIdOf(sp));
+  });
+  // ページに焦点があるときの ⇧⌘S（⌘D と同じく、ページが使わなかった本物のキーだけ）。見えているタブからだけ受ける
+  ipcMain.on('browser:issue-key', (e) => {
+    const host = panes.ownerOf(e.sender);
+    if (host?.shownBounds() && host.pageContents() === e.sender) sendMenuAction({ type: 'write-issue' });
   });
   ipcMain.on('browser:login-screen', (e, shown: unknown) => {
     panes.ownerOf(e.sender)?.loginScreenFromPage(e.sender, shown);
@@ -8823,6 +8845,10 @@ type IssueCapture = {
   requests: BrowserLog[];
   repo: string | null;
 };
+/** Issue の先に撮った写しが、いまの画面のものか（タブ・URL・枠の大きさ） */
+const issueShotKey = (h: BrowserHost) => JSON.stringify([h.activeTabId, h.state().url, h.shownBounds()]);
+/** 先に撮っているページ（焦点が外れた後も同じページを指す） */
+let issueAheadHost: BrowserHost | null = null;
 /** Issue に添える console・通信の失敗をさかのぼる長さと、種類ごとの上限 */
 const ISSUE_LOG_MS = 15 * 60_000;
 const ISSUE_LOG_MAX = 50;
