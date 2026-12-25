@@ -1212,11 +1212,17 @@ export class SessionPane {
     for (const [k, h] of this.hosts) h.setVisible(visible && !this.covered && !this.suspended && k === this.activeKey);
   }
 
+  /** cover の頼みの番号。写しを待つ間に次の頼みが来たら、前の頼みでは隠さない */
+  private coverSeq = 0;
+
   /** 枠の DOM をページの上に出す間、view を隠す。隠す前の写し（JPEG の data URL）を返す */
   async cover(on: boolean): Promise<string | null> {
+    const seq = ++this.coverSeq;
     const shot = on && !this.covered ? await this.screenshot().catch(() => null) : null;
+    // 写しを撮る間に外された（URL 欄に打ってすぐ Enter・更新）: いま隠すと、外す頼みはもう来ないのでページが消えたままになる
+    if (seq !== this.coverSeq) return shot;
     this.covered = on;
-    this.host?.setVisible(this.visible && !on);
+    this.host?.setVisible(this.visible && !on && !this.suspended);
     return shot;
   }
 
