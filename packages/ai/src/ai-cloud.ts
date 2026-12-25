@@ -3,6 +3,7 @@ import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 import { JWT, UserRefreshClient, type AuthClient } from 'google-auth-library';
 import { ChatCompletionsProvider } from './ai-chat-completions.ts';
 import { ClaudeProvider } from './ai-claude.ts';
+import { awsRoleCredentials, isAwsRole, parseAwsRole } from './ai-google-aws.ts';
 import { AI_TIMEOUT_MS, type AiProvider, type UsageSink } from './ai-provider.ts';
 import { t } from './i18n.ts';
 
@@ -107,22 +108,32 @@ function googleClient(json: string, f: typeof fetch): AuthClient {
   return new UserRefreshClient({ clientId: k.client_id, clientSecret: k.client_secret, refreshToken: k.refresh_token, transporterOptions });
 }
 
-type CloudOptions = { label: string; apiKey: string; model: string; endpoint: string; fetch?: typeof fetch; onUsage?: UsageSink };
+type CloudOptions = { label: string; apiKey: string; model: string; endpoint: string; fetch?: typeof fetch; onUsage?: UsageSink; googleToken?: () => Promise<string> };
 
 /** 転送（3xx）には従わない（キーと本文を別の送り先へ渡さない） */
 const noRedirect = (f: typeof fetch): typeof fetch => ((input: Parameters<typeof fetch>[0], init?: RequestInit) => f(input, { ...init, redirect: 'error' })) as typeof fetch;
 
-/** apiKey: Bedrock の API キー（AWS_BEARER_TOKEN_BEDROCK に入れる値） */
+/** apiKey: Bedrock の API キー（AWS_BEARER_TOKEN_BEDROCK に入れる値）か、ロールの設定の JSON（ai-google-aws.ts） */
 export function bedrockProvider(o: CloudOptions): AiProvider {
   checkBedrockModel(o.model);
   const baseURL = bedrockEndpoint(o.endpoint);
+  const region = BEDROCK_HOST.exec(hostOf(baseURL))![1]!;
+  const f = noRedirect(o.fetch ?? fetch);
+  const role = isAwsRole(o.apiKey) ? parseAwsRole(o.apiKey) : null;
   const client = new AnthropicBedrock({
-    apiKey: o.apiKey,
-    awsRegion: BEDROCK_HOST.exec(hostOf(baseURL))![1]!,
+    // ロールのときの null は「環境変数のキーも使わず、もらった権限で署名する」
+    apiKey: role ? null : o.apiKey,
+    ...(role && {
+      providerChainResolver: async () => {
+        const creds = await awsRoleCredentials(role, region, { fetch: f, token: o.googleToken });
+        return async () => creds;
+      },
+    }),
+    awsRegion: region,
     baseURL,
     timeout: AI_TIMEOUT_MS,
     maxRetries: 1,
-    fetch: noRedirect(o.fetch ?? fetch),
+    fetch: f,
   });
   return new ClaudeProvider({ label: o.label, model: o.model, client, onUsage: o.onUsage });
 }

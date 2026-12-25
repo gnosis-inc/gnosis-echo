@@ -503,6 +503,7 @@ ANTHROPIC_API_KEY=… gnosis-echo app ai models --kind anthropic --key-env ANTHR
 gnosis-echo app ai add --kind anthropic --key-env ANTHROPIC_API_KEY [--label 名前] [--model モデル]
 gnosis-echo app ai add --kind azure --endpoint https://xxx.openai.azure.com --model <デプロイ名> --key-stdin < key.txt
 gnosis-echo app ai add --kind bedrock --endpoint ap-northeast-1 --model jp.anthropic.claude-opus-5-5 --key-stdin < key.txt   # Bedrock の API キー。Claude だけ
+gnosis-echo app ai add --kind bedrock --endpoint ap-northeast-1 --model jp.anthropic.claude-opus-5-5 --key-stdin < role.json  # キーを持たず、gcloud のログインで AWS のロールに入る（下）
 gnosis-echo app ai add --kind vertex --endpoint <プロジェクト ID>/global --model claude-opus-5-5 --key-stdin < key.json      # サービスアカウントのキーか gcloud の ADC の JSON。Claude と Gemini
 gnosis-echo app ai edit <接続> --model <モデル>       # キーを省けば今のまま
 gnosis-echo app ai test <接続>                     # 試す（下書きのまま試すなら --kind … と鍵）
@@ -512,6 +513,16 @@ gnosis-echo app ai fallback [on|off]              # 上限に達したら次の�
 ```
 
 画面の設定と同じ処理（`apps/desktop/src/main/index.ts` の `saveAiConnectionNow` などを画面の IPC と共用）。キーはコマンドの行に書かせない（シェルの履歴に残る）ので、環境変数の名前か標準入力で受け取る。edit・test で省いた項目は今の値のまま。エンドポイントや種類を変えるときはキーも入れ直す（保存済みのキーを新しい送り先へ送らない）。ChatGPT プランはブラウザでのログインが要るので画面で足す（足した後の一覧・既定・削除は CLI でもできる）。MCP では `app_ai`（`apiKey` を直接渡せる）。
+
+Bedrock は、長期の API キーの代わりに、どの AWS のロールに入るかを書いた JSON をキーとして渡せる（画面でもキーの欄に貼る）。
+
+```json
+{ "type": "google_aws_role", "service_account": "echo@my-project.iam.gserviceaccount.com", "role_arn": "arn:aws:iam::123456789012:role/echo-bedrock", "audience": "echo-bedrock" }
+```
+
+- 呼ぶときに、その PC の `gcloud` のログインでサービスアカウントの身元証明（ID トークン）をもらい、`AssumeRoleWithWebIdentity` でロールに入る。権限は 1 時間で切れ、切れる前に取り直す。JSON に秘密は無く、Google のログインは echo に保存しない
+- 要るもの: PC の Google Cloud CLI と `gcloud auth login`、そのアカウントへのサービスアカウントの `roles/iam.serviceAccountOpenIdTokenCreator`、ロールの信頼ポリシー（`accounts.google.com` の `sub`・`aud` = サービスアカウントの uniqueId、`oaud` = `audience`）
+- `gcloud` が無い CI では使えない。CI では Bedrock の API キーを使う
 
 ### app settings（この PC の設定）
 
