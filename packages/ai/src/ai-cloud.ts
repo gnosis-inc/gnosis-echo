@@ -113,6 +113,17 @@ type CloudOptions = { label: string; apiKey: string; model: string; endpoint: st
 /** 転送（3xx）には従わない（キーと本文を別の送り先へ渡さない） */
 const noRedirect = (f: typeof fetch): typeof fetch => ((input: Parameters<typeof fetch>[0], init?: RequestInit) => f(input, { ...init, redirect: 'error' })) as typeof fetch;
 
+/**
+ * AWS の署名が付ける host ヘッダーを外す。アプリの fetch（Electron の net.fetch）は host を自分で付け、
+ * 渡されると送らずに断る（net::ERR_INVALID_ARGUMENT）。送り先の URL から付く値は署名したものと同じ
+ */
+const withoutHost = (f: typeof fetch): typeof fetch =>
+  ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.delete('host');
+    return f(input, { ...init, headers });
+  }) as typeof fetch;
+
 /** apiKey: Bedrock の API キー（AWS_BEARER_TOKEN_BEDROCK に入れる値）か、ロールの設定の JSON（ai-google-aws.ts） */
 export function bedrockProvider(o: CloudOptions): AiProvider {
   checkBedrockModel(o.model);
@@ -133,7 +144,7 @@ export function bedrockProvider(o: CloudOptions): AiProvider {
     baseURL,
     timeout: AI_TIMEOUT_MS,
     maxRetries: 1,
-    fetch: f,
+    fetch: role ? withoutHost(f) : f,
   });
   return new ClaudeProvider({ label: o.label, model: o.model, client, onUsage: o.onUsage });
 }
