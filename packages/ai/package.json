@@ -12,11 +12,11 @@
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.4.0",
-    "@anthropic-ai/sdk": "^1.22.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "@anthropic-ai/vertex-sdk": "^1.2.2",
     "@gnosis-echo/core": "*",
     "google-auth-library": "^10.9.1",
-    "openai": "^7.77.0",
+    "openai": "^7.80.0",
     "yaml": "^2.6.1"
   },
   "devDependencies": {
