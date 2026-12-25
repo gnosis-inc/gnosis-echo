@@ -19,6 +19,15 @@ import (
 // DefaultReady はコマンドの SOCKS が開くのを待つ長さ（秒。IAP・SSH の認証に数十秒かかることがある）。
 const DefaultReady = 60
 
+// コマンドが標準エラーに途中経過を出している間は、ready を過ぎても待つ（認証のやり直しなどの途中で止めると、
+// 起動し直すたびに認証も最初からになって終わらない。コマンドが最後に出す直し方も見せられない）。
+const (
+	// outputGrace は最後の出力から、次の出力か SOCKS を待つ長さ。
+	outputGrace = 90 * time.Second
+	// MaxOutputWait は出力が続くときに、起動から待つ上限（ready のほうが長ければ ready）。core の net-relay.ts の MAX_OUTPUT_WAIT_S と同じ。
+	MaxOutputWait = 180 * time.Second
+)
+
 // PortPlaceholder は Config.Command の中で、echo-net が選んだ空きポートに置き換える文字。
 const PortPlaceholder = "{port}"
 
@@ -29,6 +38,7 @@ type Command struct {
 	argv   []string
 	direct map[string]bool
 	ready  time.Duration
+	grace  time.Duration
 	local  net.Dialer
 
 	// spawn は起動し直しを 1 つずつにする（待つ間も Ready・Dial が止まらないよう、状態の mu とは分ける）
@@ -62,7 +72,11 @@ func StartCommand(cfg Config) (*Command, error) {
 	if ready <= 0 {
 		ready = DefaultReady
 	}
-	c := &Command{argv: cfg.Command, direct: map[string]bool{}, ready: time.Duration(ready) * time.Second, local: net.Dialer{Timeout: 30 * time.Second}}
+	grace := cfg.OutputGrace
+	if grace <= 0 {
+		grace = outputGrace
+	}
+	c := &Command{argv: cfg.Command, direct: map[string]bool{}, ready: time.Duration(ready) * time.Second, grace: grace, local: net.Dialer{Timeout: 30 * time.Second}}
 	for _, h := range cfg.Direct {
 		c.direct[normalHost(h)] = true
 	}
@@ -166,16 +180,16 @@ func (c *Command) launch() error {
 		return errors.New("中継は止まっています")
 	}
 
-	deadline := time.Now().Add(c.ready)
+	started := time.Now()
 	for !accepting(port) {
 		select {
 		case <-ended:
 			return fmt.Errorf("コマンド（%s）が SOCKS を開く前に終わりました（%s）%s", c.Program(), cmd.ProcessState, stderr.suffix())
 		case <-time.After(200 * time.Millisecond):
 		}
-		if time.Now().After(deadline) {
+		if time.Now().After(c.deadline(started, stderr.lastWrite())) {
 			stopGroup(cmd, ended)
-			return fmt.Errorf("コマンド（%s）が %d 秒たっても SOCKS を開きません%s", c.Program(), int(c.ready.Seconds()), stderr.suffix())
+			return fmt.Errorf("コマンド（%s）が %d 秒たっても SOCKS を開きません%s", c.Program(), int(time.Since(started).Seconds()), stderr.suffix())
 		}
 	}
 	c.mu.Lock()
@@ -188,6 +202,22 @@ func (c *Command) launch() error {
 	c.gen++
 	c.failed = nil
 	return nil
+}
+
+// deadline は SOCKS を待つのをやめる時刻。wrote はコマンドが最後に標準エラーへ書いた時刻（まだなら zero）。
+func (c *Command) deadline(started, wrote time.Time) time.Time {
+	ready := started.Add(c.ready)
+	if wrote.IsZero() {
+		return ready
+	}
+	until := wrote.Add(c.grace)
+	if limit := started.Add(MaxOutputWait); until.After(limit) {
+		until = limit
+	}
+	if until.After(ready) {
+		return until
+	}
+	return ready
 }
 
 func (c *Command) current() (port, gen int, alive bool) {
@@ -317,16 +347,25 @@ type tail struct {
 	mu  sync.Mutex
 	max int
 	buf []byte
+	at  time.Time
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.at = time.Now()
 	t.buf = append(t.buf, p...)
 	if len(t.buf) > t.max {
 		t.buf = t.buf[len(t.buf)-t.max:]
 	}
 	return len(p), nil
+}
+
+// lastWrite は最後に書かれた時刻（まだなら zero）。
+func (t *tail) lastWrite() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.at
 }
 
 // suffix は末尾の数行（300 文字まで）を「: 」付きで返す。無ければ空。
