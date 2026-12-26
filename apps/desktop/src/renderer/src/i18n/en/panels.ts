@@ -436,6 +436,8 @@ export default {
   "認証アプリの鍵が出ているページは写していません": "Pages showing an authenticator key were not captured",
   "作成画面を開きました。写しはクリップボードに入っているので貼り付けてください": "Opened the new-issue page. The screenshot is on the clipboard, so paste it in",
   "作成画面を開きました": "Opened the new-issue page",
+  "本文は長いので一部を省きました": "The description was too long, so part of it was left out",
+  "本文の全文をコピー": "Copy full description",
   "送っています…": "Sending…",
   "Issue を出す": "Submit issue",
   "担当者": "Assignee",

@@ -1299,6 +1299,8 @@ export type CreateIssueResult = {
   masked: number;
   /** 頼んだのに付かなかった担当者・ラベルなど（権限が足りないときなど）。全部付いたら無い */
   dropped?: string[];
+  /** 作る画面の URL に本文が入り切らず一部を省いたときの、省く前の全文（秘密らしい値は伏せてある）。省いていなければ無い */
+  fullBody?: string;
 };
 
 /** API で Issue を作る */
@@ -1423,14 +1425,39 @@ export async function gitIssueOptions(
   return withRecentUse(h, token, await issueOptionsViaApi(h, token, send), send);
 }
 
+/** 作成画面の URL の長さの上限。長すぎる URL はブラウザ・サーバーが受け付けない */
+const ISSUE_URL_MAX = 7000;
+
+/**
+ * 作成画面の URL に入る本文を選ぶ。candidates は長い順で、初めて入ったものを使う。どれも入らなければ、一番短いものを入る所で切る。
+ * 題だけの画面は開かない（何が起きたのかが届かない。#1668）
+ */
+function issueFormUrl(urlOf: (body: string) => string | null, candidates: string[]): { url: string | null; cut: boolean } {
+  const fits = (body: string) => (urlOf(body)?.length ?? 0) <= ISSUE_URL_MAX;
+  const at = candidates.findIndex(fits);
+  if (at >= 0) return { url: urlOf(candidates[at]), cut: at > 0 };
+  // 文字の途中（サロゲートペア）で切ると URL にできないので、文字の単位で数える
+  const chars = [...candidates[candidates.length - 1]];
+  const head = (n: number) => `${chars.slice(0, n).join('').trimEnd()}\n\n${t('（入り切らないため、ここから先を省きました）')}`;
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(head(mid))) lo = mid;
+    else hi = mid - 1;
+  }
+  return { url: urlOf(lo > 0 ? head(lo) : ''), cut: true };
+}
+
 /**
  * 開いているプロジェクトの push 先のリポジトリに Issue を作る。
  * 作れないとき（ログインが無い・権限が無い・GitHub/GitLab 以外）は state: 'manual' で作成画面の URL を返す。
  * fields の名前がリポジトリに無いときは、何も作らずに候補を添えて投げる。
+ * shorter は body が作成画面の URL に入り切らないときに代わりに使う短い版（長い順）。API で作るときは使わない。
  */
 export async function gitCreateIssue(
   projectRoot: string,
-  issue: { title: string; body?: string; image?: IssueImage; images?: IssueImage[]; fields?: IssueFields },
+  issue: { title: string; body?: string; shorter?: string[]; image?: IssueImage; images?: IssueImage[]; fields?: IssueFields },
   fetchImpl?: FetchLike,
   uploadFetch?: UploadFetchLike,
   /** そのホストへの送り方（glab に設定したプロキシなど）。呼んだ側が決める。無ければ普通の fetch */
@@ -1452,18 +1479,17 @@ export async function gitCreateIssue(
     const url = issueUrl(redactCredentials(remoteUrl), title, `${text}${forUrl.body}`, kind);
     return url && `${url}${forUrl.query}`;
   };
-  const manual = formUrl(body);
-  // 長すぎる URL はブラウザ・サーバーが受け付けないので、そのときは題（と担当者など）だけ入れる
-  const manualUrl = manual && manual.length > 7000 ? formUrl('') : manual;
+  const form = issueFormUrl(formUrl, [body, ...(issue.shorter ?? []).map((x) => maskSecrets(x.trim()).text)]);
+  const manual = { state: 'manual' as const, url: form.url, masked, ...(form.cut ? { fullBody: body } : {}) };
   const h = prHostOf(remoteUrl, kind);
-  if (!h) return { state: 'manual', url: manualUrl, masked, reason: t('GitHub・GitLab 以外のリモートなので、Issue はリモートのサイトで作ってください') };
+  if (!h) return { ...manual, reason: t('GitHub・GitLab 以外のリモートなので、Issue はリモートのサイトで作ってください') };
   const root = await requireRoot(projectRoot);
   const token = await tokenFor(root, h);
   if (!token) {
     const how = h.kind === 'github' ? t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください') : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
-    return { state: 'manual', url: manualUrl, masked, reason: t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how }) };
+    return { ...manual, reason: t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how }) };
   }
-  const manualBecause = (e: unknown): CreateIssueResult => ({ state: 'manual', url: manualUrl, masked, reason: e instanceof Error ? e.message : String(e) });
+  const manualBecause = (e: unknown): CreateIssueResult => ({ ...manual, reason: e instanceof Error ? e.message : String(e) });
   let net: { fetchImpl: FetchLike; uploadFetch: UploadFetchLike } | null;
   let options: IssueOptions | null;
   try {

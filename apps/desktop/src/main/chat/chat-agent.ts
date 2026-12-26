@@ -794,7 +794,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
           const r = await gitCreateIssue(deps.projectRoot, { title: String(i.title ?? ''), body: typeof i.body === 'string' ? i.body : '', fields }, undefined, undefined, forgeNetFor);
           if (r.state === 'manual') {
             deps.sink.did(t('Issue は作れませんでした: {reason}', { reason: r.reason ?? '' }), false, r.url ?? undefined);
-            return `❌ ${t('Issue を作れませんでした: {reason}', { reason: r.reason ?? '' })}` + (r.url ? t('。Issue を作る画面: {url}', { url: r.url }) : '');
+            return `❌ ${t('Issue を作れませんでした: {reason}', { reason: r.reason ?? '' })}` + (r.url ? t('。Issue を作る画面: {url}', { url: r.url }) : '') + (r.fullBody ? t('（本文は長いので、作る画面では一部を省いた）') : '');
           }
           deps.sink.did(r.number ? t('Issue #{n} を作りました', { n: r.number }) : t('Issue を作りました'), true, r.url ?? undefined);
           return `✅ ${t('Issue を作りました')}: ${r.url}${r.dropped ? t('（付けられませんでした: {list}）', { list: r.dropped.join(', ') }) : ''}`;

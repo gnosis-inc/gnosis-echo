@@ -861,7 +861,7 @@ gnosis-echo git commit --message "古い形の操作を消す"  # プロジェ�
 gnosis-echo git push --json                       # { branch, pullRequestUrl }
 gnosis-echo git pr --title "古い形の操作を消す" --body "- …" --json  # { branch, state, url, reason? }
 gnosis-echo git issue --options --json            # 選べる { assignees, labels, milestones, types }
-gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --json  # { state, url, number, reason?, dropped? }
+gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --json  # { state, url, number, reason?, dropped?, bodyCut? }
 ```
 
 - アプリの会話の AI の git の道具と同じ（`packages/core/src/git-sync.ts` の `projectGitStatus` / `gitCommitProject` / `gitPushWithPr` / `gitOpenPullRequest`）

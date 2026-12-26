@@ -1130,6 +1130,7 @@ export default {
   "--title で Issue の題を渡してください": "Pass the issue title with --title",
   "Issue を作れませんでした: {reason}": "Could not create the issue: {reason}",
   "Issue を作る画面: {url}": "New-issue page: {url}",
+  "本文は長いので、作る画面では一部を省きました": "The description was too long, so part of it was left out of the new-issue page",
   "Issue を作りました": "Created the issue",
   "--plan <yaml> で計画を渡してください": "Pass the plan with --plan <yaml>",
   "計画を読めません: {file}": "Cannot read the plan: {file}",

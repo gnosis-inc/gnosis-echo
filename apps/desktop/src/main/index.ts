@@ -6454,13 +6454,14 @@ function registerIpc(): void {
     return o && { ...o, assignees: await withAvatarData(o.assignees) };
   });
   // 書いた Issue を、テスト先の push 先のリポジトリに作る。作れなければ写しをクリップボードに入れ、題と本文の入った作成画面を開く
-  ipcMain.handle('issue:submit', async (_e, input: { title: string; body: string; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => {
+  ipcMain.handle('issue:submit', async (_e, input: { title: string; body: string; shorter?: string[]; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => {
     const root = needProject();
     const title = String(input?.title ?? '');
     const body = String(input?.body ?? '');
+    const shorter = Array.isArray(input?.shorter) ? input.shorter.map(String) : [];
     const b64 = typeof input?.png === 'string' ? input.png.replace(/^data:image\/png;base64,/, '') : '';
     const png = b64 ? Buffer.from(b64, 'base64') : null;
-    const r = await gitCreateIssue(root, { title, body, fields: input?.fields, ...(png ? { image: { png, name: t('画面の写し') } } : {}) }, undefined, undefined, forgeNetFor);
+    const r = await gitCreateIssue(root, { title, body, shorter, fields: input?.fields, ...(png ? { image: { png, name: t('画面の写し') } } : {}) }, undefined, undefined, forgeNetFor);
     if (r.state === 'created' && r.url) {
       await shell.openExternal(r.url);
       return { created: true, opened: true, copied: false, url: r.url, ...(r.number ? { number: r.number } : {}), masked: r.masked, ...(r.dropped ? { dropped: r.dropped } : {}) };
@@ -6470,7 +6471,7 @@ function registerIpc(): void {
       ? await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]).then(() => true, () => false)
       : false;
     if (r.url) await shell.openExternal(r.url);
-    return { created: false, opened: Boolean(r.url), copied: false, imageCopied, reason: r.reason, masked: r.masked };
+    return { created: false, opened: Boolean(r.url), copied: false, imageCopied, reason: r.reason, masked: r.masked, ...(r.fullBody ? { fullBody: r.fullBody } : {}) };
   });
   // 対象のページ（preload）から。送り主がこのブラウザのページのときだけ受ける
   ipcMain.on('browser:step', (e, raw: unknown, meta?: { ok?: boolean; filePath?: string; secretValue?: string; otp?: boolean; typed?: boolean; box?: { index: number; total: number }; loginScreen?: boolean; rect?: { x: number; y: number; width: number; height: number } } | null) => {
@@ -8805,7 +8806,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; /** 出す前に伏せた秘密らしい値の数 */ masked?: number };
+type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; /** 出す前に伏せた秘密らしい値の数 */ masked?: number; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
 /** Issue の写し: 窓（PNG の data URL、ページの所は空）と、見えているページの写しと枠（CSS px）。width は窓の中の幅（CSS px） */
 type IssueCapture = {
   /** ページを映していないときだけ echo の窓の写し */
