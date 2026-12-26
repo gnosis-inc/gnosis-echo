@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { AiBrowserKind, AiBrowserView } from '../../main/browser/ai-browsers';
+import { ExploreUsage } from './ExploreUsage.js';
 import { t } from './lib/i18n.js';
 
 /** 種類の名前（左の欄の行と頭に添える） */
@@ -69,9 +70,9 @@ export function AiBrowserPane({
           )}
         </span>
         <span className="aix-count">
-          {view.count && (
+          {(view.limit || view.count) && (
             <>
-              {view.count}
+              {view.limit ? <ExploreUsage usage={{ count: view.count, startedAt: view.limit.startedAt, limitMs: view.limit.ms, endedAt: view.endedAt }} /> : view.count}
               <span className="bside-sep">·</span>
             </>
           )}

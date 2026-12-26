@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
+  MAP_GRACE_MS,
   addJobScreen,
   applyExploration,
   createLineSplitter,
@@ -48,6 +49,9 @@ import { t } from '../i18n.ts';
  * - 同時に 1 つ。会話の AI 操作・実行・記録とは独立に動く（ブラウザは別プロセス）
  * - 自動の探検が来たとき別の探検が走っていたら、取りやめずに待たせる。走っているのが別のテスト先の自動の探検なら、
  *   それをやめて開いた方を先にする（初回の試すページの探検が裏で続いて、開いたテスト先が探検されないままにしない）
+ * - 必ず止まる（#1669）: ランナーが上限（時間・画面の数・深さ）で自分で終わり、固まっても見張りが MAP_GRACE_MS 後に終わらせ、
+ *   それでも残ればここが強制で落とす。頼まれた瞬間から「探検中」と数え、支度中に来た頼みで 2 本目を走らせない
+ * - AI は呼ばない（決まった手順で押すだけ。トークンは使わない）
  * - 探検・移し替えは AI のブラウザの帳簿（echo-browser の左の欄「AI」）に載る。操作の列（押す要素と結果）を積み、人が見ている間だけ
  *   ランナーに map:live を送って画面も映す
  * - 仕事（AI のループ）が遷移図に無い画面を見つけたら、来た手ごと足す（addJobScreen）。仕事が「この画面から先」を
@@ -58,16 +62,43 @@ export type MapProgress = {
   /** どのテスト先の探検か（画面は今のテスト先のものだけ出す） */
   projectRoot: string;
   accountId: string;
-  status: 'running' | 'done' | 'error' | 'login';
+  /** stopped = 人が止めて、書くものが無かった */
+  status: 'running' | 'done' | 'error' | 'login' | 'stopped';
   states: number;
   edges: number;
   elapsedMs: number;
+  /** 始めた時刻と、必ず終わるまでの時間 */
+  startedAt: string;
+  limitMs: number;
   message?: string;
 };
 
 export type MapDeps = {
   emit: (progress: MapProgress) => void;
 };
+
+/** 走っている（支度中も含む）探検・移し替え。同時に 1 つ */
+type Slot = {
+  info: RunningExplore;
+  startedAt: string;
+  limitMs: number;
+  states: number;
+  edges: number;
+  child: ChildProcess | null;
+  /** 止めた理由: user = 人が止めた / yield = 開いたテスト先に譲った / limit = 上限を過ぎても終わらなかった */
+  stopped: 'user' | 'yield' | 'limit' | null;
+  /** 終わりの処理（2 回目からは何もしない） */
+  end: ((error?: string) => void) | null;
+};
+
+/** 見張りの猶予も過ぎてから、アプリが止めるまで */
+const FORCE_AFTER_MS = 30_000;
+/** 止める合図を聞かないランナーを強制で落とすまで */
+const KILL_AFTER_MS = 10_000;
+/** 強制で落としても終わりの知らせが来ないとき、終わったことにするまで */
+const GIVE_UP_MS = 5_000;
+const EXPLORE_MS = 8 * 60_000;
+const IMPORT_MS = 20 * 60_000;
 
 type AutoRequest = { projectRoot: string; project: Project; accountId: string; storageState: string | undefined };
 
@@ -85,17 +116,54 @@ export type ModelView = ModelLoaded & {
 };
 
 export class MapController {
-  private child: ChildProcess | null = null;
-  private runningFor: RunningExplore | null = null;
+  private slot: Slot | null = null;
   /** 別の探検が終わるのを待っている自動の探検（前から順に） */
   private waiting: AutoRequest[] = [];
-  /** 開いたテスト先に譲るため、自動の探検をやめさせている */
-  private yielding = false;
 
   constructor(private readonly deps: MapDeps) {}
 
   get busy(): boolean {
-    return this.child !== null;
+    return this.slot !== null;
+  }
+
+  /** 走る場所を取る。支度（中継口を開く等）を待つ前に呼び、待っている間に来た頼みにも「探検中」と見せる */
+  private take(info: RunningExplore, limitMs: number): Slot {
+    const slot: Slot = { info, startedAt: new Date().toISOString(), limitMs, states: 0, edges: 0, child: null, stopped: null, end: null };
+    this.slot = slot;
+    return slot;
+  }
+
+  private release(slot: Slot): void {
+    if (this.slot === slot) this.slot = null;
+  }
+
+  /** ランナーを抱えたら呼ぶ。上限を過ぎても終わらなければ止める */
+  private guard(slot: Slot, child: ChildProcess, end: (error?: string) => void, forceAfterMs = FORCE_AFTER_MS): void {
+    slot.child = child;
+    const timer = setTimeout(() => this.stop(slot, 'limit'), slot.limitMs + forceAfterMs);
+    timer.unref();
+    slot.end = (error) => {
+      clearTimeout(timer);
+      slot.end = null;
+      this.release(slot);
+      end(error);
+      this.startWaiting();
+    };
+    child.on('close', () => slot.end?.());
+  }
+
+  /** 止める。合図を聞かなければ強制で落とす。支度中なら、支度が済んだところでやめる */
+  private stop(slot: Slot, why: NonNullable<Slot['stopped']>): void {
+    if (slot.stopped) return;
+    slot.stopped = why;
+    const child = slot.child;
+    if (!child) return;
+    child.kill();
+    setTimeout(() => {
+      if (!slot.end) return;
+      child.kill('SIGKILL');
+      setTimeout(() => slot.end?.(), GIVE_UP_MS).unref();
+    }, KILL_AFTER_MS).unref();
   }
 
   load(project: Project, accountId: string): ModelLoaded {
@@ -144,22 +212,21 @@ export class MapController {
     // 対象 URL がまだ無い（開いた直後）なら、入るまで待つ。入れたら設定の保存から改めて呼ばれる
     if (!project.readConfig().baseUrl) return;
     if (readModelLocal(project.root, accountId).explored) return;
-    const action = autoExploreAction(this.runningFor, { projectRoot: project.root, accountId });
+    const action = autoExploreAction(this.slot?.info ?? null, { projectRoot: project.root, accountId });
     if (action === 'skip') return;
     if (action === 'start') {
-      void this.runExplore(project, accountId, storageState, { depth: 2, budgetMs: 8 * 60_000, auto: true }).catch(() => undefined);
+      void this.runExplore(project, accountId, storageState, { depth: 2, budgetMs: EXPLORE_MS, auto: true }).catch(() => undefined);
       return;
     }
     this.waiting = enqueueAuto(this.waiting, { projectRoot: project.root, project, accountId, storageState }, action);
     if (action === 'wait') return;
     // 開いたテスト先は先頭に並んだ。やめた方は探検の記録が無いままなので、次に開いたときに改めて走る
-    this.yielding = true;
-    this.child?.kill();
+    if (this.slot) this.stop(this.slot, 'yield');
   }
 
   /** 待たせていた自動の探検を、空いていれば 1 つ始める（その間に探検し終えていれば飛ばす） */
   private startWaiting(): void {
-    while (!this.child && this.waiting.length > 0) {
+    while (!this.slot && this.waiting.length > 0) {
       const w = this.waiting.shift()!;
       try {
         this.exploreIfMissing(w.project, w.accountId, w.storageState);
@@ -228,13 +295,13 @@ export class MapController {
 
   /** 走っている探検（手動・自動）が終わるまで待つ */
   private async idle(): Promise<void> {
-    while (this.child) await new Promise((r) => setTimeout(r, 1_000));
+    while (this.slot) await new Promise((r) => setTimeout(r, 1_000));
   }
 
   /** 全体を探検して遷移図に書き込む。開始画面がログイン画面なら書かずに login で終わる。 */
   explore(project: Project, accountId: string, storageState: string | undefined): Promise<void> {
     if (this.busy) throw new Error(t('いま探検しています。終わってからもう一度'));
-    return this.runExplore(project, accountId, storageState, { depth: 2, budgetMs: 8 * 60_000 }).then(() => undefined);
+    return this.runExplore(project, accountId, storageState, { depth: 2, budgetMs: EXPLORE_MS }).then(() => undefined);
   }
 
   /**
@@ -247,6 +314,25 @@ export class MapController {
     storageState: string | undefined,
     opts: { prefix?: Step[]; depth: number; budgetMs: number; auto?: boolean },
   ): Promise<{ error: string | null; added: ModelScreen[] }> {
+    const slot = this.take({ projectRoot: project.root, accountId, auto: opts.auto === true }, opts.budgetMs + MAP_GRACE_MS);
+    try {
+      return await this.runTaken(slot, project, accountId, storageState, opts);
+    } finally {
+      // 起動する前にやめた・落ちた（起動した後は guard が空けている）
+      if (this.slot === slot) {
+        this.release(slot);
+        this.startWaiting();
+      }
+    }
+  }
+
+  private async runTaken(
+    slot: Slot,
+    project: Project,
+    accountId: string,
+    storageState: string | undefined,
+    opts: { prefix?: Step[]; depth: number; budgetMs: number },
+  ): Promise<{ error: string | null; added: ModelScreen[] }> {
     // テスト先が接続（project.yaml の net）を使うなら、その中継口を通す。開けなければ探検せずに理由を返す（#1141）
     let netEnv: Record<string, string>;
     try {
@@ -256,6 +342,7 @@ export class MapController {
     }
     const config = project.readConfig();
     const entry = await resolveRunnerEntry();
+    if (slot.stopped) return { error: t('探検を止めました'), added: [] };
     const args = [entry, '--workspace', project.root, '--map', '--depth', String(opts.depth), '--budget-ms', String(opts.budgetMs)];
     let viaFile: string | null = null;
     if (opts.prefix && opts.prefix.length > 0) {
@@ -270,11 +357,10 @@ export class MapController {
       windowsHide: true,
     });
     child.stdin?.on('error', () => undefined);
-    this.child = child;
-    this.runningFor = { projectRoot: project.root, accountId, auto: opts.auto === true };
     const live = new MapLiveLog(accountId);
-    const activity = aiBrowsers.open({ key: `explore:${accountId}`, kind: 'explore', title: t('探検'), account: accountId, project: project.root, watch: (on) => sendLive(child, on) });
-    activity.setOps([]);
+    const activity = aiBrowsers.open({ key: `explore:${accountId}`, kind: 'explore', title: t('探検'), account: accountId, project: project.root, limit: { startedAt: slot.startedAt, ms: slot.limitMs }, watch: (on) => sendLive(child, on) });
+    // 同じ行を使い回すので、前の探検の画面の数を残さない
+    activity.setOps([], t('{n} 画面', { n: 0 }));
     const x: Exploration = {
       states: [],
       edges: [],
@@ -287,10 +373,13 @@ export class MapController {
       full: !(opts.prefix && opts.prefix.length > 0),
     };
     const logs: string[] = [];
-    const startedAt = Date.now();
+    const elapsed = () => Date.now() - Date.parse(slot.startedAt);
     let done: RunnerEvent | null = null;
-    const emit = (status: MapProgress['status'], message?: string) =>
-      this.deps.emit({ projectRoot: project.root, accountId, status, states: x.states.length, edges: x.edges.length, elapsedMs: Date.now() - startedAt, message });
+    const emit = (status: MapProgress['status'], message?: string) => {
+      slot.states = x.states.length;
+      slot.edges = x.edges.length;
+      this.deps.emit({ projectRoot: project.root, accountId, status, states: slot.states, edges: slot.edges, elapsedMs: elapsed(), startedAt: slot.startedAt, limitMs: slot.limitMs, message });
+    };
     emit('running');
 
     return new Promise((resolve) => {
@@ -322,23 +411,23 @@ export class MapController {
         }),
       );
       child.stderr?.on('data', (c: Buffer) => logs.push(c.toString()));
-      let ended = false;
       const finish = (error?: string) => {
-        // 起動の失敗（error）のあとに close も来る。2 回目は、次に始めた探検の印を消さないよう何もしない
-        if (ended) return;
-        ended = true;
-        this.child = null;
-        this.runningFor = null;
-        const yielded = this.yielding;
-        this.yielding = false;
         live.stop();
         activity.setOps(live.view().ops);
         activity.end();
         if (viaFile) fs.rmSync(path.dirname(viaFile), { recursive: true, force: true });
-        const d = done as Extract<RunnerEvent, { type: 'map:done' }> | null;
-        if (yielded) {
+        let d = done as Extract<RunnerEvent, { type: 'map:done' }> | null;
+        if (slot.stopped === 'yield') {
           const message = t('別のテスト先を開いたので探検をやめました。次に開いたときに探検します');
           emit('error', message);
+          resolve({ error: message, added: [] });
+          return;
+        }
+        // 止めたので終わりの知らせが無くても、見つけた画面は捨てずに書く
+        if (!d && !error && slot.stopped && x.states.length > 0) d = { type: 'map:done', partial: true, loginWall: false, elapsedMs: elapsed() };
+        if (!d && !error && slot.stopped === 'user') {
+          const message = t('探検を止めました');
+          emit('stopped', message);
           resolve({ error: message, added: [] });
           return;
         }
@@ -354,14 +443,18 @@ export class MapController {
           return;
         }
         x.durationMs = d.elapsedMs;
-        x.partial = d.partial;
+        x.partial = d.partial || slot.stopped !== null;
         try {
           const { model, local } = this.load(project, accountId);
           const r = applyExploration(model, local, x, accountId);
           for (const s of r.changed) writeScreen(project, s);
           writeModelLocal(project.root, local);
           for (const [id, shot] of Object.entries(r.shots)) writeShot(project.root, id, shot);
-          emit('done', r.staled.length ? t('通らなくなった移動 {n} 件に古い印を付けました', { n: r.staled.length }) : undefined);
+          const notes = [
+            ...(slot.stopped === 'user' ? [t('途中で止めました')] : x.partial && x.states.length > 0 ? [t('途中まで書きました')] : []),
+            ...(r.staled.length ? [t('通らなくなった移動 {n} 件に古い印を付けました', { n: r.staled.length })] : []),
+          ];
+          emit('done', notes.length ? notes.join(' / ') : undefined);
           resolve({ error: null, added: r.added });
         } catch (e) {
           const message = t('遷移図に書き込めませんでした: {error}', { error: e instanceof Error ? e.message : String(e) });
@@ -369,16 +462,8 @@ export class MapController {
           resolve({ error: message, added: [] });
         }
       };
-      const end = (error?: string) => {
-        finish(error);
-        this.startWaiting();
-      };
-      child.on('error', (e) => end(t('探検を起動できません（{error}）', { error: e.message })));
-      child.on('close', () => end());
-      // 無限に走らせない（runner 側の上限 + 読み取り分）
-      setTimeout(() => {
-        if (this.child === child) child.kill();
-      }, 10 * 60_000).unref();
+      this.guard(slot, child, finish);
+      child.on('error', (e) => slot.end?.(t('探検を起動できません（{error}）', { error: e.message })));
     });
   }
 
@@ -388,10 +473,22 @@ export class MapController {
    */
   async importCases(project: Project, storages: Record<string, string>): Promise<ImportSummary> {
     if (this.busy) throw new Error(t('いま探検しています。終わってからもう一度'));
+    const slot = this.take({ projectRoot: project.root, accountId: '', auto: false }, IMPORT_MS);
+    try {
+      return await this.importTaken(slot, project, storages);
+    } finally {
+      if (this.slot === slot) {
+        this.release(slot);
+        this.startWaiting();
+      }
+    }
+  }
+
+  private async importTaken(slot: Slot, project: Project, storages: Record<string, string>): Promise<ImportSummary> {
     // テスト先が接続（project.yaml の net）を使うなら、その中継口を通す。開けなければ理由を言って止まる（#1141）
     const netEnv = await netEnvFor(project);
     const entry = await resolveRunnerEntry();
-    if (this.busy) throw new Error(t('いま探検しています。終わってからもう一度'));
+    if (slot.stopped) throw new Error(t('移し替えを止めました'));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-import-'));
     const storagesFile = path.join(dir, 'storages.json');
     fs.writeFileSync(storagesFile, JSON.stringify(storages), 'utf8');
@@ -401,10 +498,8 @@ export class MapController {
       windowsHide: true,
     });
     child.stdin?.on('error', () => undefined);
-    const activity = aiBrowsers.open({ key: 'import', kind: 'import', title: t('操作を遷移図へ移す'), project: project.root, watch: (on) => sendLive(child, on) });
+    const activity = aiBrowsers.open({ key: 'import', kind: 'import', title: t('操作を遷移図へ移す'), project: project.root, limit: { startedAt: slot.startedAt, ms: slot.limitMs }, watch: (on) => sendLive(child, on) });
     let pending = 0;
-    this.child = child;
-    this.runningFor = { projectRoot: project.root, accountId: '', auto: false };
     const logs: string[] = [];
     let done: Extract<RunnerEvent, { type: 'import:done' }> | null = null;
     return new Promise<ImportSummary>((resolve, reject) => {
@@ -433,35 +528,31 @@ export class MapController {
         }),
       );
       child.stderr?.on('data', (c: Buffer) => logs.push(c.toString()));
-      let ended = false;
       const finish = (error?: string) => {
-        if (ended) return;
-        ended = true;
-        this.child = null;
-        this.runningFor = null;
         activity.end();
         fs.rmSync(dir, { recursive: true, force: true });
-        this.startWaiting();
         if (error) return reject(new Error(error));
+        if (!done && slot.stopped === 'user') return reject(new Error(t('移し替えを止めました')));
         if (!done) return reject(new Error(t('移し替えが途中で終わりました: {log}', { log: logs.slice(-3).join(' / ').slice(0, 200) })));
         if (done.loginWall || !done.summary) return reject(new Error(t('開始画面がログイン画面だったので、何も移していません。先にアカウントでログインを保存してください')));
         resolve(done.summary);
       };
-      child.on('error', (e) => finish(t('移し替えを起動できません（{error}）', { error: e.message })));
-      child.on('close', () => finish());
-      setTimeout(() => {
-        if (this.child === child) child.kill();
-      }, 20 * 60_000).unref();
+      // 移し替えのランナーは自分では時間で止まらないので、上限ちょうどで止める
+      this.guard(slot, child, finish, 0);
+      child.on('error', (e) => slot.end?.(t('移し替えを起動できません（{error}）', { error: e.message })));
     });
   }
 
+  /** 人が止めた。待たせていた自動の探検もやめる（止めた直後に次が始まると、止まっていないように見える。次に開いたときに始まる） */
   cancel(): void {
-    this.child?.kill();
+    this.waiting = [];
+    if (this.slot) this.stop(this.slot, 'user');
   }
 
   /** いま探検中のプロジェクトとアカウント（renderer の表示用）。 */
-  get running(): { projectRoot: string; accountId: string } | null {
-    return this.runningFor && { projectRoot: this.runningFor.projectRoot, accountId: this.runningFor.accountId };
+  get running(): Pick<MapProgress, 'projectRoot' | 'accountId' | 'states' | 'edges' | 'startedAt' | 'limitMs'> | null {
+    const s = this.slot;
+    return s && { projectRoot: s.info.projectRoot, accountId: s.info.accountId, states: s.states, edges: s.edges, startedAt: s.startedAt, limitMs: s.limitMs };
   }
 }
 

@@ -165,6 +165,8 @@ export default {
   '終わりました': 'Finished',
   'AI の{kind}': 'AI {kind}',
   '{n} 操作': '{n} actions',
+  '{time} / 最長 {max}': '{time} / max {max}',
+  'AI {n} トークン': '{n} AI tokens',
   'AI が見ている画面': 'What the AI sees',
   'AI がした操作': 'AI actions',
   '操作の一覧': 'Actions',

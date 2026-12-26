@@ -1,0 +1,101 @@
+id: explore-stop
+title: 探検中は経過・最長・AI の量が出て、「探検を止める」で止まる
+purpose: 探検がいつ終わるか・AI をどれだけ使ったかが画面で分かり、止めたらそのまま止まっている（待っていた別の探検も始まらない）
+features:
+  - 遷移図
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先の設定の「対象サービス」を開く
+        role: button
+        name: 対象サービス
+        exact: true
+      - action: click
+        describe: 「遷移図を開く」を押す
+        role: button
+        name: 遷移図を開く
+        exact: true
+  - id: explore
+    after:
+      - open
+    steps:
+      - action: expectVisible
+        describe: 自動の探検が動いていたら終わるのを待つ
+        timeoutMs: 180000
+        selector: .mp-top button:text-matches("^探検(する|し直す)$")
+      - action: click
+        describe: 探検を始める
+        selector: .mp-top button:text-matches("^探検(する|し直す)$")
+  - id: shown
+    after:
+      - explore
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectText
+          describe: 遷移図の上に、必ず終わるまでの時間が出ている
+          selector: .mp-top
+          contains: 最長 9:00
+        - action: expectText
+          describe: 遷移図の上に、AI の量が出ている
+          selector: .mp-top
+          contains: AI 0 トークン
+        - action: expectText
+          describe: 左の欄の探検の行にも出ている
+          selector: .bside-ai-sub.num
+          contains: AI 0 トークン
+      causedBy: explore
+  - id: stop
+    after:
+      - shown
+    steps:
+      - action: click
+        describe: 「探検を止める」を押す
+        role: button
+        name: 探検を止める
+        exact: true
+  - id: stopped
+    after:
+      - stop
+    check:
+      confirms: 遷移図
+      steps:
+        - action: expectVisible
+          describe: 探検を始めるボタンに戻る
+          timeoutMs: 20000
+          selector: .mp-top button:text-matches("^探検(する|し直す)$")
+        - action: expectCount
+          describe: 左の欄に走っている探検が無い
+          selector: .bside-ai-item .sdot.run
+          count: 0
+      causedBy: stop

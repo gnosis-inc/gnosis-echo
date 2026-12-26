@@ -499,6 +499,17 @@ const SERVICES = [
   { service: 'gdrive', connected: true, via: 'keychain', hint: '', google: { available: true, signedIn: true, email: 'demo@example.test', serviceAccount: false } },
 ];
 
+/** 探検中（#1669）: 見つけた画面・経過 / 最長・AI の量を、左の欄・映す画面・遷移図に出す。時計は 3:12 で止める */
+const EXPLORING = {
+  ...TARGET,
+  aiList: [{ id: 'explore:default', kind: 'explore', title: '探検', account: 'admin', project: PROJECT.path, running: true, canWatch: true, startedAt: AT, limit: { startedAt: AT, ms: 540_000 }, count: '12 画面',
+    ops: [{ at: 'トップ', label: '「設定」を押す', result: '新しい画面「設定」', kind: 'new' }, { at: '設定', label: '「通知」を押す' }] }],
+  mapStatus: { projectRoot: PROJECT.path, accountId: 'admin', states: 12, edges: 20, startedAt: AT, limitMs: 540_000 },
+};
+const at312 = async (page) => {
+  await page.clock.setFixedTime(Date.parse(AT) + 192_000);
+  await page.waitForTimeout(1_200);
+};
 export const SCENES = [
   { name: 'onboarding-terms', echo: { getOnboarding: { step: 'terms', pending: ['terms', 'telemetry'], termsVersion: '1', privacyVersion: '1', privacyUpdated: false } } },
   { name: 'onboarding-telemetry', echo: { getOnboarding: { step: 'telemetry', pending: ['telemetry'], termsVersion: '1', privacyVersion: '1', privacyUpdated: false } } },
@@ -773,6 +784,8 @@ export const SCENES = [
   } },
   // テスト先を開いている: ブラウザ ＋ 右のタブを順に
   { name: 'target-browser', echo: TARGET },
+  { name: 'target-exploring', echo: EXPLORING, run: seq(async (page) => page.locator('.bside-ai-item .bside-tab-name').first().click(), at312) },
+  { name: 'target-exploring-map', echo: EXPLORING, run: seq(openMap, at312) },
   { name: 'target-side-list', echo: { ...TARGET, ...SIDE } },
   { name: 'target-behind', echo: { ...TARGET, gitCatchUpState: BEHIND } },
   { name: 'target-behind-open', echo: { ...TARGET, gitCatchUpState: BEHIND }, run: openCatchUp },

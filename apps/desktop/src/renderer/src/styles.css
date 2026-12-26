@@ -6443,6 +6443,7 @@ button.bf-cond { border: none; cursor: pointer; height: auto; }
 .bside-session-head .sdot.wait { background: var(--warn); }
 /* 見えているタブの操作（会話の AI・CLI）は、走っている間は右に「止める」 */
 .bside-ai-stop { flex: none; padding: 0 8px; font-size: 11px; }
+.bside-ai-sub.num { font-variant-numeric: tabular-nums; white-space: normal; }
 .bside-ai-sub {
   display: block;
   padding: 0 8px 4px 21px;
@@ -6463,7 +6464,7 @@ button.bf-cond { border: none; cursor: pointer; height: auto; }
 .aix-bar { gap: 8px; padding: 0 12px; font-size: 12px; }
 .aix-bar .sp { flex: 1 1 auto; }
 .aix-title { font-weight: 700; }
-.aix-count { color: var(--muted); }
+.aix-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .aix-body {
   flex: 1 1 auto;
   min-height: 0;

@@ -133,3 +133,13 @@ test('終わった実行の行は、echo のタブが無くなったら消す。
   assert.deepEqual(dropped, ['run:1:a']);
   assert.deepEqual(book.list().map((v) => v.id).sort(), ['job:1', 'run:1:b', 'run:1:c']);
 });
+
+test('上限のあるもの（探検）は始めた時刻と上限を持ち、終わったら終わった時刻が付く', () => {
+  const book = new AiBrowsers();
+  const limit = { startedAt: '2026-12-26T00:00:00.000Z', ms: 540_000 };
+  const h = book.open({ key: 'explore:default', kind: 'explore', title: '探検', limit });
+  assert.deepEqual(book.list()[0].limit, limit);
+  assert.equal(book.list()[0].endedAt, undefined);
+  h.end();
+  assert.ok(book.list()[0].endedAt);
+});

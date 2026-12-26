@@ -1513,11 +1513,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             root,
             error: false,
             text:
-              t('対象の探検が終わりました: {states} 画面・{edges} 移動を遷移図に書きました。AI はこの遷移図を見て作ります（{sec} 秒）', { states: p.states, edges: p.edges, sec: Math.round(p.elapsedMs / 1000) }) +
+              t('対象の探検が終わりました: {states} 画面・{edges} 移動を遷移図に書きました。AI はこの遷移図を見て作ります（{sec} 秒 · AI 0 トークン）', { states: p.states, edges: p.edges, sec: Math.round(p.elapsedMs / 1000) }) +
               (p.message ? t('。{message}', { message: p.message }) : ''),
           });
         } else if (p.status === 'error') setMapNotice({ root, error: true, text: p.message ?? t('探検に失敗しました') });
-        else if (p.status === 'login' && p.message) setMapNotice({ root, error: false, text: p.message });
+        else if ((p.status === 'login' || p.status === 'stopped') && p.message) setMapNotice({ root, error: false, text: p.message });
       }),
     [],
   );
@@ -1530,8 +1530,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   }, [aiShown, aiShownView]);
   useEffect(() => {
     void window.echo.mapStatus().then((r) => {
-      const running = r as { projectRoot: string; accountId: string } | null;
-      if (running) setMapProgress({ projectRoot: running.projectRoot, accountId: running.accountId, status: 'running', states: 0, edges: 0, elapsedMs: 0 });
+      const running = r as Omit<MapProgress, 'status' | 'elapsedMs' | 'message'> | null;
+      if (running) setMapProgress({ ...running, status: 'running', elapsedMs: 0 });
     });
   }, []);
   const chatViewRef = useRef<ChatView | null>(null);
@@ -3379,6 +3379,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       running: v.running,
       waiting: v.waiting,
       now: o ? (o.result ? `${o.label} → ${o.result}` : o.label) : '',
+      ...(v.limit ? { usage: { count: v.count, startedAt: v.limit.startedAt, limitMs: v.limit.ms, endedAt: v.endedAt } } : {}),
       on: v.id === aiShown && showingBrowser,
       session: v.account ? sessionKeyOf({ account: v.account, device, ...((v.project ?? project?.path) ? { root: v.project ?? project?.path } : {}) }) : null,
       ...((v.project ?? project?.path) ? { root: v.project ?? project?.path } : {}),

@@ -107,7 +107,7 @@ export default {
   '以下': 'At most',
   '（最大 {n} 秒待つ）': '(wait up to {n}s)',
   '既定': 'Default',
-  '対象の探検が終わりました: {states} 画面・{edges} 移動を遷移図に書きました。AI はこの遷移図を見て作ります（{sec} 秒）': 'Finished exploring the target: wrote {states} pages and {edges} transitions to the transition map. AI will use this map when creating tests ({sec}s)',
+  '対象の探検が終わりました: {states} 画面・{edges} 移動を遷移図に書きました。AI はこの遷移図を見て作ります（{sec} 秒 · AI 0 トークン）': 'Finished exploring the target: wrote {states} pages and {edges} transitions to the transition map. AI will use this map when creating tests ({sec}s, 0 AI tokens)',
   '。{message}': '. {message}',
   '探検に失敗しました': 'Exploring failed',
   '実行開始 ({n}件) — {runId}': 'Run started ({n} items) — {runId}',
