@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEVICES, DEVICE_NAMES } from '@gnosis-echo/core';
-import { deviceCommand, deviceUserAgent, emulateTouch } from './device-emulation.ts';
+import { desktopMetadata, deviceCommand, deviceUserAgent, emulateTouch } from './device-emulation.ts';
 
 function tab() {
   const calls: Array<[string, Record<string, unknown> | undefined, string | undefined]> = [];
@@ -44,6 +44,14 @@ test('言語の変更・解除でも端末情報を失わず、PC の解除は�
   assert.deepEqual(deviceUserAgent(ua, 'iPhone 15', undefined), initial);
   assert.deepEqual(deviceUserAgent('desktop', undefined, 'en'), { userAgent: 'desktop', acceptLanguage: 'en' });
   assert.deepEqual(deviceUserAgent('desktop'), { userAgent: '' });
+});
+
+test('別窓では、条件を解除しても既定（Electron の名乗り）に戻さない', () => {
+  assert.deepEqual(deviceUserAgent('desktop', undefined, undefined, true), { userAgent: 'desktop', userAgentMetadata: desktopMetadata() });
+  const ua = DEVICES['iPhone 15'].userAgent;
+  assert.deepEqual(deviceUserAgent(ua, 'iPhone 15', undefined, true), deviceUserAgent(ua, 'iPhone 15'));
+  assert.equal(desktopMetadata('darwin', 'arm64').platform, 'macOS');
+  assert.equal(desktopMetadata('win32', 'x64').architecture, 'x86');
 });
 
 test('端末の撮影は子セッションにも届き、返事より先に持ち主からタッチを戻す', async () => {

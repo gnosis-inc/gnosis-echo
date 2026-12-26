@@ -369,6 +369,7 @@ export default {
   "{target}でダウンロードする": "Download with {target}",
   "ファイル「{name}」がダウンロードされている": "File \"{name}\" is downloaded",
   "ログイン状態を書き戻せませんでした: {error}": "Couldn't write back the login state: {error}",
+  "別窓の名乗りを付けられませんでした: {error}": "Couldn't set the browser identity for the popup: {error}",
   "パスキーの認証器を付けられませんでした: {error}": "Couldn't attach the passkey authenticator: {error}",
   "端末のふりができませんでした: {error}": "Couldn't emulate the device: {error}",
   "条件のふりができませんでした: {error}": "Couldn't emulate the conditions: {error}",

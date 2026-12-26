@@ -589,6 +589,8 @@ type Tab = {
    * 保存したログインと同じく、テスト先は自動ログインで・共通のセッションは「ログインする」で選んで返す（resolve）
    */
   passkeyOffer: { rpId: string; ids: string[]; resolve: (r: PasskeyBeginResult) => void; answering?: boolean } | null;
+  /** ページが開いた別窓（中身を Chromium が作ったタブ）。名乗りを CDP で渡し続ける */
+  popup: boolean;
 };
 
 /** 回線の速さを CDP の Network.emulateNetworkConditions の引数に（無ければ通常） */
@@ -1383,10 +1385,13 @@ export class BrowserHost {
       ...(popup ? { webContents: popup } : {}),
     });
     if (!ai) this.humanGone = false;
-    const tab: Tab = { id: `t${++tabSeq}`, view, counts: { consoleErrors: 0, failedRequests: 0 }, pendingHow: null, ready: Promise.resolve(), skipNav: 0, conditioned: false, clockScriptId: null, favicon: null, favicons: [], icon: null, iconState: {}, iconOrigin: '', favorite: null, net: false, timer: new ActionTimer(), paused: 0, find: null, authenticatorId: null, presence: null, ai: ai ?? null, usedAt: Date.now(), human: new HumanInput(), loginScreen: false, passkeyOffer: null };
+    const tab: Tab = { id: `t${++tabSeq}`, view, counts: { consoleErrors: 0, failedRequests: 0 }, pendingHow: null, ready: Promise.resolve(), skipNav: 0, conditioned: false, clockScriptId: null, favicon: null, favicons: [], icon: null, iconState: {}, iconOrigin: '', favorite: null, net: false, timer: new ActionTimer(), paused: 0, find: null, authenticatorId: null, presence: null, ai: ai ?? null, usedAt: Date.now(), human: new HumanInput(), loginScreen: false, passkeyOffer: null, popup: !!popup };
     const aiGroup = ai?.row ?? group;
     if (aiGroup) tab.aiGroup = aiGroup;
     const wc = view.webContents;
+    // 別窓の移動は Chromium が始めるので、session・setUserAgent の名乗りが使われず `Electron/` 入りの UA で出る（getUserAgent() は正しい値を返す）。
+    // Google はそれを見て古いログイン画面を出す。最初の要求に間に合うよう、createWindow を返す前にここで送る（待たない）
+    if (popup) void this.overrideUserAgent(tab).catch((e) => this.deps.log(t('別窓の名乗りを付けられませんでした: {error}', { error: e instanceof Error ? e.message : String(e) })));
     // パスキーの認証器は最初の移動の前に付ける（ページが読み込みと同時に頼むことがある）
     tab.ready = this.attachAuthenticator(tab).catch((e) => this.deps.log(t('パスキーの認証器を付けられませんでした: {error}', { error: e instanceof Error ? e.message : String(e) })));
     if (device) {
@@ -1395,7 +1400,7 @@ export class BrowserHost {
       // enableDeviceEmulation も同じ）ので、最初の読み込みが終わってから当てて読み直す。枠（renderer の置き場）も端末の大きさ
       wc.setUserAgent(markUserAgent(device.userAgent, app.getVersion()));
       wc.once('did-finish-load', () => {
-        void this.emulateDevice(wc, device.viewport)
+        void this.emulateDevice(tab, device.viewport)
           .then(() => {
             if (wc.isDestroyed()) return;
             tab.skipNav += 1;
@@ -1605,8 +1610,19 @@ export class BrowserHost {
     return tab;
   }
 
+  /** 名乗り（UA）を CDP で当てる。端末・言語・別窓のどれも同じ命令で上書きされるので、いつもまとめて送る */
+  private async overrideUserAgent(tab: Tab): Promise<void> {
+    const wc = tab.view.webContents;
+    if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+    await wc.debugger.sendCommand(
+      'Emulation.setUserAgentOverride',
+      deviceUserAgent(wc.getUserAgent(), isDeviceName(this.args?.device) ? this.args.device : undefined, this.conditions.locale, tab.popup),
+    );
+  }
+
   /** CDP の Emulation で端末のふり（画面の大きさ・密度・タッチ）。一度読み込んだあとに当てる（上の注意） */
-  private async emulateDevice(wc: WebContents, viewport: { width: number; height: number }): Promise<void> {
+  private async emulateDevice(tab: Tab, viewport: { width: number; height: number }): Promise<void> {
+    const wc = tab.view.webContents;
     if (wc.isDestroyed()) return;
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
     const dbg = wc.debugger;
@@ -1620,7 +1636,7 @@ export class BrowserHost {
       screenHeight: viewport.height,
     });
     await emulateTouch(wc);
-    await dbg.sendCommand('Emulation.setUserAgentOverride', deviceUserAgent(wc.getUserAgent(), isDeviceName(this.args?.device) ? this.args.device : undefined, this.conditions.locale));
+    await this.overrideUserAgent(tab);
   }
 
   /** 見えるタブを替える（ほかは隠す） */
@@ -2729,7 +2745,7 @@ export class BrowserHost {
     await dbg.sendCommand('Emulation.setTimezoneOverride', { timezoneId: c.timezone ?? '' });
     await dbg.sendCommand('Emulation.setLocaleOverride', c.locale ? { locale: c.locale } : {});
     // 言語と端末は同じ命令で上書きされるため、変更・解除のどちらも一緒に送る。
-    await dbg.sendCommand('Emulation.setUserAgentOverride', deviceUserAgent(wc.getUserAgent(), isDeviceName(this.args?.device) ? this.args.device : undefined, c.locale));
+    await this.overrideUserAgent(tab);
     await dbg.sendCommand('Page.enable');
     if (tab.clockScriptId) {
       await dbg.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier: tab.clockScriptId }).catch(() => undefined);

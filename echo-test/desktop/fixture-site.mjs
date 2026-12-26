@@ -266,6 +266,12 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
     // 別窓で開くプレビュー（#1406）。一覧で押すと別窓が開き、見終えたら閉じて一覧に戻る（テストの closeTab）
     if (path === '/files') return send(res, 200, page('ファイル一覧', `<p>sales.csv</p><button onclick="window.open('/files/preview', '_blank')">プレビュー</button>`));
     if (path === '/files/preview') return send(res, 200, page('sales.csv のプレビュー', '<table><tr><th>店</th><th>売上</th></tr><tr><td>渋谷店</td><td>1200</td></tr></table>'));
+    // 別窓が何と名乗ったか。サーバーに届いた UA と、ページから見える UA の両方を出す
+    if (path === '/ua') return send(res, 200, page('名乗り', `<button onclick="window.open('/ua/popup', 'ua', 'width=500,height=600')">別窓を開く</button>`));
+    if (path === '/ua/popup') {
+      const kind = (ua) => (/Electron\//.test(ua) ? 'Electron' : /Chrome\/.* gnosis-echo\//.test(ua) ? 'echo' : 'ほか');
+      return send(res, 200, page('別窓の名乗り', `<p>届いた名乗り: ${kind(req.headers['user-agent'] ?? '')}</p><p id="seen"></p><script>document.getElementById('seen').textContent = 'ページの名乗り: ' + (${kind})(navigator.userAgent)</script>`));
+    }
     if (path === '/items/new') return send(res, 200, page('案件を作る', `<button onclick="location.href='/items/7'">作る</button>`));
     const item = /^\/items\/(\d+)$/.exec(path);
     if (item) return send(res, 200, page(`案件 ${item[1]}`, '<a href="/">トップへ</a>'));
