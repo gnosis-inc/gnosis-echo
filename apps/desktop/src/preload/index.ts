@@ -54,7 +54,7 @@ import type { ScheduleInput, ScheduleView, TestSummary } from '../main/index';
 import type { IssueFields, IssueOptions, RunStats } from '@gnosis-echo/core';
 
 /** Issue を作って開いた結果（作れなかったときは書く画面を開く） */
-export type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; masked?: number; dropped?: string[] };
+export type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; masked?: number; dropped?: string[]; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
 /** Issue の写し: 窓（PNG の data URL、ページの所は空）・窓の中の幅（CSS px）・見えているページの写しと枠（CSS px）・撮らなかったページがあるか・出す先 */
 export type IssueCapture = {
   /** ページを映していないときだけ echo の窓の写し */
@@ -440,7 +440,7 @@ const api = {
   /** 出す先のリポジトリで選べる担当者・ラベルなど（ログインが無いなど、選べないときは null） */
   issueOptions: (): Promise<IssueOptions | null> => ipcRenderer.invoke('issue:options'),
   /** 書き込んだ写し（PNG の data URL）つきで Issue を作って開く（作れなければ写しをクリップボードに入れて書く画面を開く） */
-  issueSubmit: (input: { title: string; body: string; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => ipcRenderer.invoke('issue:submit', input),
+  issueSubmit: (input: { title: string; body: string; /** 作成画面に入り切らないときの短い版（長い順） */ shorter?: string[]; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => ipcRenderer.invoke('issue:submit', input),
 
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (config: unknown) => ipcRenderer.invoke('config:set', config),

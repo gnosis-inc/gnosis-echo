@@ -284,6 +284,9 @@ export default {
   '## 通信の細工': '## Network rules',
   '## 画面': '## Page',
   '## 直前の操作': '## Recent steps',
+  '（入り切らないため、console と失敗した通信を省きました）': '(Console output and failed requests were left out because they did not fit)',
+  '（入り切らないため、古い操作 {n} 件を省きました）': '(The {n} oldest steps were left out because they did not fit)',
+  '（入り切らないため、ここから先を省きました）': '(The rest was left out because it did not fit)',
   '## 失敗した通信（{n}）': '## Failed requests ({n})',
   ' ｜ ': ' | ',
   // schema

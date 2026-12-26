@@ -538,6 +538,7 @@ export default {
   "Issue は作れませんでした: {reason}": "Could not create the issue: {reason}",
   "Issue を作れませんでした: {reason}": "Could not create the issue: {reason}",
   "。Issue を作る画面: {url}": ". New-issue page: {url}",
+  "（本文は長いので、作る画面では一部を省いた）": " (the description was too long, so part of it was left out of that page)",
   "Issue #{n} を作りました": "Created issue #{n}",
   "Issue を作りました": "Created the issue",
   "Issue を作れませんでした": "Could not create the issue",

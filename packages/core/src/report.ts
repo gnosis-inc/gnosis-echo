@@ -165,3 +165,20 @@ export function issueContextMarkdown(
   if (include.logs) lines.push(...browserLogsLines(c.console, c.requests));
   return lines.join('\n').replace(/\n+$/, '');
 }
+
+/**
+ * Issue の本文（人の書いた本文 ＋ issueContextMarkdown）と、入り切らないときの短い版。先頭が全文、後ろほど短い。
+ * 作成画面は URL で本文を渡すので長さに上限がある。省く順は console・通信の失敗 → 古い操作（直前の方ほど残す）。省いたことは本文に書く（#1668）
+ */
+export function issueBodies(memo: string, c: Parameters<typeof issueContextMarkdown>[0], include: { logs: boolean; steps?: boolean }): string[] {
+  const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
+  const bodies = [join(memo.trim(), issueContextMarkdown(c, include))];
+  const hasLogs = include.logs && c.console.length + c.requests.length > 0;
+  const noLogs = hasLogs ? t('（入り切らないため、console と失敗した通信を省きました）') : '';
+  if (hasLogs) bodies.push(join(memo.trim(), issueContextMarkdown(c, { ...include, logs: false }), noLogs));
+  const steps = include.steps === false ? [] : (c.steps ?? []);
+  for (let cut = 1; cut <= steps.length; cut++) {
+    bodies.push(join(memo.trim(), issueContextMarkdown({ ...c, steps: steps.slice(cut) }, { ...include, logs: false }), noLogs, t('（入り切らないため、古い操作 {n} 件を省きました）', { n: cut })));
+  }
+  return bodies;
+}
