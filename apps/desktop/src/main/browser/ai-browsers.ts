@@ -43,7 +43,13 @@ export type AiBrowserView = {
   ops: AiOp[];
   /** 見つけた画面の数など、頭に出す数（探検） */
   count?: string;
+  /** 必ず終わるまでの時間があるもの（探検・移し替え）。始めた時刻と上限。どちらも AI を呼ばない */
+  limit?: AiLimit;
+  /** 終わった時刻 */
+  endedAt?: string;
 };
+
+export type AiLimit = { startedAt: string; ms: number };
 
 export type AiFrame = { data: string; width: number; height: number };
 
@@ -57,6 +63,7 @@ export type AiBrowserInput = {
   project?: string;
   tabId?: string;
   jobId?: string;
+  limit?: AiLimit;
   /** 人が見ている間だけ映す（on/off）。無ければ映せない */
   watch?: (on: boolean) => void | Promise<void>;
 };
@@ -197,6 +204,7 @@ export class AiBrowsers {
       ...(project ? { project } : {}),
       ...(input.tabId ? { tabId: input.tabId } : {}),
       ...(input.jobId ? { jobId: input.jobId } : {}),
+      ...(input.limit ? { limit: input.limit } : {}),
       running: true,
       canWatch: [...handles.values()].some(Boolean),
       startedAt: prev?.startedAt ?? new Date().toISOString(),
@@ -280,6 +288,7 @@ export class AiBrowsers {
       return;
     }
     e.running = false;
+    e.endedAt = new Date().toISOString();
     e.waiting = undefined;
     const last = e.ops[e.ops.length - 1];
     if (last && !last.result) last.result = '…';

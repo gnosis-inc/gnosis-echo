@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { BrowserState } from '../../main/browser/browser-host';
 import { deviceLabel, isDevice } from '@gnosis-echo/core/device';
 import { TabIcon } from './TabIcon.js';
+import { ExploreUsage } from './ExploreUsage.js';
+import type { Usage } from './lib/explore-usage.js';
 import { t } from './lib/i18n.js';
 import { cliGroupLabel, groupTabs } from './lib/tab-groups.js';
 import { isAiTab, planSessionMove, planTabMove } from '../../main/browser/tab-order';
@@ -45,6 +47,8 @@ export type AiRow = {
   running: boolean;
   waiting?: boolean;
   now: string;
+  /** 進み具合（探検・移し替え）。あれば「いまの操作」の代わりに出す */
+  usage?: Usage;
   on: boolean;
   onStop?: () => void;
   /** 置くセッションの節の鍵（sessionKeyOf）。アカウントを持たないものは null */
@@ -280,7 +284,7 @@ export function BrowserSide({
           </button>
         )}
       </div>
-      {(x.running || x.onStop) && x.now && <span className="bside-ai-sub">{x.now}</span>}
+      {(x.running || x.onStop) && (x.usage ? <span className="bside-ai-sub num"><ExploreUsage usage={x.usage} /></span> : x.now && <span className="bside-ai-sub">{x.now}</span>)}
     </li>
   );
   type Tab = BrowserState['tabs'][number];

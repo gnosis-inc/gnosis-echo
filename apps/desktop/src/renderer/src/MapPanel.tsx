@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelHand, ModelInsight, ModelScreen } from '@gnosis-echo/core';
 import type { MapProgress, ModelView } from '../../main/map/map-controller';
 import type { TestRoute } from '../../main/index';
+import { ExploreUsage } from './ExploreUsage.js';
 import { type Camera, fitCamera, revealRect, wheelCamera, zoomAt } from './lib/camera';
 import { bestRows, boxAt, edgeEnds, freeSpot, orderByDepth, refineBands, savedLayout, shortHand, shortTitle } from './lib/map-layout';
 import { type MapPick, type Rect, addPicks, grabbed, idsInRect, moveGrabbed, pickKey, rectOf, togglePick } from './lib/map-picks';
@@ -69,6 +70,9 @@ const LIST_KEY = 'echo.mapList';
 const SPEC = { cardW: CARD_W, cardH: CARD_H, gapX: GAP_X, gapY: GAP_Y, pad: PAD };
 /** これより小さい倍率では箱を題名だけにする（写しと細かい字は読めないので） */
 const FAR = 0.45;
+
+/** 進み具合の行に出す形 */
+const usageOf = (p: MapProgress) => ({ count: t('{n} 画面', { n: p.states }), startedAt: p.startedAt, limitMs: p.limitMs });
 
 export function MapPanel(p: {
   accounts: Account[];
@@ -661,6 +665,11 @@ export function MapPanel(p: {
           </label>
         )}
         <span className="mp-space" />
+        {exploring && p.progress && (
+          <span className="mp-meta">
+            <ExploreUsage usage={usageOf(p.progress)} />
+          </span>
+        )}
         <span className="mp-legend">
           <i className="page" />{t('画面')} <i className="menu" />{t('メニュー')} <i className="dialog" />{t('ダイアログ')}
         </span>
@@ -675,7 +684,7 @@ export function MapPanel(p: {
           </button>
         )}
         {exploring ? (
-          <button onClick={() => void window.echo.mapCancel()}>{t('探検を止める（{n} 画面）', { n: p.progress?.states ?? 0 })}</button>
+          <button onClick={() => void window.echo.mapCancel()}>{t('探検を止める')}</button>
         ) : (
           <button onClick={explore}>{local?.explored ? t('探検し直す') : t('探検する')}</button>
         )}
@@ -703,7 +712,7 @@ export function MapPanel(p: {
       {!view || model.screens.length === 0 ? (
         <div className="mp-empty">
           {view === undefined ? null : exploring ? (
-            <p>{t('探検しています… {n} 画面', { n: p.progress?.states ?? 0 })}</p>
+            <p>{t('探検しています…')}</p>
           ) : (
             <>
               <p>{t('遷移図はまだありません')}</p>

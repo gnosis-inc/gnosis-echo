@@ -35,7 +35,8 @@ export class MapLiveLog {
     if (event.type === 'map:state') {
       this.titles.set(event.state.id, event.state.title || event.state.path);
       const last = event.state.via[event.state.via.length - 1];
-      if (!last) return false;
+      // 開始画面は押した手が無いが、見つけた画面の数は変わる
+      if (!last) return true;
       return this.settle(last.fromId, last.control, t('新しい画面「{title}」', { title: event.state.title || event.state.path }), 'new');
     }
     if (event.type === 'map:edge') return this.settle(event.edge.from, event.edge.control, t('「{title}」へ', { title: this.titles.get(event.edge.to) ?? event.edge.to }), 'known');
