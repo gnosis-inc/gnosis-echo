@@ -3740,7 +3740,8 @@ const jobs = new JobRunner({
 /**
  * アプリの中のブラウザをそのアカウントで開き、人がログインを終える（か、やめる）まで待つ
  * （設定の「ログイン」・会話の AI の login の道具・実行中の依頼、の全部から）。
- * 終わったら待っていた仕事を始め、保存できたアカウントの探検の記録が無ければ探検する
+ * 終わったら待っていた仕事を始め、保存できたアカウントの探検の記録が無ければ探検する。
+ * 開いたままのブラウザがログイン画面でなければ、見ていたタブを残して入口を新しいタブで開く
  */
 async function startLoginFor(project: Project, accountId: string, opts: { then?: string } = {}): Promise<{ saved: boolean }> {
   const config = project.readConfig();
@@ -3750,7 +3751,7 @@ async function startLoginFor(project: Project, accountId: string, opts: { then?:
   let result = { saved: false };
   try {
     win?.webContents.send('browser:login', { kind: 'start', accountId: account, label, ...(opts.then ? { then: opts.then } : {}) });
-    await browserHost.open({
+    const args: BrowserOpenArgs = {
       projectRoot: project.root,
       projectKey: sessionKeys(project.root).key,
       baseUrl: config.baseUrl,
@@ -3760,7 +3761,8 @@ async function startLoginFor(project: Project, accountId: string, opts: { then?:
       trackers: resolveTrackers(config.trackers, userTrackers()),
       // VPN の中にしか無いログイン画面にも届くように、テスト先の接続（project.yaml の net）を通す
       ...(config.net ? { net: config.net } : {}),
-    });
+    };
+    await browserHost.openForLogin(args);
     result = await browserHost.waitForLogin();
   } finally {
     win?.webContents.send('browser:login', { kind: 'end', accountId: account, label, saved: result.saved });

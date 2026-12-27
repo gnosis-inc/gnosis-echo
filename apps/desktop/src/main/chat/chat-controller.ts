@@ -9,7 +9,7 @@ import { runChatAgent, type ChatAgentDeps, type ChatBrowser, type ChatPage, type
 import { waitingHandsOff, type RunEchoCli } from './echo-cli';
 import { screenHandsOff, type EchoScreen } from './echo-screen';
 import { seeingMaterial, type ChatSeeing } from './chat-seeing';
-import { buildStartAccount } from './build-account';
+import { accountToLogin, buildStart, chatStartAccount } from './build-account';
 import { NO_AI_CONNECTION } from '@gnosis-echo/ai';
 import type { AiProvider } from '@gnosis-echo/ai';
 import type { PlanResult, TurnTranscriptEntry } from './ai-plan';
@@ -175,11 +175,17 @@ export class ChatController {
   }
 
   /**
-   * この会話で「誰として」動くか。会話はテスト先をまたぐので、覚えているアカウントが今のテスト先に無ければ既定のアカウント
+   * この会話で「誰として」動くか。会話はテスト先をまたぐので、覚えているアカウントが今のテスト先に無ければ、そのテスト先の最初のアカウント。
+   * 起点のノードから始めた会話は、そのノードのアカウント（起点までの経路がそのアカウントのもの）
    */
-  private accountFor(project: Project, chat: Chat): string {
-    const known = (this.deps.accounts?.(project) ?? []).some((a) => a.id === chat.accountId);
-    return known ? chat.accountId : this.deps.session(project, undefined, undefined).accountId;
+  private accountFor(project: Project, chat: Pick<Chat, 'accountId' | 'from'>): string {
+    if (chat.from) return this.deps.session(project, chat.from, undefined).accountId;
+    return this.startAccount(project, chat.accountId);
+  }
+
+  private startAccount(project: Project, picked: string | undefined): string {
+    const known = (this.deps.accounts?.(project) ?? []).map((a) => a.id);
+    return chatStartAccount({ picked, known, defaultSaved: Boolean(this.deps.session(project, undefined, DEFAULT_ACCOUNT).storageState) });
   }
 
   private load(id: string): Chat {
@@ -226,7 +232,7 @@ export class ChatController {
 
   create(input: { from?: string; account?: string; connection?: string; model?: string; via?: 'cli' }): ChatView {
     const { project } = this.need();
-    const { accountId } = this.deps.session(project, input.from, input.account);
+    const { accountId } = this.deps.session(project, input.from, this.startAccount(project, input.account));
     const chat = newChat({ from: input.from, accountId, connectionId: input.connection, model: input.model, via: input.via });
     this.current = chat;
     return this.persist(chat);
@@ -378,13 +384,15 @@ export class ChatController {
   /** 払い出しの前にログインを頼んだ後の続き。 */
   async continueAfterLogin(id: string): Promise<ChatView | NeedLogin> {
     const chat = this.load(id);
-    if (chat.phase === 'idle' && this.pendingBuild === chat.id) {
+    if (chat.phase === 'idle' && this.pendingBuild?.chatId === chat.id) {
+      const { asked } = this.pendingBuild;
       this.pendingBuild = null;
-      return this.startBuild(id, { afterLogin: true });
+      return this.startBuild(id, { asked });
     }
     return toView(chat);
   }
-  private pendingBuild: string | null = null;
+  /** ログインを待っている払い出し。asked = もうログインを頼んだアカウント（同じものを繰り返し頼まない） */
+  private pendingBuild: { chatId: string; asked: ReadonlySet<string> } | null = null;
 
   /** 質問カードのボタンで答えた。文で答えるときは send（開いている質問の答えになる）。相談への答えは job:answer。 */
   async answer(id: string, a: ChatAnswer): Promise<ChatView> {
@@ -616,7 +624,7 @@ export class ChatController {
    * 計画でチェックが付いている項目を、全部いちどに仕事として払い出す。すぐ戻り、仕事は裏で進む。
    * すでに仕事になっている項目（作れなかった・止めたもの以外）は払い出さない。
    */
-  async startBuild(id: string, opts: { afterLogin?: boolean } = {}): Promise<ChatView | NeedLogin> {
+  async startBuild(id: string, opts: { asked?: ReadonlySet<string> } = {}): Promise<ChatView | NeedLogin> {
     const chat = this.load(id);
     const { project } = this.need();
     if (chat.phase !== 'idle') throw new Error(t('いまは作り始められません'));
@@ -625,17 +633,22 @@ export class ChatController {
     const plan = latestPlan(chat);
     const selected = plan ? selectedItems(plan) : [];
     if (selected.length === 0) throw new Error(t('作る項目にチェックが付いていません'));
-    const { accountId, storageState } = this.deps.session(project, chat.from, chat.accountId);
-    if (!storageState && accountId !== DEFAULT_ACCOUNT && !opts.afterLogin) {
-      this.pendingBuild = chat.id;
-      return { needLogin: { accountId, label: this.deps.account(project, accountId).label, reason: 'missing' } };
-    }
-
     const existing = this.deps.jobs.forChat(chat.id);
     const key = (t: { no: string; title: string }) => (t.no ? t.no : t.title);
     const taken = new Set(existing.filter((j) => j.status !== 'failed' && j.status !== 'stopped').map((j) => key(j.item)));
     const items = selected.filter((t) => !taken.has(key(t)));
     if (items.length === 0) throw new Error(t('チェックの付いた項目は全部もう作ってあります'));
+
+    // 仕事ごとに、始めるアカウントと起点を決める。ログインの保存が無ければ、使うアカウントを 1 つずつ先に頼む
+    const known = (this.deps.accounts?.(project) ?? []).map((a) => a.id);
+    const chatAccount = this.accountFor(project, chat);
+    const starts = items.map((t) => buildStart({ chatAccount, from: chat.from, itemAccounts: t.accounts, known: known.length ? known : [DEFAULT_ACCOUNT] }));
+    const asked = opts.asked ?? new Set<string>();
+    const missing = accountToLogin(starts.map((x) => x.accountId), (a) => Boolean(this.deps.session(project, undefined, a).storageState), asked);
+    if (missing) {
+      this.pendingBuild = { chatId: chat.id, asked: new Set([...asked, missing]) };
+      return { needLogin: { accountId: missing, label: this.deps.account(project, missing).label, reason: 'missing' } };
+    }
 
     // できたテストを積むブランチ。最初の払い出しで、使われていない名前に決めて会話に覚える
     let publishBranch: string | undefined;
@@ -644,15 +657,13 @@ export class ChatController {
       chat.pushBranch = publishBranch;
     }
 
-    // 計画の項目が使うアカウントの最初で始める（会話のアカウントで始めて切り替えると、ブラウザが 2 つ残る #1494）
-    const known = (this.deps.accounts?.(project) ?? []).map((a) => a.id);
-    const jobs: Job[] = items.map((t) =>
+    const jobs: Job[] = items.map((t, i) =>
       newJob({
         chatId: chat.id,
         chatTitle: chat.title,
         item: { no: t.no, title: t.title, request: t.request, purpose: t.purpose, features: t.features, accounts: t.accounts, ...(t.tags?.length ? { tags: t.tags } : {}), outline: t.outline },
-        from: chat.from,
-        accountId: buildStartAccount({ chatAccount: chat.accountId, from: chat.from, itemAccounts: t.accounts, known: known.length ? known : [DEFAULT_ACCOUNT] }),
+        from: starts[i].from,
+        accountId: starts[i].accountId,
         exclusive: t.exclusive === true,
         publishBranch,
         connectionId: using.key,

@@ -26,9 +26,14 @@
 //            /logout-mfa は外してからコードの画面へ（切れたセッションのコードの画面。少ししてログイン画面へ戻る）
 //   /members  メールアドレスだけの画面（パスワード管理ソフト向けの隠しのパスワード欄つき。Clerk と同じ形）→ /members/step2 でパスワード → /home。
 //             隠しの欄にもパスワードが入って送られたら、そのまま /home（Clerk がメールアドレスとパスワードを一度に受け取るのと同じ）。
+//             /members/home は会員だけの画面（ログインしていなければ /members に戻す。テスト先の URL にして、組み立ての最初の画面でログインが要るようにする。tests/chat-build-account.yaml #1674）
 //             /members/logout で外れて /members に戻る（/login に戻すと、そちらのログイン画面で保存したログインが先に動く）
 //   /members/password-only  同じ会員のパスワードだけの画面（ユーザー名の欄が無い）。ここでログインすると、ユーザー名の無い保存したログインができる
 //             （メールアドレスの画面を拾えなかった前の版の保存と同じ形。tests/auto-login-borrow-user.yaml）
+//   /members/expire  ログインを外すだけのページ（ログイン画面へは移らない。保存したログインが切れた状態を作る。tests/build-item-account.yaml）
+//   http://localhost:4390/  トップが会員のページのサイト（ログインしていなければ /members へ。組み立てはテスト先のトップから始まるので、
+//             始めたところでログインが要るテスト先になる）。会話の AI のモデル fixture-account は、アカウント admin の項目を 1 件計画し、
+//             組み立てでは、始まったアカウントと画面を理由に書いて保留にする（tests/build-item-account.yaml）
 import { createECDH, createHash, createHmac, createPrivateKey } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
@@ -215,6 +220,7 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
   const answer = async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     const c = cookies(req);
+    if (path === '/' && /^localhost(:|$)/.test(req.headers.host ?? '')) return c.session === 'ok' ? send(res, 200, WELCOME) : go(res, '/members');
     if (path === '/') return send(res, 200, HOME);
     if (path === '/board') return send(res, 200, '<!doctype html><meta charset="utf-8"><title>社内ボード</title><h1>社内ボードの例</h1>');
     if (path === '/big-icon') return send(res, 200, '<!doctype html><meta charset="utf-8"><title>大きいアイコン</title><link rel="icon" href="/no-icon.png"><link rel="icon" href="/big-icon.svg"><h1>大きいアイコンのサイト</h1>');
@@ -236,13 +242,30 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
           res.on('close', () => clearTimeout(timer));
           return;
         }
+        // 頼みに「管理者のテスト」があれば、アカウント admin を使う項目にする（tests/chat-build-account.yaml #1674）
+        const admin = JSON.stringify(body.messages ?? []).includes('管理者のテスト');
+        const title = admin ? '管理者で会員の画面を見る' : '状態表示の試験';
         const response = fakeChat(body, port).body;
         response.choices[0].message = (body.messages ?? []).some((m) => m.role === 'tool')
-          ? { role: 'assistant', content: '状態表示の試験を始められます' }
-          : { role: 'assistant', content: null, tool_calls: [{ id: 'presence', type: 'function', function: { name: 'propose_plan', arguments: JSON.stringify({ tests: [{ no: '', title: '状態表示の試験', request: '状態表示の試験', purpose: '状態表示', features: ['状態表示'], accounts: [], tags: [], exclusive: false }], skipped: [], branch: '' }) } }] };
+          ? { role: 'assistant', content: `${title}を始められます` }
+          : { role: 'assistant', content: null, tool_calls: [{ id: 'presence', type: 'function', function: { name: 'propose_plan', arguments: JSON.stringify({ tests: [{ no: '', title, request: title, purpose: '状態表示', features: ['状態表示'], accounts: admin ? ['admin'] : [], tags: [], exclusive: false }], skipped: [], branch: '' }) } }] };
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
       }
       const asked = JSON.stringify(body.messages ?? []);
+      if (body.model === 'fixture-account') {
+        const response = fakeChat(body, port).body;
+        const use = (name, args) => ({ role: 'assistant', content: null, tool_calls: [{ id: name, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+        const planning = body.tools?.some((x) => x.function?.name === 'propose_plan');
+        const as = asked.includes('いまは「管理者」') ? '管理者' : '別のアカウント';
+        const where = asked.includes('ようこそ') ? 'ログインした画面' : 'ログインしていない画面';
+        response.choices[0].message = !planning
+          ? use('give_up', { reason: `${as}で、${where}から始まりました` })
+          : (body.messages ?? []).some((m) => m.role === 'tool')
+            ? { role: 'assistant', content: '会員のページの試験を始められます' }
+            : use('propose_plan', { tests: [{ no: '', title: '会員のページの試験', request: '会員のページを開く', purpose: '会員のページ', features: ['会員のページ'], accounts: ['admin'], tags: [], exclusive: false }], skipped: [], branch: '' });
+        response.choices[0].finish_reason = response.choices[0].message.tool_calls ? 'tool_calls' : 'stop';
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
+      }
       if (asked.includes('書き足しの試験')) {
         const response = fakeChat(body, port).body;
         // 考えている途中の書き足しとして届いたときだけ（考え終わった後の普通の発言では答えない）
@@ -318,6 +341,8 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
       return send(res, 200, MFA());
     }
     if (path === '/home') return c.session === 'ok' ? send(res, 200, WELCOME) : go(res, '/login');
+    if (path === '/members/home') return c.session === 'ok' ? send(res, 200, WELCOME) : go(res, '/members');
+    if (path === '/members/expire') return send(res, 200, page('ログインを切りました', ''), { 'set-cookie': ['session=; Path=/; Max-Age=0', 'member=; Path=/; Max-Age=0'] });
     if (path === '/members/logout') return go(res, '/members', { 'set-cookie': ['session=; Path=/; Max-Age=0', 'member=; Path=/; Max-Age=0'] });
     if (path === '/logout') return go(res, '/login', { 'set-cookie': ['session=; Path=/; Max-Age=0', 'step=; Path=/; Max-Age=0'] });
     send(res, 404, 'not found', { 'content-type': 'text/plain; charset=utf-8' });

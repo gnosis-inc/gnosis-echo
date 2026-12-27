@@ -1454,6 +1454,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       : accounts.find((a) => a.id === id)?.label ?? id;
   /** 選択肢の初期値: 名前付きがあれば先頭、なければ既定。 */
   const defaultPick = () => namedAccounts[0]?.id ?? DEFAULT_ACCOUNT;
+  /** 会話を誰として始めるか。選んでいない・今のテスト先に無いときは初期値（選択欄に出すものと、始めるときに渡すものをそろえる #1674） */
+  const chatAs = accounts.some((a) => a.id === pickAs) ? pickAs : defaultPick();
 
   // ---- AI（会話。一度きりの「AI で作成」はここに置き換わった）----
   /** 会話に添える資料（仕様書・画面キャプチャなど）。 */
@@ -3760,7 +3762,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         const from = chatDraft?.from ?? null;
         view = (await window.echo.chatCreate({
           from: from ?? undefined,
-          account: from ? undefined : pickAs || undefined,
+          account: from ? undefined : chatAs,
           connection: pickAi.connection || undefined,
           model: pickAi.model || undefined,
         })) as ChatView;
@@ -4284,7 +4286,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         draft={chatDraft}
         fromTitle={null}
         accounts={accounts}
-        pickAs={pickAs}
+        pickAs={chatAs}
         setPickAs={setPickAs}
         pickAi={pickAi}
         setPickAi={(connection, model) => {

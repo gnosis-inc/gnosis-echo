@@ -1,0 +1,269 @@
+id: build-item-account
+title: アカウントを選ばずに始めた会話でも、項目のアカウントで自動ログインして組み立てる
+purpose: 会話でアカウントを選ばなくても、項目で管理者と決めたテストは管理者で始まり、切れていたログインも保存した値で自動で入り直す（#1674）
+features:
+  - 会話
+  - 自動ログイン
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-account
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: target
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: fill
+        describe: トップからログインが要る試験のサイトの URL を入れる
+        selector: input.add-url
+        value: http://localhost:4390/
+      - action: click
+        describe: 新しいテスト先を始める
+        role: button
+        name: 始める
+        exact: true
+  - id: leave-default
+    after:
+      - target
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 既定のブラウザのタブを、会員の入口でない画面へ移す（このあと管理者のブラウザに出る会員の入口と取り違えない）
+        role: textbox
+        name: URL
+        value: http://localhost:4390/board
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: expectVisible
+        describe: 会員の入口でない画面が開いた
+        page: localhost:4390/board
+        role: heading
+        name: 社内ボードの例
+  - id: account
+    after:
+      - leave-default
+    steps:
+      - action: click
+        describe: ブラウザの下の列の「認証」を押して、道具の窓に出す
+        role: button
+        name: 認証
+        exact: true
+      - action: click
+        describe: アカウントを足す
+        page: about:blank#echo-tools
+        role: button
+        name: ＋ 追加
+      - action: fill
+        describe: 表示名を入れる
+        role: textbox
+        name: 表示名
+        value: 管理者
+      - action: fill
+        describe: id を入れる
+        role: textbox
+        name: id（空なら自動）
+        value: admin
+      - action: click
+        describe: アカウントを保存する
+        selector: .modal button.primary
+      - action: click
+        describe: 管理者として先にログインする
+        page: about:blank#echo-tools
+        selector: li.acc:has(.acc-label:text-is("管理者")) button:text-is("先にログイン…")
+  - id: first-login
+    after:
+      - account
+    steps:
+      - action: fill
+        describe: メールアドレスを入れる
+        page: localhost:4390/members
+        role: textbox
+        name: メールアドレス
+        value: tester
+      - action: click
+        describe: 続けるを押す
+        page: localhost:4390/members
+        role: button
+        name: 続ける
+        exact: true
+      - action: fill
+        describe: パスワードを入れる
+        page: localhost:4390/members/step2
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: localhost:4390/members/step2
+        role: button
+        name: ログイン
+        exact: true
+  - id: saved
+    after:
+      - first-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 管理者のログインが保存された
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          selector: li.acc:has(.acc-label:text-is("管理者")) .pill.passed
+        - action: expectVisible
+          describe: 自動ログインに使う値も保存された
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          text: ログインを忘れる
+          exact: true
+      causedBy: first-login
+  - id: expire
+    after:
+      - saved
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: ログインを切るページの URL を入れる（ログイン画面には移らない）
+        role: textbox
+        name: URL
+        value: http://localhost:4390/members/expire
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: expectVisible
+        describe: 管理者のログインが切れた
+        page: localhost:4390/members/expire
+        role: heading
+        name: ログインを切りました
+  - id: ask
+    after:
+      - expire
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: アカウントを選ばずに、テストの計画を頼む
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 会員のページの試験を計画して
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+  - id: chat-as
+    after:
+      - ask
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: 会話は既定でなく、最初のアカウントの管理者で進んでいる
+          page: about:blank#echo-chat
+          selector: span.chat-as
+          text: 管理者
+      causedBy: ask
+  - id: start
+    after:
+      - chat-as
+    steps:
+      - action: click
+        describe: 計画の項目を作り始める
+        page: about:blank#echo-chat
+        role: button
+        name: 1 件をまとめて作り始める
+  - id: built-as-admin
+    after:
+      - start
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 何も入れなくても、管理者でログインした画面から組み立てが始まった
+          timeoutMs: 60000
+          page: about:blank#echo-chat
+          text: 管理者で、ログインした画面から始まりました
+      causedBy: start
