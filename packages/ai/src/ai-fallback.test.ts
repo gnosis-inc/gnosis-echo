@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { AiError, describeAiError, type AgentTurnRequest, type AiProvider } from './ai-provider.ts';
-import { FallbackProvider, LIMIT_COOLDOWN_MS, isCoolingDown, markLimited, resetLimited, withoutReasoning, type FallbackCandidate } from './ai-fallback.ts';
+import { FallbackProvider, LIMIT_COOLDOWN_MS, isCoolingDown, markLimited, resetLimited, type FallbackCandidate } from './ai-fallback.ts';
 import { connectionOrder, connectionsView, moveConnection, type AiConnection, type AiKind } from './ai-connections.ts';
 
 beforeEach(() => resetLimited());
@@ -62,26 +62,29 @@ test('上限以外のエラーでは切り替えない。全部上限なら最�
   assert.deepEqual(calls2, ['X', 'Y']);
 });
 
-test('履歴に AI の返事がある turn は同じ種類の接続にだけ切り替える。履歴が無ければ種類を越える', async () => {
+test('作業の途中（履歴に AI の返事がある）でも、順番の次が別の種類なら切り替える（#1681）', async () => {
+  const calls: string[] = [];
+  let n = 0;
+  // 1 回目は答え、2 回目から上限（作業の途中でクレジットが切れる）
+  const a = fake('A', calls, () => (n++ > 0 ? limit() : (undefined as unknown as Error)));
+  const p = new FallbackProvider([{ ...cand('a', 'echo', a), format: 'echo-anthropic' }, cand('c', 'anthropic', fake('C', calls)), cand('b', 'chatgpt', fake('B', calls))], a);
+  const first = await p.turn(req(false));
+  assert.deepEqual(first.from, { connection: 'a', format: 'echo-anthropic' });
+  const second = await p.turn(req(true));
+  assert.equal(second.text, 'C');
+  assert.deepEqual(second.from, { connection: 'c', format: 'anthropic' });
+  // 返事のあとの structured も、上限なら別の種類へ
+  assert.deepEqual(await p.structured({ system: '', text: '', schema: {}, maxTokens: 1 }), { refused: false, text: 'C' });
+  assert.deepEqual(calls, ['A', 'A', 'C', 'C']);
+});
+
+test('並んだ呼び出しが同時に上限になっても、次の接続を飛ばさない', async () => {
   const calls: string[] = [];
   const a = fake('A', calls, limit);
-  const p = new FallbackProvider([cand('a', 'chatgpt', a), cand('c', 'anthropic', fake('C', calls)), cand('b', 'chatgpt', fake('B', calls))], a);
-  assert.equal((await p.turn(req(true))).text, 'B');
-
-  resetLimited();
-  const calls2: string[] = [];
-  const a2 = fake('A', calls2, limit);
-  const q = new FallbackProvider([cand('a', 'chatgpt', a2), cand('c', 'anthropic', fake('C', calls2))], a2);
-  assert.equal((await q.turn(req(false))).text, 'C');
-  // 一度 turn を返したら、structured でも別の種類へは行かない
-  resetLimited();
-  const calls3: string[] = [];
-  const b3 = fake('B', calls3);
-  let n = 0;
-  const a3 = fake('A', calls3, () => (n++ > 0 ? limit() : undefined as unknown as Error));
-  const r = new FallbackProvider([cand('a', 'chatgpt', a3), cand('c', 'anthropic', b3)], a3);
-  await r.turn(req(false));
-  await assert.rejects(r.structured({ system: '', text: '', schema: {}, maxTokens: 1 }), /上限/);
+  const p = new FallbackProvider([cand('a', 'echo', a), cand('b', 'anthropic', fake('B', calls)), cand('c', 'chatgpt', fake('C', calls))], a);
+  const res = await Promise.all([p.turn(req(false)), p.turn(req(false)), p.turn(req(true))]);
+  assert.deepEqual(res.map((r) => r.text), ['B', 'B', 'B']);
+  assert.equal(isCoolingDown('b'), false);
 });
 
 test('作れない候補は飛ばす。休ませている先頭は最初の呼び出しで飛ばす', async () => {
@@ -123,16 +126,15 @@ test('同じ種類の別アカウントへ途中で移ったら、それまで�
   const p = new FallbackProvider([cand('a', 'chatgpt', a), cand('b', 'chatgpt', b)], a);
   const history: AgentTurnRequest = {
     ...req(false),
-    messages: [{ role: 'user', parts: [{ type: 'text', text: 'q' }] }, { role: 'assistant', text: '', calls: [], raw: [{ type: 'reasoning', id: 'ra' }, { type: 'function_call' }] }],
+    messages: [{ role: 'user', parts: [{ type: 'text', text: 'q' }] }, { role: 'assistant', text: '', calls: [], raw: [{ type: 'reasoning', id: 'ra' }, { type: 'function_call' }], from: { connection: 'a', format: 'chatgpt' } }],
   };
   await p.turn(history);
   // B が出した返事を足した次の turn では、A の返事だけから外し、B の推論は残す
-  await p.turn({ ...history, messages: [...history.messages, { role: 'assistant', text: '', calls: [], raw: [{ type: 'reasoning', id: 'rb' }] }] });
+  await p.turn({ ...history, messages: [...history.messages, { role: 'assistant', text: '', calls: [], raw: [{ type: 'reasoning', id: 'rb' }], from: { connection: 'b', format: 'chatgpt' } }] });
   assert.deepEqual(seen, [
     [null, [{ type: 'function_call' }]],
     [null, [{ type: 'function_call' }], [{ type: 'reasoning', id: 'rb' }]],
   ]);
-  assert.deepEqual(withoutReasoning([{ role: 'assistant', text: '', calls: [], raw: 'x' }], 1)[0], { role: 'assistant', text: '', calls: [], raw: 'x' });
 });
 
 const conn = (id: string): AiConnection => ({ id, label: id, kind: 'chatgpt', apiKey: '', model: 'm', credential: id });

@@ -49,10 +49,13 @@ export type AgentPart =
 
 export type AgentToolCall = { id: string; name: string; input: Record<string, unknown> };
 
+/** 返事を書いた接続と、raw の形（historyFormat）。別の接続へ送るときに直すため（ai-history.ts） */
+export type AgentOrigin = { connection: string; format: string };
+
 export type AgentMessage =
   | { role: 'user'; parts: AgentPart[]; attachments?: AiAttachment[] }
   /** raw は各実装の応答そのもの（推論の途中経過を次の呼び出しに渡し直すため）。中身は実装だけが読む */
-  | { role: 'assistant'; text: string; calls: AgentToolCall[]; raw: unknown }
+  | { role: 'assistant'; text: string; calls: AgentToolCall[]; raw: unknown; from?: AgentOrigin }
   | { role: 'tool'; results: Array<{ callId: string; name: string; parts: AgentPart[] }> };
 
 export type AgentTurnRequest = {
@@ -76,6 +79,8 @@ export type AgentTurnResult = {
   usage: AgentUsage;
   /** tool = 道具を呼んだ、end = 文章だけで終えた、max_tokens = 出力の上限で切れた、refusal = 拒否 */
   stop: 'tool' | 'end' | 'max_tokens' | 'refusal';
+  /** 答えた接続（FallbackProvider が付ける）。履歴の返事に残す */
+  from?: AgentOrigin;
 };
 
 export interface AiProvider {

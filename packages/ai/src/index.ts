@@ -13,6 +13,7 @@ export * from './ai-cloud.ts';
 export * from './ai-google-aws.ts';
 export * from './ai-connections.ts';
 export * from './ai-fallback.ts';
+export * from './ai-history.ts';
 export * from './echo-ai.ts';
 export * from './ai-key-seal.ts';
 export * from './system-prompts.ts';
