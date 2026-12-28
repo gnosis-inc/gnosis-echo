@@ -32,6 +32,11 @@ export type ChangeFlowDeps = {
   showTab: (url: string, run?: string) => boolean;
   activeTab: () => string | null;
   activateTab: (id: string) => void;
+  /** いま開いているタブの id（確認のために新しく開いたか、もとからあったかを見分ける） */
+  tabIds?: () => string[];
+  /** 自動の確認が裏で開いたタブ: 始まり（覚える）と終わり（人が見ていなければ閉じる） */
+  beginAutoTab?: (id: string) => void;
+  endAutoTab?: (id: string) => void;
   /** PR 確認の AI の確認を始める（review:autoStart と同じ）。tabId のタブに縛る（見えているタブではなく、開いた AI のタブ）。source = そのテスト先で読んだばかりの変更（読み直さない） */
   autoStart: (url: string, tabId: string, source: { pr: ReviewPr; root: string; spent?: SourceSpent }) => Promise<ReviewRun>;
   /** きっかけ「手元のコミット」（本人の許可。アプリの保存領域にテスト先ごと） */
@@ -80,6 +85,8 @@ export class ChangeFlow {
   /** 確認項目を作っている最中の変更。stop = 止める・止めて自分で触ると立ち、開く・始める前に確かめる。started = この変更の autoStart を呼んだ（止めるなら AI も止める） */
   private readonly planning = new Map<string, { stop: boolean; started: boolean; waiting: boolean; since: string }>();
   private readonly turns: ReviewTurns;
+  /** 裏で開いたタブ（確認の id ごと）。確認が終わったら片付ける */
+  private readonly autoTabs = new Map<string, string>();
   private readonly deps: ChangeFlowDeps;
   /** 共有のコードレビューの結果を最後に取ってきた時刻（テスト先ごと） */
   private readonly fetchedShared = new Map<string, number>();
@@ -232,28 +239,47 @@ export class ChangeFlow {
   private async run(root: string, epoch: number, change: ReviewChange, pr: ReviewPr, foreground: boolean, fetchSec: number, token: { stop: boolean; started: boolean }, account?: string): Promise<void> {
     const stopped = () => { if (token.stop) throw new Error(t('自動確認を停止しました')); };
     const previous = this.deps.activeTab();
+    const before = new Set(this.deps.tabIds?.() ?? []);
     const tabStarted = Date.now();
     const tab = await this.deps.openTab(pr, undefined, account);
     const spent = { fetch: fetchSec, tab: Math.round((Date.now() - tabStarted) / 100) / 10 };
     if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
+    // 自動の確認なら、見ていたタブにすぐ戻す（人の画面を奪わない）
+    const behind = !foreground && previous && previous !== tab;
+    if (behind) this.deps.activateTab(previous);
+    // 前からあったタブ（人が開いた）は片付けない
+    const auto = behind && !before.has(tab);
+    if (auto) this.deps.beginAutoTab?.(tab);
+    // タブを開いている間に止められた: 開いたタブを残さない
+    if (token.stop && auto) this.deps.endAutoTab?.(tab);
     stopped();
     // 縛るタブは開いた AI のタブ（見えているタブではない）。この後で人のタブに戻してよい。止めたら autoStart の側（stop）で止まる
     token.started = true;
     const started = this.deps.autoStart(pr.url, tab, { pr, root, spent });
     started.catch(() => { /* 上限で先に諦めたときの後からの失敗 */ });
-    if (!foreground && previous && previous !== tab) this.deps.activateTab(previous);
     // 確認項目づくり（AI に差分を 1 回で読ませる）が返らないまま「作成中」で止まらないよう、上限を切る。超えたら AI を止めて理由を残す
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(t('AI が {n} 分たっても確認項目を返しませんでした。差分が大きいと時間がかかります。もう一度確かめるか、AI の接続を替えてください', { n: Math.round(this.planLimitMs / 60_000) }))), this.planLimitMs); });
     let run: ReviewRun;
     try { run = await Promise.race([started, limit]); }
-    catch (e) { if (!token.stop) this.deps.stop(); throw e; }
+    catch (e) { if (!token.stop) this.deps.stop(); if (auto) this.deps.endAutoTab?.(tab); throw e; }
     finally { clearTimeout(timer); }
+    if (auto) this.autoTabs.set(run.id, tab);
     const current = readChange(root, change.id);
     current.run = run.id;
     delete current.error;
     saveChange(root, current);
     if (token.stop) this.deps.stop();
+    // 確かめる画面が無いなど、返ってきた時点でもう終わっている
+    if (!this.deps.owns(run.id)) this.ended(run.id);
+  }
+
+  /** AI の確認が終わった・止まった: 裏で開いたタブを片付ける（取り込みの多いブランチで、変更の数だけタブが積み上がらないように） */
+  ended(runId: string): void {
+    const tab = this.autoTabs.get(runId);
+    if (!tab) return;
+    this.autoTabs.delete(runId);
+    this.deps.endAutoTab?.(tab);
   }
 
   /** その変更のタブを見せる（無ければ開く。AI は流さない） */

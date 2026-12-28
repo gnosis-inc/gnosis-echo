@@ -28,6 +28,8 @@ export type AutoDeps = {
   cancelTests: () => void;
   /** 保存した進み具合が変わった（変更の一覧が状態を読み直す） */
   progress?: (id: string) => void;
+  /** 確認が終わった・止まった（結果はもう保存した） */
+  ended?: (id: string) => void;
 };
 
 /** 変更の流れが先に測った段の時間（秒）。進み具合の最初の行に一緒に残す（#995） */
@@ -130,7 +132,7 @@ export class AutomaticReview {
       const closed = { value: false };
       const more = first ? this.addLater(run.id, calls.filter((_, i) => i !== first.index), session, planStarted, closed) : undefined;
       // Return the plan immediately; the UI follows saved progress and shows the real browser.
-      void this.execute(run, session, context, more).finally(() => { closed.value = true; });
+      void this.execute(run, session, context, more).finally(() => { closed.value = true; this.deps.ended?.(run.id); });
       return run;
     } catch (e) { this.active = null; throw e; }
   }

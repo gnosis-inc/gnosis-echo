@@ -5,7 +5,7 @@ export type IdleTabView = {
   usedAt: number;
   /** いま人の前に出ている */
   shown: boolean;
-  /** AI が使っている途中・お気に入りの常駐タブ・PR の確認のタブ（放置では閉じない） */
+  /** AI が使っている途中・お気に入りの常駐タブ・人が開いた PR の確認のタブ・自動の確認が動いているタブ（放置では閉じない） */
   pinned: boolean;
   /** 立てたのは 人 / AI・CLI / テストの実行（終わって残したもの） */
   by: 'human' | 'ai' | 'run';
