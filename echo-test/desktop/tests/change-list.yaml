@@ -40,6 +40,6 @@ nodes:
           name: 最初
           exact: true
         - action: expectVisible
-          describe: 見出しの帯に確かめた数が出ている（最初のコミットは AI の確認の例が済んでいる。fixture-review.mjs）
-          text: 確認済み 1
+          describe: 見出しの帯に確かめた数が出ている（最初のコミットと一番古い変更は AI の確認の例が済んでいる。fixture-review.mjs）
+          text: 確認済み 2
       causedBy: open

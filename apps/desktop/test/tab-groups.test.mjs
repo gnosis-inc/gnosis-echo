@@ -15,6 +15,14 @@ test('groupTabs: AI のタブが無ければグループを作らない', () => 
   assert.deepEqual(groupTabs([]), []);
 });
 
+test('groupTabs: PR の確認のタブは 2 枚以上なら一番下に 1 つにまとめる。1 枚ならそのまま、AI のグループの中のものは動かさない', () => {
+  const pr = { label: '#1' };
+  const shapeR = (items) => items.map((x) => (x.kind === 'reviews' ? `PR[${x.tabs.map((t) => t.id).join(',')}]` : shape([x])[0]));
+  assert.deepEqual(shapeR(groupTabs([{ id: 'a', review: pr }, { id: 'b' }, { id: 'c', review: pr }])), ['b', 'PR[a,c]']);
+  assert.deepEqual(shapeR(groupTabs([{ id: 'a', review: pr }, { id: 'b' }])), ['b', 'a']);
+  assert.deepEqual(shapeR(groupTabs([{ id: 'a', aiGroup: 'cli', review: pr }, { id: 'b', aiGroup: 'cli', review: pr }])), ['cli[a,b]']);
+});
+
 test('cliGroupLabel: 名乗った CLI のグループは「CLI-名前」、前の版の cli は「CLI」、AI のグループは null（#1438）', () => {
   assert.equal(cliGroupLabel('cli:claude-a'), 'CLI-claude-a');
   assert.equal(cliGroupLabel('cli'), 'CLI');

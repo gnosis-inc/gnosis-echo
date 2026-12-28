@@ -54,13 +54,14 @@ function saveSampleRun(dir, head) {
     mkdirSync(path.join(dir, '_local', sub), { recursive: true });
     writeFileSync(path.join(dir, '_local', sub, `${value.id}.json`), JSON.stringify(value));
   }
+  return run;
 }
 
 /**
  * コードレビューの記録が無い変更（土台のコミット）の行と、アプリの AI の見立て（apps/desktop の review/assess.ts が _local/changes/<id>.assess.json に残す形）。
  * 記録が無くても「影響」「セキュリティ」が出ることを確かめる（tests/change-assessed.yaml）。中身は試験の例で、AI は呼ばない
  */
-function saveSampleAssessment(dir, head) {
+function saveSampleAssessment(dir, head, run) {
   const at = new Date().toISOString(), change = { id: randomUUID(), at, url: `echo-change:${head}`, head, label: head.slice(0, 7), title: '土台', branch: 'main', root: path.resolve(dir), baseUrl: 'http://127.0.0.1:4390', trigger: 'ui' };
   const assessment = {
     risk: 2,
@@ -83,10 +84,16 @@ function saveSampleAssessment(dir, head) {
       ...change, id: randomUUID(), url: `echo-change:${sha}`, head: sha, label: sha.slice(0, 7),
       title: `過去の変更 ${n}`, at: new Date(Date.parse(at) - n * 86_400_000).toISOString(),
     };
+    // 一番古い 1 件（一覧の 2 ページ目）は別の PR の確認も持つ。2 つの PR のタブを並べて、左の欄でまとまることを確かめる（tests/change-tabs-group.yaml）
+    if (n === 100) {
+      const other = { ...run, id: randomUUID(), at: row.at, pr: { ...run.pr, url: row.url, title: row.title, head: sha, change: { branch: 'main', ref: '#11' } } };
+      Object.assign(row, { label: '#11', run: other.id });
+      writeFileSync(path.join(dir, '_local', 'reviews', `${other.id}.json`), JSON.stringify(other));
+    }
     writeFileSync(path.join(dir, '_local', 'changes', `${row.id}.json`), JSON.stringify(row));
   }
 }
 
 saveSampleReview(process.argv[2], process.argv[3]);
-saveSampleRun(process.argv[2], process.argv[3]);
-if (process.argv[4]) saveSampleAssessment(process.argv[2], process.argv[4]);
+const run = saveSampleRun(process.argv[2], process.argv[3]);
+if (process.argv[4]) saveSampleAssessment(process.argv[2], process.argv[4], run);

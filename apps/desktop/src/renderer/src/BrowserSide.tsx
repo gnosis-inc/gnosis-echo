@@ -29,6 +29,7 @@ import { isAiTab, planSessionMove, planTabMove } from '../../main/browser/tab-or
  * グループの見出しが AI の行を兼ね（種類・名前・いまの操作・止める）、その下にタブを並べる。見出しの ▸ で畳める。
  * AI が終わって人のタブとして残ったタブもグループに残す。終わったグループは見出しの × で解く（タブは閉じずに人のタブに戻す）。
  * main はグループのタブを同じグループの後ろに挿すので、この並びは ⌘1〜・CLI の browser tabs の並び（n）と同じ。
+ * PR の確認のタブは、2 枚以上なら節の一番下に「PR の確認」1 行にまとめる（はじめは畳み、見ているタブだけ見出しの下に出す）。並びも main が後ろに寄せる。
  * 人のタブはドラッグ＆ドロップで並べ替えられる（同じ節の中だけ。ログイン状態は節のものなので別の節へは移さない）。
  * 節のタブの無い所（グループの見出し・節の下の空き）に落とすと節の最後へ。
  * AI のタブ（AI が握っている・AI や CLI のグループの中）は動かさず、その位置が変わる移動もしない（tab-order.ts）。CLI の browser move も同じ決まり。
@@ -194,6 +195,14 @@ export function BrowserSide({
   };
   // 畳んだ AI のタブグループ（節の鍵 + グループ）
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  // 開いた「PR の確認」のまとまり（節の鍵。数が多いので、はじめは畳んでおく）
+  const [reviewsOpen, setReviewsOpen] = useState<Set<string>>(() => new Set());
+  const toggleReviews = (key: string) =>
+    setReviewsOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const toggleFold = (key: string) =>
     setFolded((prev) => {
       const next = new Set(prev);
@@ -441,6 +450,27 @@ export function BrowserSide({
       </li>
     );
   };
+  // PR の確認のタブのまとまり（見出しに枚数。畳んでいても、見ているタブと、AI が動いている・人を待っている印は見せる）
+  const reviewsItem = (tabs: Tab[], s: Session, pane: PaneId) => {
+    const key = `${pane}|${s.key}`;
+    const open = reviewsOpen.has(key);
+    const rows = tabs.map((tab) => aiOfTab(tab.id, tab.ai));
+    const dot = rows.some((x) => x?.waiting) ? 'wait' : rows.some((x) => x?.running) ? 'run' : null;
+    const visible = open ? tabs : tabs.filter((tab) => tab.active);
+    return (
+      <li key="reviews" className="bside-group bside-reviews">
+        <div className="bside-tab bside-group-head">
+          <button type="button" className="bside-reviews-toggle" aria-expanded={open} onClick={() => toggleReviews(key)}>
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d={open ? 'M2 3.5 L5 6.5 L8 3.5' : 'M3.5 2 L6.5 5 L3.5 8'} /></svg>
+            {dot && <i className={`sdot ${dot}`} />}
+            <span className="bside-review-mark">{t('PR の確認')}</span>
+            <span className="bside-group-count">{tabs.length}</span>
+          </button>
+        </div>
+        {visible.length > 0 && <ul className="bside-group-tabs" role="tablist">{visible.map((tab) => tabItem(tab, s, pane, false))}</ul>}
+      </li>
+    );
+  };
   const plusButton = (s: Session, pane: PaneId) => (
     <button type="button" className="bside-plus" title={t('このブラウザで新しいタブ')} aria-label={t('このブラウザで新しいタブ')} onClick={() => onTabNew(pane, identityOf(s))}>
       <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2 L7 12 M2 7 L12 7" /></svg>
@@ -459,6 +489,7 @@ export function BrowserSide({
   // 節 1 つ（見出し＋タブ）。共通のセッションは線の上、ほかは下の一覧
   const session = (s: Session, pane: PaneId, bare = false) => {
     const rows = aiOf(s);
+    const items = groupTabs(s.tabs);
     // 節の点にはタブグループの AI も数える
     const busyRows = [...rows, ...aiRows.filter((x) => s.tabs.some((tab) => tab.aiGroup === x.id))];
     // 選択中のタブを持つアカウントは、節ごと緑の枠で囲む
@@ -584,8 +615,10 @@ export function BrowserSide({
         </p>
       )}
       <ul className="bside-tabs" role="tablist" data-tutorial="popup">
-        {groupTabs(s.tabs).map((item) => (item.kind === 'tab' ? tabItem(item.tab, s, pane, false) : groupItem(item.id, item.tabs, s, pane)))}
+        {items.map((item) => (item.kind === 'tab' ? tabItem(item.tab, s, pane, false) : item.kind === 'group' ? groupItem(item.id, item.tabs, s, pane) : null))}
         {rows.map(aiRow)}
+        {/* PR の確認は AI の行よりも下（いつも一番下） */}
+        {items.map((item) => (item.kind === 'reviews' ? reviewsItem(item.tabs, s, pane) : null))}
       </ul>
     </section>
     );
