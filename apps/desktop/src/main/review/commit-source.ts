@@ -81,6 +81,14 @@ export async function readCommitReview(root: string, refInput: unknown): Promise
   };
 }
 
+/** 開いていない間に進んだ分のコミット（#1688。新しい順・取り込み 1 つにつき 1 件）。from が to の祖先でなければ to だけ。known に入っているものは除く */
+export async function commitsBetween(root: string, from: string, to: string, limit: number, known?: string): Promise<Array<{ sha: string; at: string; parent: string }>> {
+  if (![from, to, ...(known ? [known] : [])].every((x) => SHA.test(x))) return [];
+  const straight = (await git(root, ['merge-base', from, to], [1, 128])).trim() === from;
+  const out = await git(root, ['log', '--first-parent', `--max-count=${straight ? limit : 1}`, '--format=%H %cI %P', to, ...(straight ? [`^${from}`] : []), ...(known ? [`^${known}`] : [])]);
+  return out.split('\n').map((x) => x.trim().split(' ')).filter(([sha]) => SHA.test(sha ?? '')).map(([sha, at, parent]) => ({ sha: sha!, at: at ?? '', parent: parent ?? '' }));
+}
+
 /**
  * 比較範囲まるごとを PR 1 つの形（ReviewPr）にする。範囲の中の PR / MR を 1 つずつ確かめず、from と to の共通祖先から to までの
  * 差分を 1 つの変更として読む（上限は PR と同じ）。url は echo-range:<from>..<to>、head は to、base は from

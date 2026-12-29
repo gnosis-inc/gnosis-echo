@@ -144,6 +144,8 @@ export type SessionTreeTarget = {
   doing?: string[];
   /** 人の手を待っている（相談・ログイン待ち）。点を止めて色を変える */
   waiting?: boolean;
+  /** 開いていない間に見つけた、まだ「変更」の一覧で見ていない変更の数（#1688）。無ければ出さない */
+  newChanges?: number;
 };
 
 /** renderer から main への、質問カードのボタンの答え。文で答えるときは普通の発言（chat:send）で送り、main が開いている質問の答えにする */

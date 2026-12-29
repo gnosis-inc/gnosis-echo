@@ -12,6 +12,9 @@ function doingLabel(target: SessionTreeTarget): string {
   return target.waiting ? t('{what} · 返事を待っています', { what }) : what;
 }
 
+/** 開いていない間に見つけた変更の数（#1688） */
+const newChangesLabel = (n: number) => t('新しい変更 {n} 件', { n });
+
 /**
  * 左の欄の一番下の印: いま開いていないテスト先で AI が動いている（左端の帯の点の代わり）。押すと共通の画面「テスト先」。
  * 1 つでも返事を待っていれば待ちの色にし、読み上げの名前もそれにする（作業中に紛れて見落とさない）
@@ -74,6 +77,7 @@ export function TargetsPanel(p: {
             <span className="targets-state">
               {target.working && <i className={`trail-dot ai ${target.waiting ? 'wait' : ''}`} aria-hidden />}
               {target.working && <span className="targets-work">{doingLabel(target)}</span>}
+              {target.newChanges ? <span className="targets-work">{newChangesLabel(target.newChanges)}</span> : null}
             </span>
             <span className="targets-btns">
               {/* 「開く」= そのテスト先のタブを前に出す（無ければ 1 枚開く）。「いま開いているテスト先」の印は出さない（#1346 段 5） */}
@@ -254,7 +258,7 @@ export function TargetFavorites(p: {
     <ul className="bside-favs" aria-label={t('テスト先')}>
       {p.tree.map((target) => {
         // 読み上げの名前は「○○に切り替える」（見出しのテスト先名のボタンと同じ名前にしない）。ホバーは名前（AI の作業も）
-        const title = target.working ? `${target.name} · ${doingLabel(target)}` : target.name;
+        const title = [target.name, ...(target.working ? [doingLabel(target)] : []), ...(target.newChanges ? [newChangesLabel(target.newChanges)] : [])].join(' · ');
         const label = t('{name}に切り替える', { name: target.name });
         const mark = dropAt?.path === target.path && dragging !== target.path ? (dropAt.after ? 'drop-after' : 'drop-before') : '';
         return (
@@ -310,6 +314,7 @@ export function TargetFavorites(p: {
             >
               <TargetIcon target={target} />
               {target.working && <i className={`trail-dot ai ${target.waiting ? 'wait' : ''}`} aria-hidden />}
+              {target.newChanges ? <span className="bside-fav-new" aria-hidden>{target.newChanges > 99 ? '99+' : target.newChanges}</span> : null}
             </button>
           </li>
         );
