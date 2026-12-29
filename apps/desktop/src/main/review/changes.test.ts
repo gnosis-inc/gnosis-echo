@@ -194,6 +194,64 @@ test('流れ: 同じブランチの新しいコミットは前の確認を止め
   assert.equal(off.change.state, 'idle');
 });
 
+test('流れ: 続きのコミットが来ても、確かめている最中の確認は止めずに最後まで流し、待っている方だけ新しいものに替える（#1683）', async (t) => {
+  const root = temp(t);
+  let busy = false;
+  const { deps, calls, release } = fakeDeps(root, { continues: async () => true, busy: () => busy });
+  const flow = new ChangeFlow(deps);
+  await flow.start(A, 'watch', { flow: true });
+  busy = true;
+  await flow.start(B, 'watch', { flow: true, background: true });
+  await flow.start(C, 'watch', { flow: true, background: true });
+  assert.equal(calls.stop, 0);
+  assert.deepEqual(Object.fromEntries(flow.list().map((c) => [c.head, c.state])), { [A]: 'running', [C]: 'queued' });
+  assert.equal(listChanges(root).find((c) => c.head === B)?.superseded?.head, C);
+  busy = false; release();
+  for (let i = 0; i < 100 && calls.autoStart.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(calls.autoStart, [changeUrl(A), changeUrl(C)]);
+});
+
+test('流れ: 取り込んだ PR / MR はそれぞれ別の変更なので、待っていても終わっていても置き換えず、順に全部確かめる（#1683）', async (t) => {
+  const root = temp(t);
+  let busy = false;
+  const refs: Record<string, string> = { [A]: '!1', [B]: '!2', [C]: '!3' };
+  const { deps, calls, release } = fakeDeps(root, { continues: async () => true, busy: () => busy, fetch: async (ref) => { const pr = commit(ref.replace('echo-change:', ''), 'develop'); return { ...pr, change: { branch: 'develop', ref: refs[pr.head] } }; } });
+  const flow = new ChangeFlow(deps);
+  await flow.start(A, 'watch', { flow: true });
+  busy = true;
+  await flow.start(B, 'watch', { flow: true, background: true });
+  await flow.start(C, 'watch', { flow: true, background: true });
+  busy = false; release();
+  for (let i = 0; i < 100 && calls.autoStart.length < 3; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(calls.autoStart, [changeUrl(A), changeUrl(B), changeUrl(C)]);
+  assert.equal(calls.stop, 0);
+  assert.equal(flow.list().length, 3);
+});
+
+test('流れ: 開いていない間に見つけて確認の番を待つ PR / MR は、次の取り込みで置き換えない。きっかけが off なら置き換える（#1683）', async (t) => {
+  for (const auto of [true, false]) {
+    const root = temp(t);
+    const fetch = async (ref: string) => { const pr = commit(ref.replace('echo-change:', ''), 'develop'); return { ...pr, change: { branch: 'develop', ref: pr.head === A ? '!1' : '!2' } }; };
+    const { deps } = fakeDeps(root, { continues: async () => true, auto: () => auto, fetch });
+    saveChange(root, { ...newChange(await fetch(A), root, '', 'watch'), away: 'new' });
+    await new ChangeFlow(deps).start(B, 'watch', { flow: false });
+    assert.equal(Boolean(listChanges(root).find((c) => c.head === A)?.superseded), !auto);
+  }
+});
+
+test('流れ: 書き直したコミットなら前の確認を止め、止めた理由を渡す（#1683）', async (t) => {
+  const root = temp(t);
+  const reasons: Array<string | undefined> = [];
+  const { deps } = fakeDeps(root, { continues: async () => false });
+  const stop = deps.stop;
+  deps.stop = (reason) => { reasons.push(reason); stop(reason); };
+  const flow = new ChangeFlow(deps);
+  await flow.start(A, 'watch', { flow: true });
+  await flow.start(B, 'watch', { flow: true });
+  assert.deepEqual(reasons, ['同じブランチの別の版に替わったので、自動確認を止めました']);
+  assert.deepEqual(flow.list().map((c) => c.head), [B]);
+});
+
 test('流れ: 流し始められなければ理由を行に残し、流し直せる。介入は AI を止めてタブを見せる', async (t) => {
   const root = temp(t);
   let fail = true;

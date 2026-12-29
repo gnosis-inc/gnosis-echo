@@ -41,14 +41,16 @@ export function validateReviewPlan(value: unknown, pr: ReviewPr, context: Review
   // 上限を守らない接続でも同じ結果にする（あふれた分は未分類に残る）
   v.screens = v.screens.slice(0, caps.screens); v.tests = v.tests.slice(0, caps.tests); v.skipped = v.skipped.slice(0, caps.skipped);
   const paths = new Set(pr.files.map((f) => f.path));
-  const screens = v.screens.map((s) => {
-    if (!Array.isArray(s.sources) || !s.sources.length || s.sources.some((f) => !paths.has(String(f)))) throw new Error(t('変更内容にないファイルは確認対象にできません'));
+  // 変更に無いファイル名は除く（1 つの書き間違いで計画ごと捨てない #1683）。残るファイルの無い画面は確かめる根拠が無いので落とし、1 つも残らなければ断る
+  const grounded = v.screens.map((s) => ({ ...s, sources: Array.isArray(s.sources) ? s.sources.map(String).filter((f) => paths.has(f)) : [] })).filter((s) => s.sources.length);
+  if (v.screens.length && !grounded.length) throw new Error(t('変更内容にないファイルは確認対象にできません'));
+  const screens = grounded.map((s: Record<string, unknown> & { sources: string[] }) => {
     const screen = context.screens.find((known) => known.id === s.screenId);
     if (s.screenId !== '' && !screen) throw new Error(t('AI が指定した画面は遷移図にありません'));
     // Unknown/new screens start from the registered application; the agent must discover the route on the live page.
     const url = new URL(screen?.path ?? '/', context.baseUrl);
     if (url.origin !== new URL(context.baseUrl).origin) throw new Error(t('画面のパスは登録した環境の中を指定してください'));
-    return { id: randomUUID(), name: text(s.name, 200), path: url.pathname + url.search, sources: s.sources as string[], steps: text(s.steps), expected: text(s.expected), reason: text(s.reason), ...(screen ? { screenId: screen.id } : {}) };
+    return { id: randomUUID(), name: text(s.name, 200), path: url.pathname + url.search, sources: s.sources, steps: text(s.steps), expected: text(s.expected), reason: text(s.reason), ...(screen ? { screenId: screen.id } : {}) };
   });
   const tests = v.tests.map((entry) => {
     const known = context.tests.find((test) => test.id === entry.id);

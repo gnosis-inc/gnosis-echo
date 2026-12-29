@@ -15,6 +15,8 @@ import { ReviewTurns } from './turns.ts';
 import { AWAY_LIMIT } from './away-watch.ts';
 
 export type ChangeFlowDeps = {
+  /** next のコミットが prev の続きか（prev を含むか）。書き直し（amend・rebase）なら false。無ければ続きとみなさない */
+  continues?: (root: string, prev: string, next: string) => Promise<boolean>;
   root: () => string;
   epoch: () => number;
   baseUrl: () => string;
@@ -45,7 +47,7 @@ export type ChangeFlowDeps = {
   setAuto: (on: boolean) => void;
   owns: (runId: string) => boolean;
   busy: () => boolean;
-  stop: () => void;
+  stop: (reason?: string) => void;
   readRun: (root: string, id: string) => ReviewRun | null;
   /** 終わった確認の画面を、確認したときのアカウントのその変更のタブ（無ければ開く）だけで開く */
   lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>;
@@ -79,7 +81,9 @@ export type StartResult = { change: ReviewChangeView; started: boolean; reason?:
 
 /**
  * 変更の流れ（開発中の自動起動 #758）: コミット・PR を変更にし、AI のタブを開いて PR 確認と同じ AI の確認を流す。
- * 同じブランチに新しいコミットが来たら、前の変更の確認を止めて置き換える（amend・連続コミットで確認が積み重ならない）。
+ * 同じブランチに新しいコミットが来たら、前の変更を置き換える（連続コミットで確認が積み重ならない）。ただし確かめている最中の確認は、
+ * 続きのコミットでは止めずに最後まで流し、新しい方が順番を待つ（取り込みの続くブランチで、どの確認も終わらなくなる #1683）。
+ * 取り込んだ PR / MR はそれぞれ別の変更なので、置き換えない（開いていない間に見つけて、確認の番を待っているもの #1688 も）。書き直し（amend・rebase）なら前の確認は止める。
  * 状態は確認の保存（_local/reviews/）から読み、ここは「いま確認項目を作っている変更」だけを持つ。
  */
 export class ChangeFlow {
@@ -127,15 +131,17 @@ export class ChangeFlow {
     if (!change) {
       change = newChange(pr, root, this.deps.baseUrl(), trigger);
       if (opts.at && Number.isFinite(Date.parse(opts.at))) change.at = new Date(opts.at).toISOString();
-      // 同じブランチの前の変更は置き換える。流している最中なら止める（新しいコミットの確認が優先）
-      if (!opts.keepOthers) this.supersede(root, change, pr);
+      // 先に保存する（置き換えを決めるあいだ git を待つ。その間に同じコミットが来ても行を 2 つ作らない）
       saveChange(root, change);
+      if (!opts.keepOthers) await this.supersede(root, change, pr);
       this.deps.changed();
     } else if (opts.flow && trigger === 'watch' && !change.superseded) {
-      // 「拾う」が先に行にしただけの変更を監視が流すときも、同じブランチの古い確認を止める。監視が流すのは今の HEAD（そのブランチで一番新しい版）。
+      // 「拾う」が先に行にしただけの変更を監視が流すときも、同じブランチの古い変更を置き換える。監視が流すのは今の HEAD（そのブランチで一番新しい版）。
       // 行の at は拾った行ならコミットの時刻、ほかは行を作った時刻で、比べても前後は決まらないので使わない
-      if (this.supersede(root, change, pr)) this.deps.changed();
+      if (await this.supersede(root, change, pr)) this.deps.changed();
     }
+    // 置き換えを決めるあいだ git を待つので、その間にテスト先が替わっていたら始めない
+    if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
     if (!opts.flow) return { change: this.view(root, change), started: false, reason: t('まだ確かめていません') };
     if (this.planning.has(change.id)) return { change: this.view(root, change), started: false, reason: t('確認対象を準備中') };
     if (opts.onlyIfNew && change.run && !change.error) return { change: this.view(root, change), started: false, reason: t('この変更はもう確かめ始めています') };
@@ -199,14 +205,19 @@ export class ChangeFlow {
     } catch { /* 読めないコミット・テスト先を閉じた・切り替え中。次のコミットで拾う */ }
   }
 
-  /** 同じブランチの別の変更を置き換え、流している最中なら止める。置き換えた数を返す */
-  private supersede(root: string, change: ReviewChange, pr: ReviewPr): number {
+  /** 同じブランチの別の変更を置き換える。置き換えた数を返す。残すもの・止めるものはクラスの説明のとおり */
+  private async supersede(root: string, change: ReviewChange, pr: ReviewPr): Promise<number> {
     const branch = pr.change?.branch;
     if (!branch) return 0;
     let n = 0;
-    for (const old of listChanges(root)) {
-      if (old.superseded || old.url === pr.url || old.branch !== branch || !samePath(old.root, root)) continue;
-      this.cancel(old);
+    for (const listed of listChanges(root)) {
+      if (listed.superseded || listed.url === pr.url || listed.branch !== branch || !samePath(listed.root, root)) continue;
+      const next = await this.deps.continues?.(root, listed.head, pr.head) ?? false;
+      // git を待つ間に確認が始まる・行が消えることがあるので、読み直してから決める
+      let old: ReviewChange;
+      try { old = readChange(root, listed.id); } catch { continue; }
+      if (next && (this.checking(old) || (/^[#!]/.test(old.label) && (old.run || this.planning.has(old.id) || (old.away && this.settings().auto))))) continue;
+      this.cancel(old, t('同じブランチの別の版に替わったので、自動確認を止めました'));
       old.superseded = { head: pr.head, at: change.at };
       saveChange(root, old);
       n++;
@@ -215,10 +226,16 @@ export class ChangeFlow {
   }
 
   /** 準備中でも流している最中でも、その変更の AI を止める。まだ AI を呼んでいない（待っているだけの）変更は印だけ立て、ほかの確認を止めない */
-  private cancel(change: ReviewChange): void {
+  private cancel(change: ReviewChange, reason?: string): void {
     const planning = this.planning.get(change.id);
-    if (planning) { planning.stop = true; if (!this.turns.cancel(change.id) && planning.started) this.deps.stop(); }
-    if (change.run && !this.turns.cancel(change.run) && this.deps.owns(change.run)) this.deps.stop();
+    if (planning) { planning.stop = true; if (!this.turns.cancel(change.id) && planning.started) this.deps.stop(reason); }
+    if (change.run && !this.turns.cancel(change.run) && this.deps.owns(change.run)) this.deps.stop(reason);
+  }
+
+  /** AI が確かめている最中か（確認項目を作っている間も含む。順番を待っているだけなら false） */
+  private checking(change: ReviewChange): boolean {
+    const planning = this.planning.get(change.id);
+    return Boolean(planning && !this.turns.waiting(change.id)) || Boolean(change.run && this.deps.owns(change.run));
   }
 
   private async flow(root: string, epoch: number, change: ReviewChange, pr: ReviewPr, foreground: boolean, fetchSec: number): Promise<void> {

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PLAN_CHUNK_CHARS, PLAN_CHUNK_FILES, PLAN_OTHER_FILES, PLAN_SKIPPED_MAX, chunkCaps, planChunks, planPr, validateReviewPlan } from './planner.ts';
-import { inspectReviewTarget } from './agent.ts';
+import { REVIEW_TURNS, inspectReviewTarget } from './agent.ts';
 import { AutomaticReview, addPlan, type AutoDeps } from './automatic.ts';
-import { readReview, saveReview, startReview } from './store.ts';
+import { readReview, saveReview, startReview, validateReviewSettings } from './store.ts';
 import { unresolvedReviewCount } from './state.ts';
 import { reviewActionProblem } from './action-policy.ts';
 import { drivePage } from '../browser/page-driver.ts';
@@ -35,6 +35,42 @@ test('automatic plan binds real map/test/change IDs; no-screen changes can skip 
   assert.equal(api.screens.length, 0); assert.equal(api.tests.length, 1);
   const newer = validateReviewPlan({ ...plan(), screens: [{ ...plan().screens[0], screenId: '' }] }, pr, context);
   assert.equal(newer.screens[0].path, '/');
+});
+
+test('計画に変更に無いファイル名が混ざっても、その名前だけ除いて始める。1 つも残らなければ断る（#1683）', () => {
+  const mixed = validateReviewPlan({ ...plan(), screens: [{ ...plan().screens[0], sources: ['src/setting.tsx', 'src/settings.tsx'] }, { ...plan().screens[0], name: 'Guess', sources: ['nowhere.ts'] }] }, pr, context);
+  assert.deepEqual(mixed.screens.map((x) => [x.name, x.sources]), [['Preferences', ['src/settings.tsx']]]);
+  assert.throws(() => validateReviewPlan({ ...plan(), screens: [{ ...plan().screens[0], sources: ['nowhere.ts'] }] }, pr, context));
+});
+
+test('名前に .. を含むだけのファイル（[...slug]）は確認の対象にでき、親フォルダへ出るパスは断る（#1683）', () => {
+  const screen = { id: 's', name: 'S', path: '/', steps: 'x', expected: 'y' };
+  const settings = (source: string) => ({ after: 'https://example.test/', afterSha: '', role: '', data: '', screens: [{ ...screen, sources: [source] }] });
+  assert.deepEqual(validateReviewSettings(settings('app/api/[...all]/route.ts')).screens[0].sources, ['app/api/[...all]/route.ts']);
+  for (const bad of ['../secret.ts', 'app/../../secret.ts', '/etc/passwd']) assert.throws(() => validateReviewSettings(settings(bad)));
+});
+
+test('手数が尽きる前に結論を出すよう知らせ、それでも尽きたら理由と最後の操作を残す（#1683）', async () => {
+  let turns = 0, notices = 0;
+  const ai: AiProvider = { ...fake([]), turn: async (req) => {
+    turns++;
+    notices = req.messages.filter((m) => m.role === 'user' && JSON.stringify(m.parts).includes('Budget notice from echo:')).length;
+    return { text: '', calls: [turns % 2 ? call('read_screen') : call('act', { action: 'click', name: 'Next', describe: `Click ${turns}` })], raw: {}, usage: { input: 1, output: 1 }, stop: 'tool' };
+  } };
+  const result = await inspectReviewTarget({ ai, pr, target: target(), context, lang: 'ja', read: async () => ({ url: 'https://example.test/', title: 'x', outline: 'button Next' }), screenshot: async () => null, act: async () => ({ ok: true }), progress: () => {}, stopped: () => false });
+  assert.equal(turns, REVIEW_TURNS);
+  assert.equal(notices, 1);
+  assert.equal(result.outcome, 'blocked');
+  assert.match(result.actual, new RegExp(`${REVIEW_TURNS} 手.*最後の操作: Click ${REVIEW_TURNS}`));
+});
+
+test('待つ道具は 1 手で済み、止められたらすぐ終わる（#1683）', async () => {
+  let stop = false;
+  const started = Date.now();
+  setTimeout(() => { stop = true; }, 100);
+  const result = await inspectReviewTarget({ ai: fake([[call('wait', { seconds: 30 })]]), pr, target: target(), context, lang: 'ja', read: async () => { throw new Error('読まない'); }, screenshot: async () => null, act: async () => ({ ok: true }), progress: () => {}, stopped: () => stop });
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(result.actual, '自動確認を停止しました');
 });
 
 test('agent reads and navigates the real page; unsupported claims and external navigation cannot pass', async () => {

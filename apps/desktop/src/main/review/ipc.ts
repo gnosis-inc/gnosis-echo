@@ -6,6 +6,7 @@ import { forgeNetFor } from '../git-net.ts';
 import type { BrowserState } from '../browser/browser-host.ts';
 import type { AiProvider } from '@gnosis-echo/ai';
 import { AutomaticReview, type AutoDeps } from './automatic.ts';
+import { continuesCommit } from './commit-source.ts';
 import type { ImpactContext } from './impact.ts';
 import { ChangeHighlights } from './highlights.ts';
 import { decideRelated, relatedRows, screensFromImpact, screensFromRun, type RelatedSource } from './related.ts';
@@ -328,7 +329,7 @@ export function registerReviewIpc(deps: {
     activeTab: () => deps.state().tabs.find((x) => x.active)?.id ?? null,
     autoStart: (url, tabId, source) => autoStart(url, undefined, true, tabId, source),
     auto: deps.changes.auto, setAuto: deps.changes.setAuto,
-    owns: (id) => automatic.owns(id), busy: () => automatic.busy || deps.automatic.busy(), stop: () => automatic.stop(),
+    owns: (id) => automatic.owns(id), busy: () => automatic.busy || deps.automatic.busy(), stop: (reason) => automatic.stop(reason), continues: continuesCommit,
     readRun: (root, id) => { try { return readReview(root, id); } catch { return null; } },
     changed: deps.changes.changed,
     // まだ push していない手元のコミットだけ（push 済み・マージ済みのものは PR / MR として change:remote から出る）

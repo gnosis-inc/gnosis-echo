@@ -12,8 +12,14 @@ export function reviewTargetPending(target: ReviewTarget): boolean {
   return !target.inputStartedAt && !(last?.method === 'ai' && last.observed !== 'blocked');
 }
 
-export function unresolvedReviewCount(run: ReviewRun): number {
-  return run.unmapped.length + (run.automation?.tests.filter((test) => test.state !== 'passed').length ?? 0) + run.targets.reduce((count, target) => count
+/** 未解決の内訳。screens には画面の問題の仮説も数える */
+export function unresolvedReview(run: ReviewRun): { screens: number; tests: number; files: number } {
+  return { files: run.unmapped.length, tests: run.automation?.tests.filter((test) => test.state !== 'passed').length ?? 0, screens: run.targets.reduce((count, target) => count
     + (['expected', 'excluded'].includes(target.results.at(-1)?.state ?? '') ? 0 : 1)
-    + (target.hypotheses ?? []).filter((note) => note.verdict?.state !== 'not-reproduced').length, 0);
+    + (target.hypotheses ?? []).filter((note) => note.verdict?.state !== 'not-reproduced').length, 0) };
+}
+
+export function unresolvedReviewCount(run: ReviewRun): number {
+  const { screens, tests, files } = unresolvedReview(run);
+  return screens + tests + files;
 }

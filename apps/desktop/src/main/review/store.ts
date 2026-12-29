@@ -202,7 +202,7 @@ export function validateReviewSettings(input: ReviewSettings): ReviewSettings {
     if (new URL(screenPath, after).origin !== new URL(after).origin) throw new Error(t('画面のパスは登録した環境の中を指定してください'));
     if (!Array.isArray(s.sources) || s.sources.length > 100) throw new Error(t('関連するファイルを指定してください'));
     const sources = s.sources.map((v) => text(v, 500)).filter(Boolean);
-    if (!sources.length || sources.some((v) => v.startsWith('/') || v.includes('..') || v.includes('\\'))) throw new Error(t('関連するファイルはリポジトリ内のパスで指定してください'));
+    if (!sources.length || sources.some((v) => v.startsWith('/') || v.split('/').includes('..') || v.includes('\\'))) throw new Error(t('関連するファイルはリポジトリ内のパスで指定してください'));
     return { id: text(s.id, 80) || randomUUID(), name, path: screenPath, sources, expected, steps, ...(s.reason ? { reason: text(s.reason) } : {}), ...(s.screenId ? { screenId: text(s.screenId, 80) } : {}), ...(s.inputProbe ? { inputProbe: validateInputProbe(s.inputProbe) } : {}) };
   });
   if (new Set(screens.map((s) => s.id)).size !== screens.length) throw new Error(t('画面の ID が重複しています'));

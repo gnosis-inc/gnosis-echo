@@ -60,19 +60,20 @@ export function addPlan(run: ReviewRun, plan: ReviewPlan): number {
 
 /** Uses the same browser driver and test runner as chat/exploration. Owns only review orchestration. */
 export class AutomaticReview {
-  private active: { id: string; stop: boolean; tests: boolean } | null = null;
+  private active: { id: string; stop: boolean; tests: boolean; reason?: string } | null = null;
   private readonly deps: AutoDeps;
   /** 分けて送った残りの回を待つ上限（最初の回と同じ、計画を頼んでから。テストで短くする） */
   planLimitMs = 4 * 60_000;
   constructor(deps: AutoDeps) { this.deps = deps; }
   get busy() { return this.active !== null; }
   owns(id: string) { return this.active?.id === id; }
-  stop() { if (this.active) { this.active.stop = true; if (this.active.tests) this.deps.cancelTests(); } }
+  /** reason = 人が押したのではないときの理由（確認に残し、画面に出す） */
+  stop(reason?: string) { if (this.active) { if (!this.active.stop) this.active.reason = reason; this.active.stop = true; if (this.active.tests) this.deps.cancelTests(); } }
   private claim(id: string) {
     if (this.active || this.deps.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
     const ai = this.deps.ai();
     if (!ai) throw new Error(t('自動確認には設定で AI を接続してください'));
-    const task = { id, stop: false, tests: false };
+    const task: NonNullable<AutomaticReview['active']> = { id, stop: false, tests: false };
     this.active = task;
     const root = this.deps.root(), epoch = this.deps.epoch();
     const stopped = () => { try { return task.stop || root !== this.deps.root() || epoch !== this.deps.epoch(); } catch { return true; } };
@@ -275,12 +276,12 @@ export class AutomaticReview {
       update((r) => {
         const blocked = r.targets.some((x) => !x.results.length || x.results.at(-1)?.observed === 'blocked') || r.automation!.tests.some((x) => x.state !== 'passed');
         r.automation!.status = stopped() ? 'stopped' : blocked ? 'waiting' : 'done';
-        r.automation!.message = stopped() ? t('自動確認を停止しました') : blocked ? t('人の対応が必要な項目があります') : t('AI の確認が終わりました');
+        r.automation!.message = stopped() ? task.reason ?? t('自動確認を停止しました') : blocked ? t('人の対応が必要な項目があります') : t('AI の確認が終わりました');
         if (!stopped() && r.automation!.mode === 'inputs' && !r.targets.length) { r.automation!.status = 'waiting'; r.automation!.message = t('確認できる入力欄が見つかりませんでした'); }
       });
     } catch (e) {
       // Project closure or an externally removed local file must not leave an unhandled promise.
-      try { update((r) => { r.automation!.status = stopped() ? 'stopped' : 'waiting'; r.automation!.message = e instanceof Error ? e.message : String(e); }); } catch { /* no longer writable */ }
+      try { update((r) => { r.automation!.status = stopped() ? 'stopped' : 'waiting'; r.automation!.message = (task.stop && task.reason) || (e instanceof Error ? e.message : String(e)); }); } catch { /* no longer writable */ }
     } finally { this.deps.endPage(); if (this.active === task) this.active = null; this.deps.progress?.(run.id); }
   }
 }
