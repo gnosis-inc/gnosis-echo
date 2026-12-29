@@ -12,6 +12,7 @@ import { addPicked, hasPicked, changeView, findChange, listChanges, newChange, r
 import type { ReviewPr, ReviewRun } from './types.ts';
 import type { SourceSpent } from './automatic.ts';
 import { ReviewTurns } from './turns.ts';
+import { AWAY_LIMIT } from './away-watch.ts';
 
 export type ChangeFlowDeps = {
   root: () => string;
@@ -140,6 +141,7 @@ export class ChangeFlow {
     if (opts.onlyIfNew && change.run && !change.error) return { change: this.view(root, change), started: false, reason: t('この変更はもう確かめ始めています') };
     const alreadyRunning = change.run ? this.deps.readRun(root, change.run) : null;
     if (alreadyRunning && (this.turns.waiting(alreadyRunning.id) || (!change.error && this.deps.owns(alreadyRunning.id)))) return { change: this.view(root, change), started: false, reason: t('この変更はもう確かめ始めています') };
+    if (change.away) { delete change.away; saveChange(root, change); }
     const work = this.flow(root, epoch, change, pr, opts.foreground !== false, fetchSec);
     if (opts.background) {
       work.catch(() => { /* 失敗は変更に残る */ });
@@ -166,6 +168,23 @@ export class ChangeFlow {
       try { await this.start(ref.sha, 'ui', { flow: false, keepOthers: true, at: ref.at }); addPicked(root, ref.sha); picked++; } catch { /* 読めないコミットは飛ばす */ }
     }
     return picked;
+  }
+
+  /**
+   * テスト先を開いた: 開いていない間に見つけた変更（#1688）を、きっかけ「手元のコミット」が on なら古い順に 1 つずつ確かめる。
+   * 別のテスト先に替わったらそこで止め、残りは次に開いたときに続ける
+   */
+  async opened(root: string): Promise<void> {
+    try {
+      const epoch = this.deps.epoch();
+      if (!this.settings().auto) return;
+      for (const { url } of listChanges(root).filter((c) => c.away && !c.superseded && !c.run).slice(0, AWAY_LIMIT).reverse()) {
+        if (epoch !== this.deps.epoch() || !this.settings().auto) return;
+        // 待っている間に人が確かめた・消したものは飛ばす
+        if (!findChange(root, url)?.away) continue;
+        await this.start(url, 'ui', { flow: true, onlyIfNew: true, foreground: false }).catch(() => { /* 理由は変更の行に残る */ });
+      }
+    } catch { /* テスト先を閉じた */ }
   }
 
   /** 監視が拾ったコミット。行を足し、きっかけ「手元のコミット」が on なら流す。人のタブは奪わない */

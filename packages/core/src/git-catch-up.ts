@@ -267,7 +267,7 @@ export function trackBranchSetting(projectRoot: string): string | null {
   }
 }
 
-async function resolveTarget(root: string, local: Local, track: string | null): Promise<{ target: string; against: 'tracked' | 'default' | 'upstream' } | null> {
+async function resolveTarget(root: string, local: Pick<Local, 'upstream'>, track: string | null): Promise<{ target: string; against: 'tracked' | 'default' | 'upstream' } | null> {
   const remote = await targetRemote(root, null);
   if (remote && track) return { target: `${remote}/${track}`, against: 'tracked' };
   const def = remote ? await out(root, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]) : null;
@@ -276,6 +276,21 @@ async function resolveTarget(root: string, local: Local, track: string | null): 
   // （既定が develop で main も残っているリポジトリで、違うブランチと比べて取り込んでしまう）。追跡しているブランチと比べる
   if (local.upstream) return { target: local.upstream, against: 'upstream' };
   return null;
+}
+
+/**
+ * 手元の先頭と、echo が追うブランチの先頭だけを読む（開いていないテスト先を見張る #1688）。git status も差分も読まないので、
+ * 大きいリポジトリを何度見ても軽い。repo は git の本体（同じリポジトリの取得を 1 回にまとめる鍵）。git 管理外は null
+ */
+export async function catchUpTips(projectRoot: string): Promise<{ repo: string; branch: string | null; head: string | null; target: string | null; targetHead: string | null } | null> {
+  const root = await repoRoot(projectRoot);
+  const repo = root && (await out(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
+  if (!root || !repo) return null;
+  const branch = await out(root, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  const upstream = await out(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+  const found = await resolveTarget(root, { upstream }, trackBranchSetting(projectRoot));
+  const tip = (ref: string) => out(root, ['rev-parse', '--verify', '-q', '--end-of-options', `${ref}^{commit}`]);
+  return { repo, branch, head: await tip('HEAD'), target: found?.target ?? null, targetHead: found ? await tip(`refs/remotes/${found.target}`) : null };
 }
 
 /** 比べる相手のブランチ名（`origin/develop` → `develop`） */

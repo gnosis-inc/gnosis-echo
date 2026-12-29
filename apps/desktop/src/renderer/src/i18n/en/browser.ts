@@ -325,6 +325,7 @@ export default {
   '{name}の設定': '{name} settings',
   '{name}のメニュー': '{name} menu',
   '{name}を一覧から外す': 'Remove {name} from the list',
+  '新しい変更 {n} 件': 'New changes: {n}',
   '別のテスト先で AI が作業中': 'AI working in another test target',
   '別のテスト先で AI が返事を待っています': 'AI in another test target is waiting for you',
   '全部のテスト先を開く・並べ替える・足す・一覧から外す': 'Open, reorder, add or remove any test target',

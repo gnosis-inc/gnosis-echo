@@ -38,6 +38,11 @@ export type ReviewChange = {
   superseded?: { head: string; at: string };
   /** 人が「見た」とした変わった画面（確認の target id）。見たかどうかは人の印で、確認の結果とは別 */
   seen?: string[];
+  /**
+   * 開いていない間に見つけたコミット（#1688）。new = まだ一覧で見ていない（アイコンの件数に数える）、
+   * seen = 見たが、開いたときに始める AI の確認の番がまだ来ていない。流し始めると消える
+   */
+  away?: 'new' | 'seen';
 };
 /** queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる） */
 export type ChangeState = 'idle' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
@@ -83,10 +88,11 @@ export function validateChange(input: unknown): ReviewChange {
   if (c.error !== undefined && !text(c.error, 8000)) invalid();
   if (c.superseded !== undefined && (!SHA.test(c.superseded.head) || !date(c.superseded.at))) invalid();
   if (c.seen !== undefined && (!Array.isArray(c.seen) || c.seen.length > 500 || !c.seen.every((x) => text(x, 200) && x))) invalid();
+  if (c.away !== undefined && c.away !== 'new' && c.away !== 'seen') invalid();
   return {
     id: c.id, at: c.at, url: c.url, head: c.head, label: c.label, title: c.title, branch: c.branch, root: c.root, baseUrl: c.baseUrl, trigger: c.trigger,
     ...(c.run ? { run: c.run } : {}), ...(c.error ? { error: c.error } : {}), ...(c.superseded ? { superseded: { head: c.superseded.head, at: c.superseded.at } } : {}),
-    ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}),
+    ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}),
   };
 }
 export function readChange(root: string, id: string): ReviewChange {

@@ -10,6 +10,8 @@ import { registerReviewIpc } from './review/ipc';
 import { RemoteWatch } from './app/remote-watch';
 import { AutoCatchUp } from './app/auto-catch-up';
 import { CommitWatch } from './review/commit-watch';
+import { AwayWatch, awayCount } from './review/away-watch';
+import { commitsBetween, readCommitReview } from './review/commit-source';
 import { readChangeAuto, samePath as sameChangePath, writeChangeAuto, type ReviewChangeView } from './review/changes';
 import { reviewLabel } from './review/state';
 import { readReleaseFlow, selectReleaseCandidate } from './review/flow';
@@ -90,6 +92,7 @@ import {
   catchUpState,
   otherBranchTests,
   type BranchTest,
+  catchUpTips,
   fetchForCatchUp,
   type CatchUpView,
   findRepoRoot,
@@ -1042,6 +1045,35 @@ const remoteWatch = new RemoteWatch(
 let autoCatchUp: AutoCatchUp | undefined;
 const commitWatch = new CommitWatch((root, sha) => void observeReviewStep?.changes.detected(root, sha));
 let observeReviewStep: ReturnType<typeof registerReviewIpc> | undefined;
+/** 開いていないテスト先のコミットも拾って「変更」に行を足す（#1688）。アプリ（Electron・スマホ）のテスト先は「変更」が無いので見ない */
+const awayWatch = new AwayWatch({
+  targets: () => sessionTree().filter((x) => !x.appTarget && !readWouldPrompt(x.path)).map((x) => ({ root: x.path, baseUrl: new Project(x.path).readConfig().baseUrl })),
+  isCurrent: (root) => root === projectPath,
+  tips: catchUpTips,
+  fetch: async (root) => ({ auth: (await fetchForCatchUp(root))?.failure?.kind === 'auth' }),
+  commits: commitsBetween,
+  read: readCommitReview,
+  onFound: (root) => {
+    refreshNewChanges(root);
+    // 見つけている間にそのテスト先を開いていたら、一覧も読み直す
+    if (root === projectPath) win?.webContents.send('change:changed');
+  },
+});
+/** まだ一覧で見ていない変更の数（テスト先ごと）。左の欄は何度も読み直すので、変わったときだけ数え直す */
+const newChanges = new Map<string, number>();
+function newChangesIn(dir: string): number {
+  let n = newChanges.get(dir);
+  if (n === undefined) {
+    try { n = awayCount(dir); } catch { n = 0; }
+    newChanges.set(dir, n);
+  }
+  return n;
+}
+function refreshNewChanges(dir: string): void {
+  const before = newChanges.get(dir);
+  newChanges.delete(dir);
+  if (newChangesIn(dir) !== before) win?.webContents.send('sessions:icons');
+}
 /** ほかのブランチのテストの読み（テスト先と最後に取得できた時刻ごと） */
 let otherBranchCache: { key: string; run: Promise<BranchTest[]> } | null = null;
 
@@ -1628,7 +1660,7 @@ function sessionTree() {
       const dir = current && projectPath ? projectPath : listed;
       const project = new Project(dir);
       const config = project.readConfig();
-      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(canAttachRepo(dir) ? { canAttachRepo: true } : {}), ...aiWorkIn(dir) });
+      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(canAttachRepo(dir) ? { canAttachRepo: true } : {}), ...(newChangesIn(dir) > 0 ? { newChanges: newChangesIn(dir) } : {}), ...aiWorkIn(dir) });
     } catch {
       // 読めないものは飛ばす
     }
@@ -2643,6 +2675,8 @@ function openProject(
     resumeInterruptedRun();
     resumeInterruptedExplore();
     scheduler.tick();
+    // 開いていない間に見つけた変更の AI の確認を始める（#1688）
+    void observeReviewStep?.changes.opened(dir);
   });
   // 過去の runs/（プロジェクトの中）を実行記録に取り込み、実体を userData へ移して runs/ を消す。
   // 起動を待たせないよう後回しにし、済みのものは飛ぶ
@@ -2799,6 +2833,7 @@ function resolveInitialProject(): void {
   if (s.currentProject && isProjectDir(s.currentProject)) {
     projectPath = s.currentProject;
     watchProject(projectPath);
+    void commitWatch.watch(projectPath);
     remoteWatch.watch(projectPath);
   }
 }
@@ -4738,7 +4773,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
   if (req.op === 'change-list' || req.op === 'change-start' || req.op === 'change-stop' || req.op === 'change-takeover' || req.op === 'change-remove' || req.op === 'change-auto' || req.op === 'change-seen') {
     if (!observeReviewStep) return { ok: false, error: t('アプリの準備ができていません') };
     const flow = observeReviewStep.changes;
-    const view = ({ root: _root, ...rest }: ReviewChangeView): ControlChange => rest;
+    const view = ({ root: _root, away: _away, ...rest }: ReviewChangeView): ControlChange => rest;
     // 画面を開いたときと同じく、最近のコミットを先に拾う（AI は流さない）
     if (req.op === 'change-list') { await flow.pickRecent().catch(() => 0); return { ok: true, op: 'changes', auto: flow.settings().auto, changes: flow.list().map(view) }; }
     if (req.op === 'change-auto') return { ok: true, op: 'changes', auto: (typeof req.on === 'boolean' ? flow.setAuto(req.on) : flow.settings()).auto, changes: flow.list().map(view) };
@@ -5380,7 +5415,10 @@ function registerIpc(): void {
       activateTab: (id) => browserHost.activateTab(id),
       beginAutoTab: (id) => browserHost.beginAutoReview(id),
       endAutoTab: (id) => void browserHost.endAutoReview(id),
-      changed: () => win?.webContents.send('change:changed'),
+      changed: () => {
+        win?.webContents.send('change:changed');
+        if (projectPath) refreshNewChanges(projectPath);
+      },
       // 本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で
       auto: () => { const p = currentProject(); return p ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : false; },
       setAuto: (on) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); writeChangeAuto(app.getPath('userData'), sessionKeys(p.root).key, on); },
@@ -8787,6 +8825,8 @@ void app.whenReady().then(() => {
       resumeInterruptedRun();
       resumeInterruptedExplore();
       scheduler.tick();
+      if (projectPath) void observeReviewStep?.changes.opened(projectPath);
+      awayWatch.start();
     }, 1500),
   );
   app.on('activate', () => {
@@ -8801,6 +8841,7 @@ app.on('before-quit', () => {
 let closeControl: (() => void) | null = null;
 app.on('will-quit', () => {
   closeControl?.();
+  awayWatch.stop();
   // 人が閉じた名前の無いブラウザ（⌘⇧T のために残していた置き場）を消す
   panes.forgetClosed();
   appWindows.closeAll();

@@ -22,6 +22,7 @@ import { summarizeChange } from './summary.ts';
 import { assessChange } from './assess.ts';
 import { ApprovalBoard } from './approval-board.ts';
 import { ChangeFlow, type ChangeFlowDeps } from './change-flow.ts';
+import { seeAway } from './away-watch.ts';
 import type { ChangeTrigger } from './changes.ts';
 import { readReviewChecklist, recordReviewCheck, saveReviewChecklist, suggestReviewChecks } from './checklist.ts';
 import { git, listRangeRefs, readReviewRange as readRangeFromGit } from './range.ts';
@@ -356,7 +357,11 @@ export function registerReviewIpc(deps: {
   handle('approval:approve', (_e, id: number, allowDestroy: boolean) => approvals.approve(deps.root(), Number(id), allowDestroy === true));
   handle('approval:job', (_e, id: number) => approvals.job(deps.root(), Number(id)));
   handle('approval:open', (_e, id: number, which: 'plan' | 'job' | 'pipeline') => shell.openExternal(approvals.link(deps.root(), Number(id), which === 'plan' || which === 'pipeline' ? which : 'job')));
-  handle('change:pick', () => changes.pickRecent());
+  // 一覧を開いた。開いていない間に見つけた変更（#1688）はここで「見た」になる
+  handle('change:pick', () => {
+    if (seeAway(deps.root(), changes.settings().auto)) deps.changes.changed();
+    return changes.pickRecent();
+  });
   // 一覧に出す最近の PR / MR（GitHub の PR 一覧と同じ）。読めないとき（origin が GitHub / GitLab でない・ログインしていない）は理由を返し、一覧は手元の行だけ出す
   const activeLists = new WeakMap<Electron.WebContents, symbol>();
   handle('change:remote', async (event, id: string) => {
