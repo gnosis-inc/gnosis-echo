@@ -28,7 +28,7 @@ GitHub の操作は `gh`（リポジトリの admin のアカウントで）。
 | `required_status_checks` | `result`（ci.yml の集約）と `signoff`（dco.yml。fork 以外は skipped = 成功扱い）。GitHub Actions からの報告に限る | bypass 以外 |
 | bypass | リポジトリの **admin ロール**を **PR 経由でだけ**（直接の push・force push は admin もできない） | 本人と、本人のアカウントで動くエージェント |
 
-- 本人（とエージェント）は今までどおり `npm run review -- <PR> --merge` で入れられる（bypass はマージの API にも効く。公開の日に小さな PR で確かめる）。ただし **CI の `result` が成功するまで、bypass があってもマージしない**（`scripts/review.mjs` の `blockingChecks`。未開始・実行中・失敗も止める）。
+- 本人が作った PR は、本人のアカウントで（エージェントも）`npm run review -- <PR> --merge` を回し、リスク 0・1・2 なら承認なしで入る。GitHub では自分の PR を承認できないので、マージの API で bypass を使う（`gh pr merge` は bypass を使わずに止まる）。ほかの人の PR には bypass を使わず、承認が要る。ただし **CI の `result` が成功するまで、bypass があってもマージしない**（`scripts/review.mjs` の `blockingChecks`。未開始・実行中・失敗も止める）。
 - 外の人の PR は、CI（`result`）と DCO（`signoff`）が緑で、本人の承認が付くまでマージできない。Dependabot の PR も同じ門を通る（本人が `npm run review` で入れる）。
 - fork の PR は `ci.yml`・`dco.yml` を自分で書き換えて `result`・`signoff` を緑にできる（`pull_request` は PR 側の定義で動く）。だから CODEOWNERS（`.github/` と `scripts/` を含む）の承認を必須にし、Actions に PR を承認させない（`settings`）。
 - `v*` タグの Ruleset `release tags`: 作る・消す・動かすのは admin だけ。public では write の人が誰でもタグを打って `package.yml` に署名の秘密（`MAC_CERTS`・`APPLE_*`・`RELEASE_TOKEN`）を使わせられるため。署名の秘密は Environment `release`（使えるのは main と release ブランチだけ）に置いてある。新しいリポジトリでは人が入れ直す（下の手順）。

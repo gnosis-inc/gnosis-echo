@@ -42,6 +42,8 @@ export function loadPr(number) {
     return {
       number,
       head: pr.headRefOid,
+      author: pr.author.login,
+      cross: pr.isCrossRepository,
       base,
       title: pr.title,
       body: pr.body,
@@ -138,6 +140,15 @@ export function unseenDiff(aiHead, head, patterns) {
   }
 }
 
+/**
+ * 承認の付かない PR を Ruleset の bypass で入れてよいか。承認する人が自分で作った PR（GitHub では自分の PR を承認できない）を、
+ * その本人のアカウントで回し、必須のチェックを設定で決めているときだけ。ほかの人の PR は承認が要るまま
+ */
+function ownPr({ pr, trusted, required }) {
+  if (!required.length || pr.cross !== false || !trusted.includes(pr.author)) return false;
+  return sh('gh', ['api', 'user', '--jq', '.login']) === pr.author;
+}
+
 /** 見た版のままマージする。レビューの最中に返事が届いていたら読んでいないのでしない */
 export function mergeIfAllowed({ number, pr, trusted, repliesUntil, can }) {
   const late = JSON.parse(sh('gh', ['api', `repos/{owner}/{repo}/issues/${number}/comments`, '--paginate'])).filter(
@@ -159,7 +170,9 @@ export function mergeIfAllowed({ number, pr, trusted, repliesUntil, can }) {
       process.exitCode = 1;
       return;
     }
-    sh('gh', ['pr', 'merge', String(number), '--merge', '--match-head-commit', pr.head]);
+    // gh pr merge は承認が足りないと bypass を使わずに止まる。マージの API は bypass が効き、sha が今の版と違えば GitHub が拒む
+    if (ownPr({ pr, trusted, required })) sh('gh', ['api', '-X', 'PUT', `repos/{owner}/{repo}/pulls/${number}/merge`, '-f', `sha=${pr.head}`, '-f', 'merge_method=merge']);
+    else sh('gh', ['pr', 'merge', String(number), '--merge', '--match-head-commit', pr.head]);
     console.error(`#${number} をマージしました（${can.why}）`);
     return true;
   }
