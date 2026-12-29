@@ -70,6 +70,41 @@ test('GitHub は requiredChecks のチェックが見た版で成功するまで
   process.exitCode = 0;
 });
 
+test('GitHub で承認なしに入れるのは、承認する人が自分の PR を自分のアカウントで回し、必須のチェックがあるときだけ', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const own = { head, author: 'alice', cross: false };
+  const api = ['api', '-X', 'PUT', 'repos/{owner}/{repo}/pulls/7/merge', '-f', `sha=${head}`, '-f', 'merge_method=merge'];
+  const plain = ['pr', 'merge', '7', '--merge', '--match-head-commit', head];
+  for (const [name, { pr = own, me = 'alice', config = 'requiredChecks: [ci]', ci = 'SUCCESS', ok = true }, expected] of [
+    ['自分の PR', {}, api],
+    ['ほかの人の PR', { pr: { ...own, author: 'bob' } }, plain],
+    ['フォークからの PR', { pr: { ...own, cross: true } }, plain],
+    ['作った人が分からない PR', { pr: { head } }, plain],
+    ['ほかの人のアカウントで回した', { me: 'bob' }, plain],
+    ['承認する人が二人いて、もう一人の PR を回した', { me: 'carol' }, plain],
+    ['必須のチェックが設定に無い', { config: '' }, plain],
+    ['CI が落ちている', { ci: 'FAILURE' }, null],
+    ['リスク 3 など、入れてはいけない判断', { ok: false }, null],
+  ]) {
+    const calls = [];
+    mockCommands(t, (_, args) => {
+      calls.push(args);
+      if (args.includes('statusCheckRollup')) return JSON.stringify([{ name: 'ci', conclusion: ci }]);
+      if (args[0] === 'pr' && args[1] === 'view') return 'main';
+      if (args[0] === 'api' && args[1] === 'user') return me;
+      return args[0] === 'api' && !args.includes('PUT') ? '[]' : '';
+    });
+    await withReviewContext(context(config), async () => {
+      mergeIfAllowed({ number: 7, pr, trusted: ['alice', 'carol'], repliesUntil: '2026-01-01T00:00:00Z', can: { ok, why: 'x' } });
+    });
+    const merges = calls.filter((a) => a[1] === 'merge' || a.includes('PUT'));
+    assert.deepEqual(merges, expected ? [expected] : [], name);
+    t.mock.restoreAll(); syncBuiltinESMExports();
+    t.mock.method(console, 'error', () => {});
+  }
+  process.exitCode = 0;
+});
+
 test('async forge operations finish before worktree cleanup; repo policy controls reviewers and diff', async (t) => {
   mockCommands(t, () => '');
   t.mock.method(console, 'log', () => {}); t.mock.method(console, 'error', () => {});
