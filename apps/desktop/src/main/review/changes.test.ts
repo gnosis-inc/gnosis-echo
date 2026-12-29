@@ -126,6 +126,57 @@ test('流れ: コミットを変更にして AI のタブを開き流し始め�
   assert.match(flow.list()[0].run ?? '', /^[a-f0-9-]{36}$/);
 });
 
+test('流れ: 自動の確認が裏で開いたタブは、終わったら片付ける。前からあったタブ・人が始めた確認のタブは片付けない', async (t) => {
+  const root = temp(t);
+  const begun: string[] = [], ended: string[] = [];
+  const open = ['t-human'];
+  const { deps, runs, release } = fakeDeps(root, { tabIds: () => open, beginAutoTab: (id) => { begun.push(id); }, endAutoTab: (id) => { ended.push(id); } });
+  const flow = new ChangeFlow(deps);
+  const finish = (sha: string) => { const id = [...runs.values()].find((r) => r.pr.head === sha)!.id; release(); flow.ended(id); };
+  await flow.start(A, 'watch', { flow: true, foreground: false });
+  assert.deepEqual(begun, ['t-ai-a']);
+  assert.deepEqual(ended, [], '動いている間は片付けない');
+  finish(A);
+  finish(A);
+  assert.deepEqual(ended, ['t-ai-a']);
+  open.push('t-ai-b');
+  await flow.start(B, 'watch', { flow: true, foreground: false });
+  finish(B);
+  await flow.start(C, 'ui', { flow: true });
+  finish(C);
+  assert.deepEqual(begun, ['t-ai-a']);
+  assert.deepEqual(ended, ['t-ai-a']);
+});
+
+test('流れ: 自動の確認のタブを開いている間に止めても、開いたタブを片付ける', async (t) => {
+  const root = temp(t);
+  const ended: string[] = [];
+  let opened: (() => void) | undefined;
+  const { deps, calls } = fakeDeps(root, { tabIds: () => ['t-human'], endAutoTab: (id) => { ended.push(id); } });
+  const openTab = deps.openTab;
+  deps.openTab = async (...args) => { await new Promise<void>((resolve) => { opened = resolve; }); return openTab(...args); };
+  const flow = new ChangeFlow(deps);
+  const started = await flow.start(A, 'watch', { flow: true, background: true, foreground: false });
+  for (let i = 0; i < 50 && !opened; i++) await new Promise((r) => setTimeout(r, 10));
+  flow.stop(started.change.id);
+  opened!();
+  for (let i = 0; i < 50 && ended.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(ended, ['t-ai-a']);
+  assert.deepEqual(calls.activated, ['t-human']);
+  assert.equal(calls.autoStart.length, 0);
+});
+
+test('流れ: 自動の確認が始められない・始まった時点で終わっているときも、開いたタブを片付ける', async (t) => {
+  const root = temp(t);
+  const ended: string[] = [];
+  const { deps } = fakeDeps(root, { tabIds: () => ['t-human'], endAutoTab: (id) => { ended.push(id); }, autoStart: async () => { throw new Error('AI なし'); } });
+  await assert.rejects(new ChangeFlow(deps).start(A, 'watch', { flow: true, foreground: false }), /AI なし/);
+  assert.deepEqual(ended, ['t-ai-a']);
+  const over = fakeDeps(root, { tabIds: () => ['t-human'], endAutoTab: (id) => { ended.push(id); }, owns: () => false });
+  await new ChangeFlow(over.deps).start(B, 'watch', { flow: true, foreground: false });
+  assert.deepEqual(ended, ['t-ai-a', 't-ai-b']);
+});
+
 test('流れ: 同じブランチの新しいコミットは前の確認を止めて置き換え、一覧には新しい方だけ残る', async (t) => {
   const root = temp(t);
   const { deps, calls } = fakeDeps(root);

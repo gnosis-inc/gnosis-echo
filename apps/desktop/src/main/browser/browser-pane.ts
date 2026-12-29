@@ -496,6 +496,23 @@ export class SessionPane {
     this.hostOfTab(id)?.markReview(id, mark);
   }
 
+  /** 自動の確認が裏で開いたタブだと覚える（終わったら endAutoReview で閉じる） */
+  beginAutoReview(id: string): void {
+    this.hostOfTab(id)?.beginAutoReview(id);
+  }
+
+  /**
+   * 自動の確認が終わったタブを閉じる。変更（MR）の数だけタブが積み上がらないように。結果は変更の一覧に残る。
+   * 人が前に出したタブ・いま選ばれているタブ・そのセッションの最後の 1 枚は残す（使われなければ放置の決まりで閉じる）。
+   * 人が閉じたのではないので、⌘⇧T の控えには入れない
+   */
+  endAutoReview(id: string): boolean {
+    const h = this.hostOfTab(id);
+    if (!h?.endAutoReview(id) || id === this.activeTabId || h.state().tabs.length <= 1) return false;
+    h.closeTab(id);
+    return true;
+  }
+
   /** 見えているタブに PR の確認の印を付ける */
   private markActive(mark: ReviewTabMark): BrowserState | null {
     const h = this.host, id = h?.state().tabs.find((t) => t.active)?.id;

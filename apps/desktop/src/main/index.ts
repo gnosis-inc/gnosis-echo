@@ -2062,6 +2062,9 @@ function casesFor(project: Project, mode: RunMode, caseId?: string | string[]): 
 }
 
 /** 実行を始める。止まっても（更新・終了）続きから流し直せるよう、頼まれた中身を設定に控え、終われば消す */
+/** いま走っているのは、変更（PR / MR）の確認が流したテストか */
+let reviewTestsRunning = false;
+
 function startRun(
   project: Project,
   mode: RunMode,
@@ -2080,6 +2083,7 @@ function startRun(
   nextRunMode = mode === 'test' ? 'one' : mode === 'set' || mode === 'tag' ? 'all' : mode;
   // どのタグで回したかは記録（runs.label）に残す。人が付ける名前の欄はまだ無いので、ぶつからない
   const label = mode === 'tag' && Array.isArray(caseId) ? tagRunLabel(caseId) : undefined;
+  reviewTestsRunning = review;
   return controller
     .start(project, cases, {
       trigger,
@@ -2088,6 +2092,7 @@ function startRun(
       ...(background ? { unattended: 'background' as const, ownBrowser: true } : {}),
     })
     .finally(() => {
+      if (review) reviewTestsRunning = false;
       if (!quitting && !background) writeSettings({ pendingRun: undefined });
     });
 }
@@ -3194,8 +3199,9 @@ const runRecords = new SqliteRunRecorder(app.getPath('userData'), (message) =>
 const runEchoTabs: RunTabProvider = async ({ project, key, account, device, onPopup, onHumanStep }) => {
   if (!win) throw new Error(t('echo の画面がありません'));
   const lease = `${key}#${++aiLeaseSeq}`;
-  // 終わってもタブは残す（終わった画面をそのまま見て触れる。放っておけば設定の時間で閉じる）
-  const { tabId, wc } = await browserHost.openAi(browserArgs(project, { account, device }), { id: lease, row: key, onPopup, onHumanStep, keep: true });
+  // 終わってもタブは残す（終わった画面をそのまま見て触れる。放っておけば設定の時間で閉じる）。
+  // 変更の確認が流すテストは、変更の数 × テストの数だけ増えるので、人が見ていなければ閉じる
+  const { tabId, wc } = await browserHost.openAi(browserArgs(project, { account, device }), { id: lease, row: key, onPopup, onHumanStep, keep: !reviewTestsRunning });
   return {
     id: lease,
     tabId,
@@ -5372,6 +5378,8 @@ function registerIpc(): void {
         return false;
       },
       activateTab: (id) => browserHost.activateTab(id),
+      beginAutoTab: (id) => browserHost.beginAutoReview(id),
+      endAutoTab: (id) => void browserHost.endAutoReview(id),
       changed: () => win?.webContents.send('change:changed'),
       // 本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で
       auto: () => { const p = currentProject(); return p ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : false; },

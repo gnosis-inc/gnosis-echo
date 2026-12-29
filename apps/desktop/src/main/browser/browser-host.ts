@@ -563,6 +563,8 @@ type Tab = {
   favorite: string | null;
   /** PR の確認のタブならその印 */
   review?: ReviewTabMark;
+  /** 自動で始まった確認が裏で開いたタブ。working = 確認が動いている・seen = 人が前に出した（終わっても残す） */
+  autoReview?: { working: boolean; seen: boolean };
   /** 通信の一覧と細工のために CDP（Network / Fetch）を付けたか */
   net: boolean;
   netFrameId?: string;
@@ -1680,6 +1682,20 @@ export class BrowserHost {
     this.emit();
   }
 
+  /** 自動の確認が裏で開いたタブだと覚える（人のタブに戻した後に呼ぶ。開くときに一瞬前に出たのは、人が見たうちに入れない） */
+  beginAutoReview(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (tab) tab.autoReview = { working: true, seen: tab === this.shown };
+  }
+
+  /** そのタブの自動の確認が終わった。人が一度も前に出していない（閉じてよい）なら true */
+  endAutoReview(id: string): boolean {
+    const mark = this.tabs.find((t) => t.id === id)?.autoReview;
+    if (!mark) return false;
+    mark.working = false;
+    return !mark.seen;
+  }
+
   /** 新しいタブ（url が無ければ対象の URL）。group = AI が立てたタブならそのグループ */
   newTab(url?: string, group?: string): void {
     if (!this.args) return;
@@ -1981,6 +1997,7 @@ export class BrowserHost {
     }
     // 人の前に出た AI のタブは、AI が終わってもふつうのタブとして残す
     if (visible && !modal && active?.ai) active.ai.seen = true;
+    if (visible && !modal && active?.autoReview) active.autoReview.seen = true;
     const shown = visible && !modal ? active : null;
     if (shown !== this.shown) {
       if (this.shown) this.shown.usedAt = Date.now();
@@ -1992,14 +2009,15 @@ export class BrowserHost {
   /**
    * 誰も使っていないタブ。AI・CLI が立てたタブ（左の欄で AI・CLI のグループに入っているもの）は aiBefore より前から、
    * ほか（人のタブ・テストの実行が残したタブ）は before より前から。
-   * AI が使っている間・人の前に出ている間・お気に入りの常駐タブ・PR の確認のタブと、人が最後に使った 1 枚は入れない（idleTabIds）
+   * AI が使っている間・人の前に出ている間・お気に入りの常駐タブ・人が開いた PR の確認のタブと、人が最後に使った 1 枚は入れない（idleTabIds）
    */
   idleTabs(before: number, aiBefore: number): string[] {
     const views = this.tabs.map((t): IdleTabView => ({
       id: t.id,
       usedAt: t.usedAt,
       shown: t === this.shown,
-      pinned: Boolean(t.ai || t.favorite || t.review),
+      // 人が開いた確認のタブは残す。自動の確認が開いたタブは MR の数だけ増えるので、終わったらふつうのタブと同じに扱う
+      pinned: Boolean(t.ai || t.favorite || (t.review && (!t.autoReview || t.autoReview.working))),
       by: t.keptByRun ? 'run' : t.aiGroup ? 'ai' : 'human',
     }));
     return idleTabIds(views, before, aiBefore);

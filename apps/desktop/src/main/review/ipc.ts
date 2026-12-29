@@ -60,7 +60,7 @@ export function registerReviewIpc(deps: {
   flowChanged: () => void;
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
-  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: () => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void };
+  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: () => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void };
 }): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow } {
   const handle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
     if (!deps.authorized(event)) throw new Error(t('この画面からレビューを操作できません'));
@@ -270,7 +270,7 @@ export function registerReviewIpc(deps: {
     if (problem) throw new Error(problem);
     return active.tab;
   };
-  const automatic = new AutomaticReview({ ...deps.automatic, progress: () => deps.changes.changed(), context: (baseUrl, account) => {
+  const automatic = new AutomaticReview({ ...deps.automatic, progress: () => deps.changes.changed(), ended: (id) => changes.ended(id), context: (baseUrl, account) => {
     autoBinding = null;
     const pinned = requestedTab ? deps.tabState(requestedTab) : null;
     if (requestedTab && !pinned) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
@@ -323,6 +323,7 @@ export function registerReviewIpc(deps: {
     fetch: (ref, root) => fetchChangeSource(ref, root),
     turns, tabAccount: deps.changes.tabAccount,
     openTab: deps.changes.openTab, lookTab: deps.changes.lookTab, showTab: deps.changes.showTab, activateTab: deps.changes.activateTab,
+    tabIds: () => deps.state().tabs.map((x) => x.id), beginAutoTab: deps.changes.beginAutoTab, endAutoTab: deps.changes.endAutoTab,
     activeTab: () => deps.state().tabs.find((x) => x.active)?.id ?? null,
     autoStart: (url, tabId, source) => autoStart(url, undefined, true, tabId, source),
     auto: deps.changes.auto, setAuto: deps.changes.setAuto,

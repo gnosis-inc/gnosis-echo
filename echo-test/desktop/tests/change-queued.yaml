@@ -176,9 +176,10 @@ nodes:
         name: ブラウザ
         exact: true
       - action: click
-        describe: 最初から開いていたタブを閉じる
-        role: button
-        name: タブを閉じる
+        describe: AI
+          の確認用に開いたタブが残っていれば閉じる（すぐ始まれば前に出て残り、しばらく待って裏で始まれば終わったときに閉じている。無ければ「ブラウザ」を押すだけ）
+        selector: .bside-tab-item:has(.bside-review-mark) .bside-tab-close,
+          :root:not(:has(.bside-review-mark)) [data-nav=browser]
   - id: one-left
     after:
       - tidy
@@ -186,7 +187,7 @@ nodes:
       confirms: 変更
       steps:
         - action: expectCount
-          describe: 閉じたタブが一覧から消え、残りは 1 つ（消える前に押すと同じタブを 2 回閉じてしまう）
+          describe: 残りは最初から開いていたタブの 1 つ
           selector: .bside-tab-item .bside-tab-close
           count: 1
       causedBy: tidy
@@ -195,7 +196,7 @@ nodes:
       - one-left
     steps:
       - action: click
-        describe: AI の確認用に開いたタブも閉じる
+        describe: 最初から開いていたタブも閉じる
         role: button
         name: タブを閉じる
   - id: tidied

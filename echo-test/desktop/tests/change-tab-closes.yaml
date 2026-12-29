@@ -1,0 +1,149 @@
+id: change-tab-closes
+title: 裏で開いた変更の確認のタブは、終わると閉じて溜まらない
+purpose: 順番を待ってから裏で始まった変更の確認が終わったら、そのために開いたタブが残らないことを確かめる。変更が多くても、左の欄に確認のタブが並ばないように（AI
+  の接続が無い環境なので、確認は接続の案内で終わる）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: run
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: しばらく走り続けるテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 出てこない文字をしばらく待つ
+      - action: click
+        describe: そのテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: running
+    after:
+      - run
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: テストが動き始め、ブラウザの画面に切り替わっている
+          timeoutMs: 30000
+          text: テストが操作しています
+      causedBy: run
+  - id: ask
+    after:
+      - running
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 未確認の変更を AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: queued
+    after:
+      - ask
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 詳細に順番待ちが出る
+          selector: .co-root .co-state.planning
+          text: 順番待ち
+      causedBy: ask
+  - id: ended
+    after:
+      - queued
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 順番が来て裏で始まり、終わっている（AI の接続が無いので、その理由が出る）
+          timeoutMs: 90000
+          selector: .co-root [role=alert]
+          text: 始められませんでした
+      causedBy: ask
+  - id: to-browser
+    after:
+      - ended
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+  - id: closed
+    after:
+      - to-browser
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 最初から開いていたタブは残っている
+          selector: .bside-tab-item
+          text: 試験のサイト
+        - action: expectCount
+          describe: 確認のために裏で開いたタブは残っていない
+          selector: .bside-review-mark
+          count: 0
+      causedBy: ask
+  - id: tidy
+    after:
+      - closed
+    steps:
+      - action: click
+        describe: 実行したテストのタブを閉じる（残すと、次に開いたときの並びに出てくる）
+        role: button
+        name: タブを閉じる
+  - id: one-left
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りは最初から開いていたタブの 1 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: tidy
+  - id: tidy-last
+    after:
+      - one-left
+    steps:
+      - action: click
+        describe: 最初から開いていたタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: tidied
+    after:
+      - tidy-last
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: タブは 1 つも残っていない
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy-last

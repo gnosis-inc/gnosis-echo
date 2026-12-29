@@ -7,7 +7,7 @@ import type { BrowserHost, BrowserHostDeps, BrowserOpenArgs, BrowserState, Revie
 
 let seq = 0;
 function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
-  const tabs: Array<{ id: string; active: boolean; url: string; favorite?: string; ai?: { id: string; row: string; seen?: boolean; keep?: boolean }; group?: string; kept?: boolean; review?: ReviewTabMark; usedAt?: number }> = [];
+  const tabs: Array<{ id: string; active: boolean; url: string; favorite?: string; ai?: { id: string; row: string; seen?: boolean; keep?: boolean }; group?: string; kept?: boolean; review?: ReviewTabMark; autoReview?: { working: boolean; seen: boolean }; usedAt?: number }> = [];
   let args: BrowserOpenArgs | null = null;
   let visible = true;
   const state = (): BrowserState => ({
@@ -125,6 +125,16 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
       const tab = tabs.find((t) => t.id === id);
       if (tab) tab.review = mark;
     },
+    beginAutoReview(id: string) {
+      const t = tabs.find((x) => x.id === id);
+      if (t) t.autoReview = { working: true, seen: false };
+    },
+    endAutoReview(id: string) {
+      const mark = tabs.find((x) => x.id === id)?.autoReview;
+      if (!mark) return false;
+      mark.working = false;
+      return !mark.seen;
+    },
     activateTab(id: string) {
       activate(id);
       deps.emitState(state());
@@ -181,7 +191,7 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
       return 'done';
     },
     idleTabs(before: number, aiBefore: number) {
-      const views = tabs.map((t): IdleTabView => ({ id: t.id, usedAt: t.usedAt ?? 0, shown: visible && t.active, pinned: Boolean(t.ai || t.favorite || t.review), by: t.kept ? 'run' : t.group ? 'ai' : 'human' }));
+      const views = tabs.map((t): IdleTabView => ({ id: t.id, usedAt: t.usedAt ?? 0, shown: visible && t.active, pinned: Boolean(t.ai || t.favorite || (t.review && (!t.autoReview || t.autoReview.working))), by: t.kept ? 'run' : t.group ? 'ai' : 'human' }));
       return idleTabIds(views, before, aiBefore);
     },
     /** 偽物だけ: そのタブを最後に使った時刻 */
@@ -193,6 +203,7 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
     see(tabId: string) {
       const t = tabs.find((x) => x.id === tabId);
       if (t?.ai) t.ai.seen = true;
+      if (t?.autoReview) t.autoReview.seen = true;
     },
     moveTo(projectRoot: string, projectKey: string) {
       if (args?.common) args = { ...args, projectRoot, projectKey };
@@ -1322,6 +1333,32 @@ test('PR 用のタブ: 同じ PR・実行先・アカウントならそのタブ
   assert.equal(pane.reviewTab(mark(2).key), pane.state().tabs[2].id);
   pane.markTab(first.id, { ...mark(1), run: 'run-1' });
   assert.equal(pane.state().tabs.find((t) => t.id === first.id)?.review?.run, 'run-1');
+});
+
+test('自動の確認のタブ: 終わったら閉じて増えない。人が前に出したものは残り、放置で閉じる。人が開いた確認のタブは残す', async () => {
+  const { pane, args } = setup();
+  await pane.open(args('admin'));
+  const human = pane.state().tabs[0].id;
+  const mark = (pr: number): ReviewTabMark => ({ key: String(pr), url: `https://github.com/o/r/pull/${pr}`, label: `#${pr}` });
+  const auto = async (pr: number) => {
+    await pane.openReviewTab(args('admin'), mark(pr));
+    const id = pane.reviewTab(String(pr))!;
+    pane.activateTab(human);
+    pane.beginAutoReview(id);
+    return id;
+  };
+  for (let pr = 1; pr <= 30; pr++) assert.equal(pane.endAutoReview(await auto(pr)), true);
+  assert.deepEqual(pane.state().tabs.map((t) => t.id), [human]);
+
+  const byHand = (await pane.openReviewTab(args('admin'), mark(100)), pane.reviewTab('100')!);
+  assert.equal(pane.endAutoReview(byHand), false, '人が開いた確認のタブは閉じない');
+  const seen = await auto(101);
+  (pane.hostOfTab(seen) as unknown as { see(id: string): void }).see(seen);
+  const later = Date.now() + 1000 * 60 * 60 * 1000;
+  assert.deepEqual(pane.releaseIdleTabs(DEFAULT_TAB_IDLE_HOURS, later), [], '確認が動いている間は放置でも閉じない');
+  assert.equal(pane.endAutoReview(seen), false, '人が見たタブは残す');
+  assert.deepEqual(pane.releaseIdleTabs(DEFAULT_TAB_IDLE_HOURS, later), [seen]);
+  assert.deepEqual(pane.state().tabs.map((t) => t.id), [human, byHand]);
 });
 
 test('タブを id で引くと、見えていないセッションのタブでもそのタブの状態が返り、閉じたら null（PR の AI 確認 #733）', async () => {
