@@ -9,7 +9,7 @@ export function reviewLabel(pr: Pick<ReviewPr, 'url' | 'number' | 'head' | 'chan
 
 export function reviewTargetPending(target: ReviewTarget): boolean {
   const last = target.results.at(-1);
-  return !target.inputStartedAt && !(last?.method === 'ai' && last.observed !== 'blocked');
+  return !target.inputStartedAt && !((last?.method === 'ai' || last?.observed) && last.observed !== 'blocked');
 }
 
 export function unresolvedReviewCount(run: ReviewRun): number {

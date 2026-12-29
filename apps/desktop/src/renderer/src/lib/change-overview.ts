@@ -276,11 +276,15 @@ export function securityView(r: CodeReviewSummary): {
 }
 
 /**
- * 人が画面を見て付けた、最後の判断（想定どおり / 問題あり）。前に付けた判断を読むだけ（今は付ける欄が無い #1496）。AI の結果や人の別の判断の後なら null
+ * 人が画面を見て付けた、最後の判断（想定どおり / 問題あり）。PC の画面には付ける欄が無く（#1496）、スマホから付く（#1440）。
+ * 確かめた版が分からない判断は unknownVersion。AI の結果や人の別の判断の後なら null
  */
-export function humanVerdict(target: ReviewTarget): { state: 'expected' | 'different'; actual: string; at: string } | null {
+export function humanVerdict(target: ReviewTarget): { state: 'expected' | 'different'; actual: string; at: string; unknownVersion?: true } | null {
   const last = target.results.at(-1);
-  return last?.method === 'manual' && (last.state === 'expected' || last.state === 'different') ? { state: last.state, actual: last.actual, at: last.at } : null;
+  if (last?.method !== 'manual') return null;
+  const state = last.state === 'judgement' ? last.observed : last.state;
+  if (state !== 'expected' && state !== 'different') return null;
+  return { state, actual: last.actual, at: last.at, ...(last.state === 'judgement' ? { unknownVersion: true as const } : {}) };
 }
 
 /** AI が画面で確かめたもの（#1271）: できた数と全部の数 */

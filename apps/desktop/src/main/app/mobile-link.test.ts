@@ -8,7 +8,7 @@ import path from "node:path";
 import { vaultTokenAllows, type VaultTokenScope } from "@gnosis-echo/protocol";
 import { SyncClient, type SyncFetch } from "./account-sync.ts";
 import { fitAnswer, mobileCallId, type MobileAnswer, type MobileCall, type MobileCallSource } from "./mobile-calls.ts";
-import { MOBILE_LINK_SCHEME, MOBILE_PENDING_MS, MobileLink, grantKey, mobileBlob, openMobile, sealMobile, type MobileTotp } from "./mobile-link.ts";
+import { MOBILE_LINK_SCHEME, MOBILE_PENDING_MS, MobileLink, grantKey, mobileBlob, openMobile, sealMobile, type MobileCallContext, type MobileTotp } from "./mobile-link.ts";
 
 const SIGNED_IN = "signed-in";
 
@@ -68,7 +68,7 @@ function fakeServer(features = ["blobs", "vault-tokens", "mobile"]) {
 /** 中身をそのまま「暗号化」したことにする OS の鍵 */
 const crypt = { encrypt: (s: string) => Buffer.from(`sealed:${s}`), decrypt: (b: Buffer) => b.toString().replace(/^sealed:/, "") };
 
-function setup(o: { features?: string[]; totps?: () => MobileTotp[]; calls?: () => MobileCallSource[] } = {}) {
+function setup(o: { features?: string[]; totps?: () => MobileTotp[]; calls?: (ctx: MobileCallContext) => MobileCallSource[] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mobile-link-"));
   const server = fakeServer(o.features);
   let now = 1_000_000;
@@ -483,3 +483,49 @@ test(`答え: 箱の答えを ${during === "GET" ? "読んで" : "消して"}い
   assert.deepEqual(h.got, []);
 });
 }
+
+test("CI の承認の鍵: 人が PC で入れるまで使わず、鍵が替わると切に戻る", async () => {
+  const seen: Array<string | undefined> = [];
+  const env = await linked({ calls: (ctx) => (seen.push(ctx.approver), []) });
+  const n = mobileBlob(env.main.box, "approver.json");
+  const pub = () => {
+    const jwk = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
+    return Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]).toString("base64url");
+  };
+  const put = async (value: string) => {
+    const cur = await env.main.client.get(n);
+    await env.main.client.put(n, sealMobile(env.main.key, n, { v: 1, pub: value }), cur?.generation ?? "0");
+    env.advance(30_000);
+    return env.link.tick();
+  };
+  assert.equal((await env.link.setApprove(true)).approve, undefined, "鍵が無いうちは入れられない");
+  const first = pub();
+  const s = await put(first);
+  assert.equal(s.approver, true);
+  assert.equal(s.approve, undefined);
+  assert.equal(seen.at(-1), undefined);
+  assert.equal((await env.link.setApprove(true)).approve, true);
+  await env.link.tick();
+  assert.equal(seen.at(-1), first);
+  const changed = await put(pub());
+  assert.equal(changed.approve, undefined, "鍵が替わったら認め直す");
+  assert.equal(changed.approverChanged, true);
+  assert.equal((await env.link.setApprove(true)).approverChanged, undefined);
+  await env.link.setApprove(false);
+  await env.link.tick();
+  assert.equal(seen.at(-1), undefined);
+});
+
+test("変更の判断: 写真が大きすぎて置けないときは写真を外して置き、ほかの呼び出しも届く", async () => {
+  const h = callsHarness();
+  const env = await linked({ calls: h.calls });
+  const real = env.server.fetch;
+  env.server.fetch = async (url, init) => (init?.method === "PUT" && init.body!.length > 5_000 ? { ok: false, status: 413, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0), json: async () => ({ error: "too_large" }) } : real(url, init));
+  const change: MobileCall = { id: mobileCallId("v", "r", "t"), kind: "change", title: "一覧", text: "", at: 1_000_000, change: { label: "#1", title: "x", expected: "y", observed: "different", after: { image: "x".repeat(10_000), at: 1 } } };
+  const q: MobileCall = { id: mobileCallId("q", "c", "m"), kind: "question", title: "t", text: "?", at: 1_000_000 };
+  h.set([change, q]);
+  await env.link.tick();
+  const placed = await readCalls(env.main);
+  assert.deepEqual(placed.map((c) => c.id).sort(), [change.id, q.id].sort());
+  assert.equal(placed.find((c) => c.kind === "change")!.change!.after, undefined);
+});

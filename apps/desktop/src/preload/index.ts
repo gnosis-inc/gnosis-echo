@@ -283,6 +283,7 @@ const api = {
   mobileConfirm: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:confirm'),
   mobileRemove: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:remove'),
   mobileSetTotp: (on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setTotp', on),
+  mobileSetApprove: (on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setApprove', on),
   onMobileChanged: (handler: (status: MobileStatus) => void): (() => void) => {
     const listener = (_e: unknown, status: MobileStatus) => handler(status);
     ipcRenderer.on('mobile:changed', listener);

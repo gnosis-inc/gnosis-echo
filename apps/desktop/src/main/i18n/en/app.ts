@@ -546,6 +546,14 @@ export default {
   "PC の echo でログインすると、実行が続きます": "Sign in on echo on your computer and the run continues",
   "実行が終わりました": "Run finished",
   "成功 {passed}・失敗 {failed}": "{passed} passed, {failed} failed",
+  // スマホで変更の判断・直しの依頼・CI の承認（#1440）
+  "判断を残せませんでした": "Couldn't record your judgement",
+  "AI に直しを頼めませんでした": "Couldn't ask the AI for a fix",
+  "CI の承認を通しました": "CI approval went through",
+  "CI の承認を通せませんでした": "CI approval failed",
+  "承認する中身が変わりました。もう一度確かめてください": "What you are approving has changed. Check it again",
+  "スマホで画面を見て判断しました": "Judged from the screens on the phone",
+  "テスト {id} が落ちました。実行 {run} の記録を見て原因を調べ、直してください。": "The test {id} failed. Look at the record of run {run}, find the cause and fix it.",
   "つなぐ時間が過ぎました。QR を出し直してください": "Time to connect has run out. Show the QR code again",
   "スマホとつなぐ QR が出ているため、写せませんでした。設定 → スマホ で「やめる」を押してください": "Couldn't capture the screen because the QR code for connecting a phone is showing. Press Cancel in Settings → Phone",
 } satisfies Record<string, string>;

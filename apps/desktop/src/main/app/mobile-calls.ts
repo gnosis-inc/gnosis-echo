@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { SyncClient } from "./account-sync.ts";
+import { SyncServerError, type SyncClient } from "./account-sync.ts";
 import { mobileBlob, openMobile, sealMobile } from "./mobile-link.ts";
 
 /**
@@ -10,7 +10,11 @@ import { mobileBlob, openMobile, sealMobile } from "./mobile-link.ts";
  * 新しい待ちの仕組みは作らない。electron に依存しない。設計: Notion「段 1 の設計」の 4 章「呼び出しの形」
  */
 
-export type MobileCallKind = "question" | "consult" | "input" | "continue" | "notice";
+/** change・failed・approval は段 2（#1440）: 変更の判断待ち・落ちたテスト・CI の手動承認。中身を作るのは mobile-work.ts */
+export type MobileCallKind = "question" | "consult" | "input" | "continue" | "notice" | "change" | "failed" | "approval";
+
+/** 画面の写し（縮めた JPEG の data URL）と、撮った時刻 */
+export type MobileShot = { image: string; at: number };
 
 export type MobileCall = {
   id: string;
@@ -23,18 +27,35 @@ export type MobileCall = {
   at: number;
   /** これを過ぎた答えは受けない */
   until?: number;
+  /** change: 変更の名前・要約・期待する結果・AI が見た結果・変更前と変更後の画面 */
+  change?: { label: string; title: string; summary?: string; expected: string; observed: "expected" | "different" | "blocked"; before?: MobileShot; after?: MobileShot };
+  /** approval: 承認する中身（JSON の文字列のまま。スマホはこの文字列に署名する）と、1 回だけの値 */
+  plan?: string;
+  challenge?: string;
 };
 
-export type MobileAnswer = { id: string; choice?: string; text?: string; value?: string; action?: "continue" | "stop" };
+export type MobileAnswer = {
+  id: string;
+  choice?: string;
+  text?: string;
+  value?: string;
+  action?: "continue" | "stop" | "fix" | "dismiss" | "approve";
+  /** change の判断 */
+  verdict?: "expected" | "different";
+  /** approval の署名（DER・base64url）と、削除を認めたか */
+  sig?: string;
+  allowDestroy?: boolean;
+};
 
-export type MobileCallSource = { call: MobileCall; answer?: (a: MobileAnswer) => Promise<unknown> | unknown };
+/** accept = 形の合った答えを受けてよいか（CI の承認の署名）。false なら答えだけを捨て、呼び出しは残す */
+export type MobileCallSource = { call: MobileCall; accept?: (a: MobileAnswer) => boolean; answer?: (a: MobileAnswer) => Promise<unknown> | unknown };
 
 const TEXT_MAX = 4000;
 /** 出てからこの間は、答えを 3 秒ごとに見る */
 const FRESH_MS = 10 * 60_000;
 
 /** 呼び出しの id。元の id（会話・発言など）の形を問わず、箱の名前に使える形にする */
-export function mobileCallId(kind: "q" | "c" | "r" | "l" | "e", ...parts: Array<string | number>): string {
+export function mobileCallId(kind: "q" | "c" | "r" | "l" | "e" | "v" | "f" | "a" | "n", ...parts: Array<string | number>): string {
   return `${kind}.${crypto.createHash("sha256").update(parts.join("\u0000")).digest("base64url").slice(0, 24)}`;
 }
 
@@ -61,12 +82,40 @@ export function fitAnswer(call: MobileCall, raw: unknown): MobileAnswer | null {
     }
     case "continue":
       return a.action === "continue" || a.action === "stop" ? { id: call.id, action: a.action } : null;
+    case "change": {
+      if (a.verdict !== "expected" && a.verdict !== "different") return null;
+      const text = str(a.text)?.trim();
+      return { id: call.id, verdict: a.verdict, ...(text ? { text } : {}) };
+    }
+    case "failed":
+      return a.action === "fix" || a.action === "dismiss" ? { id: call.id, action: a.action } : null;
+    case "approval":
+      return a.action === "approve" && typeof a.sig === "string" && a.sig.length <= 200 && typeof a.allowDestroy === "boolean"
+        ? { id: call.id, action: "approve", sig: a.sig, allowDestroy: a.allowDestroy }
+        : null;
     default:
       return null;
   }
 }
 
-const hashOf = (c: MobileCall) => crypto.createHash("sha256").update(JSON.stringify(c)).digest("base64url");
+/** 同じ呼び出しのまま見回るたびに、写真まで数え直さない */
+const hashes = new WeakMap<MobileCall, string>();
+function hashOf(c: MobileCall): string {
+  let hash = hashes.get(c);
+  if (!hash) hashes.set(c, (hash = crypto.createHash("sha256").update(JSON.stringify(c)).digest("base64url")));
+  return hash;
+}
+/** 写真が大きすぎる・箱がいっぱいで置けないときは、写真を外して置く（ほかの呼び出しまで止めない） */
+async function placeCall(client: SyncClient, name: string, key: Buffer, call: MobileCall, generation: string): Promise<string> {
+  const put = (c: MobileCall) => client.put(name, sealMobile(key, name, { v: 1, ...c }), generation);
+  try {
+    return await put(call);
+  } catch (e) {
+    if (!call.change?.after || !(e instanceof SyncServerError) || ![403, 413].includes(e.status)) throw e;
+    const { before: _before, after: _after, ...change } = call.change;
+    return put({ ...call, change });
+  }
+}
 
 export class MobileCalls {
   /** 箱に置いてある呼び出し: id → 中身の指紋と世代 */
@@ -131,7 +180,7 @@ export class MobileCalls {
         const fits = got ? fitAnswer(s!.call, openMobile(key, item.name, got.data)) : null;
         await client.del(item.name, got?.generation ?? item.generation);
         // 期限は、読む・消す通信を待ったあと、受け口へ渡す直前の時刻で確かめる
-        const a = fits && (s!.call.until === undefined || clock() <= s!.call.until) ? fits : null;
+        const a = fits && (s!.call.until === undefined || clock() <= s!.call.until) && (s!.accept?.(fits) ?? true) ? fits : null;
         if (a && s?.answer) {
           // 受け口は待たない（会話の答えは AI の返事まで続く）。答えた呼び出しは箱から片付ける
           this.answered.add(id);
@@ -151,10 +200,10 @@ export class MobileCalls {
       const cur = this.placed.get(id);
       if (cur?.hash === hash) continue;
       const name = mobileBlob(box, `calls/${id}.json`);
-      let gen = await client.put(name, sealMobile(key, name, { v: 1, ...s.call }), cur?.generation ?? "0");
+      let gen = await placeCall(client, name, key, s.call, cur?.generation ?? "0");
       if (gen === "conflict") {
         const now2 = await client.get(name);
-        gen = await client.put(name, sealMobile(key, name, { v: 1, ...s.call }), now2?.generation ?? "0");
+        gen = await placeCall(client, name, key, s.call, now2?.generation ?? "0");
         if (gen === "conflict") continue; // 次の見回りでやり直す
       }
       this.placed.set(id, { hash, generation: gen });

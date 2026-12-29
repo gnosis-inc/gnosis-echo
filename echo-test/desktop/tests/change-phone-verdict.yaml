@@ -1,0 +1,57 @@
+id: change-phone-verdict
+title: スマホで付けた変更の判断を、PC の変更の画面で読む
+purpose: スマホで写真を見て付けた「異なる」と一言が PC に残り、版を確かめられない判断は確かめた版は不明と分かる（#1440）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: more
+    after:
+      - open
+    steps:
+      - action: click
+        describe: さらに読み込む
+        role: button
+        name: さらに読み込む
+        exact: true
+      - action: click
+        describe: 判断を付けた変更を開く
+        role: button
+        name: 過去の変更 99
+        exact: true
+  - id: verdict
+    after:
+      - more
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 人の判断と、版が不明なことが読める
+          text: "判断: 問題あり（確かめた版は不明）"
+        - action: expectVisible
+          describe: スマホで書いた一言が読める
+          text: "試験の例: スマホで見て、並びが逆だった"
+      causedBy: more

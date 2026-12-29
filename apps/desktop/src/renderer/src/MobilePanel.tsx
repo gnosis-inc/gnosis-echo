@@ -102,6 +102,19 @@ export function MobilePanel({ flash }: { flash: (id: string, base: string) => Re
                 onChange={(e) => void act(() => window.echo.mobileSetTotp(e.currentTarget.checked))}
               />
             </label>
+            {status.approver && (
+              <label {...flash('mobile.approve', 'set-row')}>
+                <span className="set-k">{t('CI の承認をスマホで受ける')}</span>
+                {status.approverChanged && <span className="set-v">{t('スマホの鍵が替わりました')}</span>}
+                <input
+                  type="checkbox"
+                  aria-label={t('CI の承認をスマホで受ける')}
+                  checked={status.approve === true}
+                  disabled={busy}
+                  onChange={(e) => void act(() => window.echo.mobileSetApprove(e.currentTarget.checked))}
+                />
+              </label>
+            )}
           </>
         )}
       </div>

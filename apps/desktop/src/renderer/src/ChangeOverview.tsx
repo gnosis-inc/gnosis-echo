@@ -336,7 +336,7 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
                   {(reviewByScreen[target.id]?.notes ?? []).map(noteView)}
                   {(reviewByScreen[target.id]?.more ?? 0) > 0 && <button type="button" className="co-link co-more" onClick={() => setExpanded((x) => new Set([...x, target.id]))}>{t('ほか {n} 件を出す', { n: reviewByScreen[target.id]!.more })}</button>}
                   {more > 0 && <button type="button" className="co-link co-more" onClick={() => setExpanded((s) => new Set([...s, target.id]))}>{t('ほか {n} 件を出す', { n: more })}</button>}
-                  {verdict && <div className={`co-note ${verdict.state === 'different' ? 'warn' : 'info'}`}><b>{verdict.state === 'expected' ? t('判断: 想定どおり') : t('判断: 問題あり')}</b> {verdict.actual}</div>}
+                  {verdict && <div className={`co-note ${verdict.state === 'different' ? 'warn' : 'info'}`}><b>{verdict.unknownVersion ? (verdict.state === 'expected' ? t('判断: 想定どおり（確かめた版は不明）') : t('判断: 問題あり（確かめた版は不明）')) : verdict.state === 'expected' ? t('判断: 想定どおり') : t('判断: 問題あり')}</b> {verdict.actual}</div>}
                   <div className="co-screen-actions">
                     <button type="button" disabled={busy} onClick={() => void look(target)}>{t('見に行く')}</button>
                     <SeenCheck seen={isSeen} busy={busy} onSeen={(next) => void act(() => window.echo.changeSeen(change.id, target.id, next))} />

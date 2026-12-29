@@ -132,6 +132,7 @@
     "mobileConfirm": { "screen": "来たスマホを人が画面で認める（鍵を渡す前の人の確かめ。#1439）" },
     "mobileRemove": { "screen": "スマホを外す（人が画面で決める。#1439）" },
     "mobileSetTotp": { "screen": "認証アプリの鍵をスマホへ送るかの入/切（人が画面で決める。#1439）" },
+    "mobileSetApprove": { "screen": "CI の承認をスマホで受けるかの入/切（人が画面で決める。#1440）" },
     "cliStatus": { "screen": "CLI を入れる・外す口（CLI の外の話）" },
     "installCli": { "screen": "CLI を入れる・外す口（CLI の外の話）" },
     "uninstallCli": { "screen": "CLI を入れる・外す口（CLI の外の話）" },

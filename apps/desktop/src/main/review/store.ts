@@ -248,6 +248,23 @@ export function recordReviewResult(run: ReviewRun, targetId: string, input: Pick
   return run;
 }
 
+/**
+ * スマホで写真を見て付けた判断（#1440）。写した版が今回の変更だと分かっていれば想定どおり / 異なる。分からなければ、AI の観測と同じく
+ * state は judgement のまま observed に残す（版が不明な判断を成功に数えない）。resultAt = 人が見た AI の結果（その後に別の結果が付いていたら断る）
+ */
+export function recordSeenVerdict(run: ReviewRun, targetId: string, resultAt: string, verdict: 'expected' | 'different', note: string, actor?: ReviewResult['actor']): ReviewRun {
+  const target = run.targets.find((x) => x.id === targetId), last = target?.results.at(-1);
+  if (!target || !last) throw new Error(t('確認対象が見つかりません'));
+  if (run.ended || run.superseded || last.at !== resultAt) throw new Error(t('終了したレビューや前の版には判断を追加できません'));
+  const known = !run.environment && last.evidence.length > 0 && last.evidence.every((id) => target.evidence.some((e) => e.id === id && e.sha === run.pr.head && e.versionSource === 'user'));
+  target.results.push({
+    // 一言が無く AI の観測と同じ判断なら、AI が見たことを引き継ぐ（デグレの下書きは最後の結果の文だけを読む）
+    state: known ? verdict : 'judgement', observed: verdict, actual: note.trim().slice(0, 8000) || ((last.observed ?? last.state) === verdict && last.actual) || t('スマホで画面を見て判断しました'),
+    at: new Date().toISOString(), evidence: [...last.evidence], method: 'manual', versionSource: known ? 'user' : 'unknown', ...(actor ? { actor } : {}),
+  });
+  return run;
+}
+
 // ---- Release comparison ranges (same folder and checks as reviews; never listed as a review) ----
 const rangeName = (id: string) => `range-${id}.json`;
 function rangeFile(root: string, id: string): string {
