@@ -5,7 +5,17 @@
  * （#481 のとき CLI は番号でタブを指していたための決まり。いまの CLI は id で指す（#492）。緩めるかは別に決める）。
  * グループを解けば（見出しの ×）人のタブとして動かせる
  */
-type Movable = { id: string; aiGroup?: string; ai?: unknown };
+type Movable = { id: string; aiGroup?: string; ai?: unknown; review?: unknown };
+
+/** PR の確認のタブ（左の欄で、節の一番下に 1 つにまとめる）。AI・CLI のグループの中のものは、そのグループに残す */
+export function isReviewTab(t: { aiGroup?: string; review?: unknown }): boolean {
+  return !!t.review && !t.aiGroup;
+}
+
+/** PR の確認のタブを後ろに寄せた並び（それぞれの中の順はそのまま）。左の欄の見た目と ⌘1〜 の番号を揃えるため、main がタブの並びそのものに当てる */
+export function reviewTabsLast<T extends { aiGroup?: string; review?: unknown }>(tabs: readonly T[]): T[] {
+  return [...tabs.filter((t) => !isReviewTab(t)), ...tabs.filter(isReviewTab)];
+}
 
 /** AI のタブ（動かさない・番号を変えない） */
 export function isAiTab(t: Movable): boolean {
@@ -36,8 +46,10 @@ function keepsAiTabs(before: readonly Movable[], after: readonly Movable[]): boo
 export function planTabMove<T extends Movable>(tabs: readonly T[], id: string, target: string | null, after = false): T[] | null {
   const tab = tabs.find((t) => t.id === id);
   if (!tab || isAiTab(tab)) return null;
-  const next = reorder(tabs, (t) => t.id, id, target, after);
-  return next && keepsAiTabs(tabs, next) ? next : null;
+  const moved = reorder(tabs, (t) => t.id, id, target, after);
+  // PR の確認のタブは後ろのまま（ふつうのタブとの境目はまたがない）
+  const next = moved && reviewTabsLast(moved);
+  return next && next.some((t, i) => t !== tabs[i]) && keepsAiTabs(tabs, next) ? next : null;
 }
 
 /** tabs をその場で並べ替える。動かしたら true */

@@ -23,7 +23,7 @@ import { CODE_FOCUS_OK, focusCodeField, PAGE_TEXT_JS, readQrFromImage, secretOnS
 import { ensurePageTools } from './page-tools';
 import { HIDDEN_WINDOW_REASON, whileDrawn } from './page-drawn';
 import { readHighlightPage, type HighlightPage } from './change-highlights';
-import { moveTabIn } from './tab-order';
+import { moveTabIn, reviewTabsLast } from './tab-order';
 import { blockedFileNavigation } from './file-nav';
 import { HumanInput } from './human-input';
 import { idleTabIds, type IdleTabView } from './idle-tabs';
@@ -1596,6 +1596,7 @@ export class BrowserHost {
     if (aiGroup) this.tabs.forEach((x, i) => x.aiGroup === aiGroup && (last = i));
     if (last >= 0) this.tabs.splice(last + 1, 0, tab);
     else this.tabs.push(tab);
+    this.tabs = reviewTabsLast(this.tabs);
     view.setVisible(false);
     view.setBounds(this.bounds.width > 0 && this.bounds.height > 0 ? this.bounds : FALLBACK_BOUNDS);
     addUnderOverViews(win, view);
@@ -1675,6 +1676,7 @@ export class BrowserHost {
     if (!tab) return;
     for (const other of this.tabs) if (other !== tab && other.review?.key === mark.key) delete other.review;
     tab.review = mark;
+    this.tabs = reviewTabsLast(this.tabs);
     this.emit();
   }
 
@@ -1700,7 +1702,9 @@ export class BrowserHost {
       delete tab.aiGroup;
       changed = true;
     }
-    if (changed) this.emit();
+    if (!changed) return;
+    this.tabs = reviewTabsLast(this.tabs);
+    this.emit();
   }
 
   /** 新しいタブを裏で開く（前に出さない。CLI のタブ）。開いたタブの id */

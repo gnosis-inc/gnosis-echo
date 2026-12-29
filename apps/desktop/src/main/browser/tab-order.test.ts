@@ -1,7 +1,7 @@
 // `npm test -w @gnosis-echo/desktop`。左の欄のドラッグ＆ドロップでのタブの並べ替え
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moveTabIn, planSessionMove, planTabMove } from './tab-order.ts';
+import { moveTabIn, planSessionMove, planTabMove, reviewTabsLast } from './tab-order.ts';
 
 const ids = (tabs: Array<{ id: string }>) => tabs.map((t) => t.id).join(',');
 
@@ -60,6 +60,15 @@ test('一覧に出さないタブ（お気に入りの常駐タブ）が AI の�
   assert.equal(planTabMove(tabs, 'b', 'a'), null);
   // 一覧に出ているタブだけで確かめると動かせてしまう（画面は節のタブ全部で確かめる）
   assert.notEqual(planTabMove(tabs.filter((t) => !('favorite' in t)), 'b', 'a'), null);
+});
+
+test('PR の確認のタブは後ろに寄せ、ふつうのタブとの境目をまたぐ移動はしない', () => {
+  const tabs = reviewTabsLast([{ id: 'p1', review: {} }, { id: 'a' }, { id: 'g', aiGroup: 'cli', review: {} }, { id: 'p2', review: {} }, { id: 'b' }, { id: 'c' }]);
+  assert.equal(ids(tabs), 'a,g,b,c,p1,p2', 'AI のグループの中のものは動かさない');
+  assert.equal(planTabMove(tabs, 'p1', 'b'), null);
+  assert.equal(planTabMove(tabs, 'c', null), null);
+  assert.equal(planTabMove(tabs, 'b', null)?.map((t) => t.id).join(','), 'a,g,c,b,p1,p2');
+  assert.equal(planTabMove(tabs, 'p2', 'p1')?.map((t) => t.id).join(','), 'a,g,b,c,p2,p1');
 });
 
 test('ブラウザ（節）を前・後ろ・最後へ動かす。節の中のタブの並びはそのまま', () => {

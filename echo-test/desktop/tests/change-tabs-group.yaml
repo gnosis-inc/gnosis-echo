@@ -1,0 +1,194 @@
+id: change-tabs-group
+title: PR を確かめるタブが 2 枚以上になると、左の欄の一番下で 1 つにまとまる
+purpose: PR の確認のタブは数十枚になることがあるので、ふつうのタブを押し下げず、枚数つきの 1 行に畳んでおく
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: detail
+    after:
+      - open
+    steps:
+      - action: click
+        describe: "PR #12 の確認結果を見る"
+        role: button
+        name: 変更の確認結果を見る
+        exact: true
+  - id: look
+    after:
+      - detail
+    steps:
+      - action: click
+        describe: 変わった画面をブラウザのタブで開く
+        selector: button:text-is('見に行く') >> nth=0
+  - id: single
+    after:
+      - look
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: PR のタブが 1 枚のうちは、ふつうの行で出る
+          timeoutMs: 15000
+          selector: .bside-tab-item .bside-review-mark
+          text: "#12"
+        - action: expectCount
+          describe: まとまりの見出しは出ない
+          selector: .bside-reviews
+          count: 0
+      causedBy: look
+  - id: changes
+    after:
+      - single
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+      - action: click
+        describe: 開いていた変更の詳細から一覧に戻る
+        selector: button:has-text('← 変更')
+      - action: click
+        describe: 一覧の続きを読み込む
+        role: button
+        name: さらに読み込む
+        exact: true
+      - action: click
+        describe: 別の PR（#11）を開く
+        role: button
+        name: 過去の変更 100
+        exact: true
+      - action: click
+        describe: その PR の変わった画面をブラウザのタブで開く
+        selector: button:text-is('見に行く') >> nth=0
+  - id: grouped
+    after:
+      - changes
+    check:
+      confirms: 変更
+      steps:
+        - action: expectText
+          describe: 一番下の「PR の確認」にまとまり、枚数が出る
+          timeoutMs: 15000
+          selector: .bside-tabs > li:last-child .bside-reviews-toggle
+          contains: PR の確認2
+        - action: expectCount
+          describe: 畳んだままでも、いま見ているタブだけは出る
+          selector: .bside-reviews .bside-tab-item
+          count: 1
+        - action: expectVisible
+          describe: "出ているのは #11"
+          selector: .bside-reviews .bside-tab-item .bside-review-mark
+          text: "#11"
+      causedBy: changes
+  - id: expand
+    after:
+      - grouped
+    steps:
+      - action: click
+        describe: 見出しを押して開く
+        selector: .bside-reviews-toggle
+  - id: expanded
+    after:
+      - expand
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 2 枚とも並ぶ
+          selector: .bside-reviews .bside-tab-item
+          count: 2
+      causedBy: expand
+  - id: pick
+    after:
+      - expanded
+    steps:
+      - action: click
+        describe: "#12 のタブに切り替える"
+        selector: .bside-reviews .bside-tab-item .bside-tab-name:has-text('#12')
+  - id: fold
+    after:
+      - pick
+    steps:
+      - action: click
+        describe: 見出しを押して畳む
+        selector: .bside-reviews-toggle
+  - id: folded
+    after:
+      - fold
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 見ているタブだけが残る
+          selector: .bside-reviews .bside-tab-item
+          count: 1
+        - action: expectVisible
+          describe: "残るのは #12"
+          selector: .bside-reviews .bside-tab-item .bside-review-mark
+          text: "#12"
+      causedBy: fold
+  - id: close-one
+    after:
+      - folded
+    steps:
+      - action: click
+        describe: 見ている PR のタブを閉じる
+        selector: .bside-reviews .bside-tab-item .bside-tab-close
+  - id: single-again
+    after:
+      - close-one
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りが 1 枚になると、まとまりの見出しが消える
+          selector: .bside-reviews
+          count: 0
+        - action: expectCount
+          describe: 残りの PR のタブはふつうの行に戻る
+          selector: .bside-tab-item .bside-review-mark
+          count: 1
+      causedBy: close-one
+  - id: close-last
+    after:
+      - single-again
+    steps:
+      - action: click
+        describe: 残りの PR のタブも閉じる（次のテストの始めに開き直されないように）
+        selector: .bside-tab-item:has(.bside-review-mark) .bside-tab-close
+  - id: tidied
+    after:
+      - close-last
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: PR のタブは残っていない
+          selector: .bside-review-mark
+          count: 0
+      causedBy: close-last
