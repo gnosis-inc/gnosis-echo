@@ -183,3 +183,85 @@ test('gitIssueRemoteUrl: 追っているリモートが GitHub・GitLab なら�
   git('update-ref', 'refs/remotes/up/main', 'HEAD');
   assert.equal(await gitIssueRemoteUrl(dir), 'https://gitlab.com/g/r.git');
 });
+
+// gh・git の資格情報が何も無い PC にする（キーチェーンはメモリ。開発者の PC のログインには触らない）
+async function onBarePc(run) {
+  const { useMemoryKeyring } = await import('../dist/index.js');
+  useMemoryKeyring();
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-bare-pc-'));
+  // gh は設定フォルダが空でもキーチェーンのログインを返すので、ログインしていない gh・glab を PATH の先頭に置く（Windows は GH_CONFIG_DIR だけ）
+  for (const cli of ['gh', 'glab']) fs.writeFileSync(path.join(empty, cli), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { PATH: `${empty}${path.delimiter}${process.env.PATH}`, GH_CONFIG_DIR: empty, GLAB_CONFIG_DIR: empty, GIT_CONFIG_GLOBAL: path.join(empty, 'none'), GIT_CONFIG_NOSYSTEM: '1', GIT_ASKPASS: '', SSH_ASKPASS: '',
+    // git に組み込みの設定（mac の osxkeychain など）の credential helper も外す
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' };
+  const drop = ['GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN', 'GNOSIS_ECHO_GITHUB_TOKEN', 'GNOSIS_ECHO_GITLAB_TOKEN', 'GNOSIS_ECHO_GITLAB_HOST'];
+  const before = Object.fromEntries([...Object.keys(env), ...drop].map((k) => [k, process.env[k]]));
+  for (const k of drop) delete process.env[k];
+  Object.assign(process.env, env);
+  try {
+    return await run();
+  } finally {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+test('gitCreateIssue: echo の「接続」のトークンだけでも、写しつきの Issue を作る (#1665)', async () => {
+  const { setConnectionToken, clearConnectionToken } = await import('../dist/index.js');
+  await onBarePc(async () => {
+    setConnectionToken('github', 'saved-token');
+    try {
+      const calls = [];
+      const f = async (url, init) => {
+        calls.push({ url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
+        return { status: 201, ok: true, json: async () => ({ html_url: 'https://github.com/o/r/issues/9', number: 9 }) };
+      };
+      const r = await gitCreateIssue(repoWithRemote('https://github.com/o/r.git'), { title: '題', body: '本文', image: { png: new Uint8Array([1]), name: '画面の写し' } }, f, f);
+      assert.equal(r.state, 'created');
+      assert.deepEqual(calls.map((c) => c.method), ['PUT', 'POST']);
+      assert.ok(calls.every((c) => c.headers.Authorization === 'Bearer saved-token'));
+      assert.match(calls[1].body.body, /^本文\n\n!\[画面の写し\]\(https:\/\/github\.com\/o\/r\/blob\/echo-issue-images\//);
+    } finally {
+      clearConnectionToken('github');
+    }
+  });
+});
+
+test('gitCreateIssue: 「接続」のトークンは、名前に github・gitlab を含むだけの別のホストへは送らない', async () => {
+  const { setConnectionToken, clearConnectionToken } = await import('../dist/index.js');
+  await onBarePc(async () => {
+    setConnectionToken('github', 'saved-token');
+    setConnectionToken('gitlab', 'saved-token');
+    try {
+      for (const host of ['github.evil.example', 'gitlab.evil.example']) {
+        const { f, calls } = fakeFetch({});
+        const r = await gitCreateIssue(repoWithRemote(`https://${host}/o/r.git`), { title: '題' }, f, f);
+        assert.equal(r.state, 'manual');
+        assert.equal(calls.length, 0);
+        assert.doesNotMatch(r.reason, /設定 → 接続/);
+      }
+    } finally {
+      clearConnectionToken('github');
+      clearConnectionToken('gitlab');
+    }
+  });
+});
+
+test('gitCreateIssue: ログインが無いときの作成画面には、写しを貼る場所を残す（写しが無ければ足さない）', async () => {
+  await onBarePc(async () => {
+    const dir = repoWithRemote('https://github.com/o/r.git');
+    const bodyOf = (r) => new URL(r.url).searchParams.get('body');
+    const image = { png: new Uint8Array([1]) };
+    const { f, calls } = fakeFetch({});
+    const withShot = await gitCreateIssue(dir, { title: '題', body: '本文', image }, f, f);
+    assert.equal(withShot.state, 'manual');
+    assert.match(withShot.reason, /設定 → 接続/);
+    assert.equal(bodyOf(withShot), '本文\n\n（ここに画面の写しを貼り付けてください）');
+    assert.equal(bodyOf(await gitCreateIssue(dir, { title: '題', body: '本文' }, f, f)), '本文');
+    // 本文が URL に入り切らなくても、貼る場所は残る
+    assert.equal(bodyOf(await gitCreateIssue(dir, { title: '題', body: 'あ'.repeat(3000), image }, f, f)), '（ここに画面の写しを貼り付けてください）');
+    assert.equal(calls.length, 0);
+  });
+});
