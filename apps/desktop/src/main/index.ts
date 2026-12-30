@@ -3122,6 +3122,7 @@ const panes = new BrowserPanes({
   emitParkedHistory: (entry, root) => reflectorFor(root).onEntry(entry),
   log: (message) => win?.webContents.send('run:event', { type: 'log', message }),
   onFilesChanged: () => win?.webContents.send('files:changed'),
+  onAccountsChanged: () => win?.webContents.send('accounts:changed'),
   onVisit: (url) => urlSuggest.visit(url),
   onTitle: (url, title) => urlSuggest.title(url, title),
   onFavicon: (args, url, icon) => {

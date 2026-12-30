@@ -75,6 +75,7 @@ export class BrowserPanes {
       log: this.deps.log,
       syncSessionLogout: this.deps.syncSessionLogout,
       onFilesChanged: this.deps.onFilesChanged,
+      onAccountsChanged: this.deps.onAccountsChanged,
       onVisit: this.deps.onVisit,
       onTitle: this.deps.onTitle,
       onFavicon: this.deps.onFavicon,

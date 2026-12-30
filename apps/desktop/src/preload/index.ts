@@ -992,6 +992,13 @@ const api = {
       ipcRenderer.removeListener('files:changed', listener);
     };
   },
+  onAccountsChanged: (handler: () => void): (() => void) => {
+    const listener = () => handler();
+    ipcRenderer.on('accounts:changed', listener);
+    return () => {
+      ipcRenderer.removeListener('accounts:changed', listener);
+    };
+  },
   openTarget: () => ipcRenderer.invoke('project:openTarget'),
 
   // プロジェクト設定: 参照（対象サービスのソース・ドキュメントへの読み取り専用ポインタ）と

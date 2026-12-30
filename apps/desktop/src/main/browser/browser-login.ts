@@ -30,6 +30,27 @@ export function typedLoginGoesTo(cred: Pick<LoginCredential, 'origin' | 'usernam
   return sameLoginUser(cred.username, saved.username) ? 'account' : 'own';
 }
 
+/**
+ * テスト先の URL と違うホストで送ったログインを、ログインできたと見てよいサイトの URL。
+ * テスト先が別のホストへ転送する・人が別のホストを直接開いたときは、テスト先宛ての Cookie がいつまでもできない。
+ * 送ったサイトにそのまま居るときだけ、そのサイト宛ての状態で見る（別のサイトのログインから戻る途中では見ない）。
+ * 別のサイトのログインをもう保存しているアカウントでは見ない（そのログインを置き換えない）
+ */
+export function otherHostLoginUrl(at: { loginUrl?: string; pageUrl: string; savedOrigin?: string }): string | null {
+  const origin = webOrigin(at.loginUrl);
+  if (!at.loginUrl || !origin || origin !== webOrigin(at.pageUrl)) return null;
+  return at.savedOrigin && at.savedOrigin !== origin ? null : at.loginUrl;
+}
+
+function webOrigin(url: string | undefined): string | null {
+  try {
+    const u = new URL(url ?? '');
+    return /^https?:$/.test(u.protocol) ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 開いたブラウザのいまの様子。loggedIn = 選んだログイン情報でログインできた */
 export type LoginProgress = { loggedIn: boolean; autoLogin: 'running' | 'handed' | 'failed' | null; loading: boolean };
 
