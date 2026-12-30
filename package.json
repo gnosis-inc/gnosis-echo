@@ -39,9 +39,9 @@
     "usb": false
   },
   "overrides": {
-    "tar": "^8.0.2",
+    "tar": "^8.2.1",
     "node-gyp": "^13.2.0",
-    "minimatch@^9.0.0": "^11.0.8",
-    "minimatch@^10.0.0": "^11.0.8"
+    "minimatch@^9.0.0": "^11.0.25",
+    "minimatch@^10.0.0": "^11.0.25"
   }
 }
