@@ -1,0 +1,131 @@
+id: target-url-follows
+title: 設定でテスト先の URL を変えると、開いているページも移る
+purpose: 開けない URL のときは白いままにせず理由を出し、設定で URL を直すと、開いているタブがそのまま新しい URL のページになる（#1726）
+features:
+  - ブラウザ
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: expectVisible
+        describe: テスト先のページが開いている
+        timeoutMs: 30000
+        page: 127.0.0.1:4390
+        role: heading
+        name: 試験のサイト
+  - id: to-dead
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 設定を開く
+        key: Enter
+      - action: click
+        describe: 対象サービスの分類を開く
+        role: button
+        name: 対象サービス
+      - action: fill
+        describe: 動いていないサーバーの URL に変える
+        selector: .set-row:has(.set-k:text-is("URL")) input
+        value: http://127.0.0.1:4389/
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+      - action: expectHidden
+        describe: 保存が済んだ
+        role: button
+        name: 保存
+        exact: true
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: failed
+    after:
+      - to-dead
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 開けなかったことが出ている
+          timeoutMs: 30000
+          selector: .bf-failed:has-text("ページを開けませんでした")
+        - action: expectVisible
+          describe: 理由が出ている
+          selector: .bf-failed:has-text("サーバーが動いていません")
+      causedBy: to-dead
+  - id: to-live
+    after:
+      - failed
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 設定を開くを探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 設定を開く
+      - action: press
+        describe: 設定を開く
+        key: Enter
+      - action: click
+        describe: 対象サービスの分類を開く
+        role: button
+        name: 対象サービス
+      - action: fill
+        describe: 動いているサーバーの URL に直す
+        selector: .set-row:has(.set-k:text-is("URL")) input
+        value: http://127.0.0.1:4390/notes
+      - action: click
+        describe: 保存する
+        role: button
+        name: 保存
+        exact: true
+      - action: expectHidden
+        describe: 保存が済んだ
+        role: button
+        name: 保存
+        exact: true
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: moved
+    after:
+      - to-live
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectHidden
+          describe: 開けなかった表示が消えた
+          timeoutMs: 30000
+          selector: .bf-failed
+        - action: expectVisible
+          describe: 開いていたタブが直した URL のページになった
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/notes
+          selector: body
+      causedBy: to-live

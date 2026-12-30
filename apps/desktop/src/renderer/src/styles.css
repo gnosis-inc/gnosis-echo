@@ -5466,6 +5466,23 @@ main.stage-browser > .notice {
   color: var(--muted);
   font-size: 13px;
 }
+/* ページを開けなかった（native の view は main が隠す） */
+.bf-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  overflow: auto;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: center;
+}
+.bf-failed-title { font-size: 15px; font-weight: 700; }
+.bf-failed-url { max-width: 100%; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 /* スマホのパスキーの QR: ページの写しの上にモーダルで重ねる（native の view は main が隠し、隠す前の写しを敷く） */
 .bf-passkey {
   position: absolute;
