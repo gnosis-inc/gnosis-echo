@@ -106,6 +106,10 @@ const PASSKEY_BROWSER = {
 const SAVE_BROWSER = { ...BROWSER, url: 'https://example.com/', savePrompt: { host: 'accounts.example.com', backdrop: PASSKEY_BROWSER.passkey.backdrop } };
 /** 保存したログインの案内が出ている */
 const LOGIN_BROWSER = { ...BROWSER, savedLogin: 'accounts.example.com' };
+/** 名前の無いブラウザのログイン画面で、使うログイン情報を選ぶ（#1705） */
+const CHOICE_TABS = [{ ...BROWSER.tabs[0], account: 'default', fresh: 1 }, { ...BROWSER.tabs[1], active: false, fresh: 2, login: true }];
+const CHOICE_BROWSER = { ...BROWSER, account: 'default', tabs: CHOICE_TABS, loginChoices: ['admin', 'member'] };
+const CHOICE_FAILED = { ...CHOICE_BROWSER, autoLogin: 'failed' };
 /** コードの入力待ちで、メールのコードを受信口に任せる（#845） */
 const MAIL_USER = 'admin@example.test';
 const MAIL_HANDED = { ...BROWSER, url: 'https://example.com/login/verify', title: 'ログインの確認', autoLogin: 'handed', mailCode: { phase: 'offer', host: 'example.com', user: MAIL_USER } };
@@ -816,6 +820,8 @@ export const SCENES = [
   { name: 'target-save-password', echo: { ...TARGET, browserState: SAVE_BROWSER, browserOpen: SAVE_BROWSER, browserTab: SAVE_BROWSER } },
   // 通知はブラウザの左下に浮かせる（#1547）。いくつか出たら縦に並び、つまんで動かせる
   { name: 'target-notices', echo: { ...TARGET, getOnboarding: { ...ONBOARDING_DONE, privacyUpdated: true }, browserState: LOGIN_BROWSER, browserOpen: LOGIN_BROWSER, browserTab: LOGIN_BROWSER } },
+  { name: 'target-login-choices', echo: { ...TARGET, browserState: CHOICE_BROWSER, browserOpen: CHOICE_BROWSER, browserTab: CHOICE_BROWSER } },
+  { name: 'target-login-choices-narrow', width: 760, echo: { ...TARGET, browserState: CHOICE_FAILED, browserOpen: CHOICE_FAILED, browserTab: CHOICE_FAILED } },
   { name: 'win-960-notices-moved', width: 960, echo: { ...TARGET, getOnboarding: { ...ONBOARDING_DONE, privacyUpdated: true }, browserState: LOGIN_BROWSER, browserOpen: LOGIN_BROWSER, browserTab: LOGIN_BROWSER }, run: async (page) => {
     const box = page.locator('.notice-float');
     const from = await box.boundingBox();

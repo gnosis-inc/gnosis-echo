@@ -2779,7 +2779,7 @@ function appRunRequest(flags: Record<string, string | true>, argv: string[]): Co
 }
 
 /** app settings の鍵（CLI の名前 → 画面の設定の欄） */
-const SETTING_KEYS = ['language', 'theme', 'tab-idle-hours', 'run-concurrency', 'trackers', 'carry-sites', 'notify-waiting', 'notify-finished', 'notify-sound', 'name', 'host-label', 'runs-quota-mb'] as const;
+const SETTING_KEYS = ['language', 'theme', 'tab-idle-hours', 'run-concurrency', 'test-browser', 'trackers', 'carry-sites', 'notify-waiting', 'notify-finished', 'notify-sound', 'name', 'host-label', 'runs-quota-mb'] as const;
 
 /** app settings [set <鍵> <値> …] [prune] を頼みに直す。値の形は CLI で確かめ、範囲はアプリが確かめる */
 function settingsAsk(args: string[]): ControlAsk {
@@ -2807,6 +2807,9 @@ function settingsAsk(args: string[]): ControlAsk {
     } else if (key === 'trackers') {
       if (!['block', 'mark', 'send'].includes(v)) fail(t('{key} は {list}', { key, list: 'block / mark / send' }));
       set.trackers = v as 'block' | 'mark' | 'send';
+    } else if (key === 'test-browser') {
+      if (!['account', 'fresh'].includes(v)) fail(t('{key} は {list}', { key, list: 'account / fresh' }));
+      set.testBrowser = v as 'account' | 'fresh';
     } else if (key === 'tab-idle-hours') set.tabIdleHours = num(key, v);
     else if (key === 'run-concurrency') set.runConcurrency = num(key, v);
     else if (key === 'runs-quota-mb') set.runsQuotaMB = num(key, v);
@@ -2825,6 +2828,8 @@ type SettingsView = {
   theme?: string;
   tabIdleHours: number;
   runConcurrency: number;
+  /** テストのブラウザの設定が無い版のアプリは返さない */
+  testBrowser?: string;
   trackers: string;
   carrySites: string[];
   notifications: { waiting?: boolean; finished?: boolean; sound?: boolean };
@@ -2839,6 +2844,7 @@ const settingsOut = (v: SettingsView): string => {
     ...(v.theme ? [`theme            ${v.theme}`] : []),
     `tab-idle-hours   ${v.tabIdleHours}`,
     `run-concurrency  ${v.runConcurrency}`,
+    ...(v.testBrowser ? [`test-browser     ${v.testBrowser}`] : []),
     `trackers         ${v.trackers}`,
     `carry-sites      ${v.carrySites.join(', ') || '-'}`,
     `notify-waiting   ${onOff(v.notifications.waiting)}`,

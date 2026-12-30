@@ -67,6 +67,8 @@ import {
   readSavedLogin,
   loginAutoOf,
   moveSavedLogin,
+  copySavedLogin,
+  DEFAULT_ACCOUNT,
   forgetFreshStash,
   dropSavedLogin,
   readLoginSecrets,
@@ -170,6 +172,7 @@ import { t } from '../i18n.ts';
 import { netRelay } from './net-relays.ts';
 import { isHumanOnlyTab, noteNavigation } from './human-only-tabs.ts';
 import { SharedLogins } from './shared-logins.ts';
+import { humanLoggedOut, typedLoginGoesTo, type LoginRef } from './browser-login.ts';
 import { codeRefOfPath, resolveUploadRef } from '../code/code-runs.ts';
 import { addUnderOverViews } from '../app/over-views.ts';
 
@@ -198,8 +201,8 @@ import { addUnderOverViews } from '../app/over-views.ts';
  */
 export type BrowserIdentity = { account: string; device: Device; fresh?: number; common?: boolean; root?: string };
 
-/** favorite = お気に入りの常駐タブならその id（左の欄のタブの一覧には出さず、お気に入りの列のボタンがタブの代わり） */
-export type BrowserTabState = { id: string; title: string; url: string; loading: boolean; active: boolean; account: string; device: Device; icon?: string; iconKey?: string; fresh?: number; common?: boolean; root?: string; favorite?: string; ai?: string; aiLease?: string; aiGroup?: string; review?: ReviewTabMark };
+/** login = 名前の無いブラウザで、account のログイン情報を選んである。favorite = お気に入りの常駐タブならその id（左の欄のタブの一覧には出さず、お気に入りの列のボタンがタブの代わり） */
+export type BrowserTabState = { id: string; title: string; url: string; loading: boolean; active: boolean; account: string; device: Device; icon?: string; iconKey?: string; fresh?: number; login?: boolean; common?: boolean; root?: string; favorite?: string; ai?: string; aiLease?: string; aiGroup?: string; review?: ReviewTabMark };
 
 /**
  * PR の確認のタブの印（PR を選ぶと開く PR 用のタブ）。key = テスト先・PR・実行先・アカウント（同じなら新しく作らずそこへ移る）。
@@ -263,6 +266,8 @@ export type BrowserState = {
    * 共通は自動で流さず、人が押したときだけ入れる
    */
   savedLogin: string | null;
+  /** 名前の無いブラウザのログイン画面で選べるログイン情報（アカウントの id）。無ければ出さない */
+  loginChoices?: string[];
   /** 見えているタブが 2 段階認証のコードの画面なのに、echo が鍵を決められなかった（無い・複数ある）。右の「認証」タブを開く */
   codeNeed: boolean;
   /**
@@ -324,6 +329,13 @@ export type BrowserOpenArgs = BrowserIdentity & {
    * 更新・終了のあと開き直すときここから読む。人が閉じたら消す。無ければメモリだけ
    */
   stash?: string;
+  /**
+   * 新しいセッション（fresh）で使うログイン情報（account のもの）。Cookie は stash のまま、保存したログインと認証アプリの鍵だけを借りる。
+   * 同じログイン情報をいくつのブラウザで使ってもよい（ブラウザごとにログインする）
+   */
+  login?: LoginRef;
+  /** 裏で開いてログインまで済ませるブラウザ。人が見ていないので、OS の確認が出るパスキーは自動で使わない */
+  quiet?: boolean;
   /** 最初のタブをこのお気に入りの常駐タブにする（お気に入りを押して共通のセッションを開いたとき） */
   favorite?: string;
   /** 最初のタブを AI のタブにする（AI の仕事がまだ開いていないセッションで始めたとき） */
@@ -377,6 +389,8 @@ export type BrowserHostDeps = {
   onDevTools?: (host: BrowserHost, at?: { x: number; y: number }) => void;
   /** 共通のログイン（Google・Vercel など）。無ければ共通にしない */
   sharedLogins?: SharedLoginsDeps;
+  /** このサイトのログインを保存してあるアカウント（名前の無いブラウザのログイン画面で選ぶ） */
+  loginsFor?: (projectRoot: string, origin: string) => LoginRef[];
 };
 
 /**
@@ -697,6 +711,8 @@ export class BrowserHost {
   private handedBounces = 0;
   /** 共通のセッションで、ログイン画面のタブに入れられる保存したログイン（そのタブと origin）。見えているタブのものだけ出す */
   private savedLoginOffer: { origin: string; tab: Tab } | null = null;
+  /** 名前の無いブラウザのログイン画面で出している、選べるログイン情報 */
+  private loginOffer: { tab: Tab; refs: LoginRef[] } | null = null;
   /** 人が閉じた保存したログインの案内（origin）。ログインできたら戻す */
   private savedLoginHidden = new Set<string>();
   /** AI・CLI が頼んだ保存したログインを、流してから見立て終わるまで（その間は重ねて流さない） */
@@ -712,6 +728,8 @@ export class BrowserHost {
    * （流しては弾かれる繰り返しを止める。人がログアウトしたのは数えない）
    */
   private loggedInAt = 0;
+  /** 人がログイン情報を選んだところ（ログインできるまで）。自動ログインを切ったアカウントでも、選んだこの 1 回は入れる */
+  private chosenNow = false;
   /** 最後の「ログインできた」が、echo が入れたログインによるものか（弾かれた回数を数えるのはこのときだけ） */
   private loggedInByEcho = false;
   /** 入れ終えたあとの見立て（settleAfterFill）の番号。新しく入れ始めたら前の見立ては使わない */
@@ -874,6 +892,7 @@ export class BrowserHost {
       autoLogin: this.autoLogin,
       mailCode: this.mailCodeAt && this.mailCodeAt.tab === tab ? mailCodeView(this.mailCodeAt) : null,
       savedLogin: this.savedLoginOffer && this.savedLoginOffer.tab === tab ? hostOf(this.savedLoginOffer.origin) : null,
+      ...(this.loginOffer?.tab === tab && (this.autoLogin === null || this.autoLogin === 'failed') ? { loginChoices: this.loginOffer.refs.map((r) => r.account) } : {}),
       codeNeed: Boolean(this.codeNeed && tab && this.codeNeed.tab === tab && wc && originOf(wc.getURL()) === this.codeNeed.origin),
       savePrompt:
         this.savePromptAt && this.savePromptAt.tab === tab
@@ -894,7 +913,7 @@ export class BrowserHost {
           ...t.iconState,
           account: this.args?.account ?? '',
           device: this.args?.device ?? 'pc',
-          ...(this.args?.fresh ? { fresh: this.args.fresh } : {}),
+          ...(this.args?.fresh ? { fresh: this.args.fresh, ...(this.args.login ? { login: true } : {}) } : {}),
           ...(this.args?.common ? { common: true } : this.args?.projectRoot ? { root: this.args.projectRoot } : {}),
           ...(t.favorite ? { favorite: t.favorite } : {}),
           ...(t.ai ? { ai: t.ai.row, aiLease: t.ai.id } : {}),
@@ -1299,6 +1318,9 @@ export class BrowserHost {
     this.savePromptAt = null;
     this.setAutoLogin(null);
     this.savedLoginOffer = null;
+    this.loginOffer = null;
+    this.loggedInAt = 0;
+    this.chosenNow = false;
     this.savedLoginHidden.clear();
     this.autoTriedAt = 0;
     this.autoBounces = 0;
@@ -1937,6 +1959,7 @@ export class BrowserHost {
     if (this.held?.tab === tab) this.flushHeld();
     if (this.prompt?.tab === tab) this.prompt.abort.abort();
     if (this.savedLoginOffer?.tab === tab) this.savedLoginOffer = null;
+    if (this.loginOffer?.tab === tab) this.loginOffer = null;
     if (this.mailCodeAt?.tab === tab) this.mailCodeAt = null;
     if (this.savePromptAt?.tab === tab) this.savePromptAt = null;
     if (this.activeId === tab.id) {
@@ -3563,7 +3586,7 @@ export class BrowserHost {
     if (tab !== this.active) return;
     if (this.watchingLogin()) this.scheduleWriteBack();
     // 共通のセッションは、ログイン欄が消えたときも保存したログインの案内を見立て直す（URL の変わらないログインのダイアログ）
-    if (tab.loginScreen || this.args?.common) void this.maybeAutoLogin();
+    if (tab.loginScreen || this.args?.common || this.loginOffer) void this.maybeAutoLogin();
   }
 
   /**
@@ -4162,6 +4185,7 @@ export class BrowserHost {
     this.mailCodeLoggedIn();
     this.setAutoLogin(null);
     this.savedLoginOffer = null;
+    this.loginOffer = null;
     // 閉じた案内は、ログインできたサイトのものだけ戻す（ほかのサイトは閉じたまま）
     try {
       const done = new URL(pending?.cred.loginUrl ?? wc.getURL()).origin;
@@ -4176,6 +4200,7 @@ export class BrowserHost {
     this.autoTriedAt = 0;
     this.handedBounces = 0;
     this.loggedInAt = Date.now();
+    this.chosenNow = false;
     // 人が送った・人がコードを入れて通した: 人の手でログインしたので、弾かれた回数を数え直す
     if ((pending || at) && !this.autoRunning) this.autoBounces = 0;
     // echo がコードだけ入れている間（codeOnlyRun）の候補は人が打った ID・パスワードなので、保存してよい
@@ -4205,6 +4230,13 @@ export class BrowserHost {
         if (!sp || sameAsSaved(sp, pending.cred)) return;
         void this.askToSave(args, pending);
         return;
+      }
+      if (args.login) {
+        // 選んだログイン情報と別の人・別のサイトのログインで、そのアカウントの保存を上書きしない
+        const to = typedLoginGoesTo(pending.cred, { origin: readSavedLogin(args.login.storagePath)?.origin, username: readLoginSecrets(args.login.storagePath)?.username });
+        if (to === 'none') return;
+        if (to === 'own' || to === 'unknown') args = this.dropLogin(args);
+        if (to === 'unknown') return;
       }
       const sp = loginStorageOf(args);
       if (sp && saveLogin(sp, pending.cred)) this.deps.log(t('ログインを保存しました（{host}。次から自動でログインします）', { host: hostOf(pending.cred.origin) }));
@@ -4277,6 +4309,13 @@ export class BrowserHost {
     if (await this.maybeFillCode(args, wc)) return;
     // 共通のセッションは勝手に入れない。保存したログインがあれば案内だけ出し、人が押したら入れる（fillSavedLogin）
     if (args.common) return this.offerSavedLogin(args, wc);
+    if (args.login && humanLoggedOut({ loggedInAt: this.loggedInAt, humanAt: this.humanAt }) && (await this.onLoginScreen(wc, args.baseUrl))) {
+      if (this.args !== args) return;
+      this.dropLogin(args);
+      return this.maybeAutoLogin();
+    }
+    if (args.fresh) await this.offerLogins(args, wc);
+    if (this.args !== args || this.autoRunning) return;
     // コードの欄を人に渡したあとは入れ直さない（最初からやり直すと、人が打っているコードの欄が消える）
     if (this.autoLogin === 'handed') return;
     if (Date.now() - this.autoTriedAt < AUTO_RETRY_MS || this.autoBounces >= AUTO_BOUNCE_MAX || this.handedBounces > HANDED_BOUNCE_MAX) return;
@@ -4287,12 +4326,12 @@ export class BrowserHost {
     if (!sp || !/^https?:/.test(origin)) return;
     const login = readSavedLogin(sp);
     // 入切はパスワードの保存とは別に持つ（パスキーだけのアカウントでも切れる）
-    if (!loginAutoOf(sp)) return;
+    if (!loginAutoOf(sp) && !this.chosenNow) return;
     // パスワードを保存していないサイトでも、ページが入力欄の候補にパスキーを頼んでいて echo に鍵があれば、それでログインする
     const tab = this.active;
     if (!login || (origin !== login.origin && this.passkeyOffered(tab))) {
       if (!tab || !this.passkeyOffered(tab) || !(await this.onLoginScreen(wc, args.baseUrl))) return;
-      if (!this.mayAutoLoginNow()) return;
+      if (args.quiet || !this.mayAutoLoginNow()) return;
       await this.runPasskeyLogin(args, tab);
       return;
     }
@@ -4308,7 +4347,7 @@ export class BrowserHost {
     // そこで入れなかったのに、ここでコードだけ入れ直さない
     if (codeScreen && urlLooksLikeLogin(url, args.baseUrl) && this.codeKeyFor(args, origin, secrets?.username)) return;
     if (!secrets?.password && tab && this.passkeyOffered(tab)) {
-      if (this.mayAutoLoginNow()) await this.runPasskeyLogin(args, tab);
+      if (!args.quiet && this.mayAutoLoginNow()) await this.runPasskeyLogin(args, tab);
       return;
     }
     if (!secrets?.password) {
@@ -4351,7 +4390,7 @@ export class BrowserHost {
     const origin = originOf(url);
     if (!/^https?:/.test(origin)) return false;
     const sp = args.common ? null : loginStorageOf(args);
-    if (sp && !loginAutoOf(sp)) return false;
+    if (sp && !loginAutoOf(sp) && !this.chosenNow) return false;
     const k = `${tab.id} ${origin}`;
     if (Date.now() - (this.codeTried.get(k) ?? 0) < CODE_RETRY_MS) return false;
     const scan = await scanLogin(wc);
@@ -4546,6 +4585,52 @@ export class BrowserHost {
     // 別のページ・タブに移った: 前のログインの失敗の印は消す（同じログイン画面のままなら残し、押し直せるようにする）
     if (this.autoLogin === 'failed' && !this.autoRunning) this.autoLogin = null;
     this.emit();
+  }
+
+  /** このブラウザを、選んだログイン情報から切り離す（人がログアウトした・別の人として手でログインした） */
+  private dropLogin(args: BrowserOpenArgs): BrowserOpenArgs {
+    const { login: _login, ...rest } = args;
+    this.args = { ...rest, account: DEFAULT_ACCOUNT };
+    this.chosenNow = false;
+    this.autoTriedAt = 0;
+    this.loggedInAt = 0;
+    this.emit();
+    return this.args;
+  }
+
+  /** 名前の無いブラウザのログイン画面: このサイトのログインを保存してあるアカウントを、選べるように出す（無ければ消す） */
+  private async offerLogins(args: BrowserOpenArgs, wc: WebContents): Promise<void> {
+    const tab = this.active;
+    if (!tab || tab.view.webContents !== wc || wc.isDestroyed()) return;
+    const origin = originOf(wc.getURL());
+    // 選んだ情報で入れている間・このブラウザ自身が保存したログインを持っているときは聞かない
+    const settled = args.login ? this.autoLogin !== 'failed' && (this.chosenNow || (loginAutoOf(args.login.storagePath) && readSavedLogin(args.login.storagePath) !== null)) : Boolean(args.stash && readSavedLogin(args.stash)?.origin === origin);
+    const refs = settled || !/^https?:/.test(origin) ? [] : (this.deps.loginsFor?.(args.projectRoot, origin) ?? []);
+    const shown = refs.length > 0 && (await this.onLoginScreen(wc, args.baseUrl)) === true;
+    if (this.args !== args || this.active !== tab || (!shown && !this.loginOffer)) return;
+    this.loginOffer = shown ? { tab, refs } : null;
+    this.emit();
+  }
+
+  /** 人がログイン情報を選んだ: このブラウザで使うものとして覚え、そのままログインする */
+  async chooseLogin(account: string): Promise<void> {
+    const at = this.loginOffer;
+    const ref = at?.refs.find((x) => x.account === account);
+    if (!this.args?.fresh || !at || !ref || at.tab !== this.active || this.autoRunning) return;
+    this.args = { ...this.args, account: ref.account, login: ref };
+    this.chosenNow = true;
+    this.loginOffer = null;
+    this.setAutoLogin(null);
+    this.autoTriedAt = 0;
+    this.autoBounces = 0;
+    this.loggedInAt = 0;
+    this.emit();
+    await this.maybeAutoLogin();
+  }
+
+  /** このブラウザで（開いてから・選んでから）ログインできたか */
+  get loggedIn(): boolean {
+    return this.loggedInAt > 0;
   }
 
   /** そのタブのページがログイン画面で、そのサイトに保存したログインがあればその origin */
@@ -4769,7 +4854,7 @@ export class BrowserHost {
     let mail: Awaited<ReturnType<typeof mailCodeSourceFor>> = null;
     const run = async (): Promise<AutofillResult> => {
       // 鍵が無いテスト先のアカウントは、結びつけた受信口からメールのコードを取る（流し始める前に受信口を読んで控える）
-      mail = code || args.common || args.fresh ? null : await this.mailSourceFor(args, login.origin, secrets.username, resumeFrom);
+      mail = code || args.common || (args.fresh && !args.login) ? null : await this.mailSourceFor(args, login.origin, secrets.username, resumeFrom);
       const source: MailCodeSource | null = mail && 'source' in mail ? mail.source : null;
       return runLoginFlow(
         target,
@@ -4797,7 +4882,7 @@ export class BrowserHost {
       const user = secrets.username;
       // 結びつけたサイト × ID だけ（結びつけていないログインは今までどおり並べて流す）
       result =
-        !code && !args.common && !args.fresh && user && mailCodeAllowed(login.origin, user) && mailCodeLinkFor(authenticatorsDir(), login.origin, user)
+        !code && !args.common && !(args.fresh && !args.login) && user && mailCodeAllowed(login.origin, user) && mailCodeLinkFor(authenticatorsDir(), login.origin, user)
           ? await withMailCodeLock(login.origin, user, run)
           : await run();
     } finally {
@@ -4823,7 +4908,7 @@ export class BrowserHost {
       const user = secrets.username;
       const why = result.why ?? (m && 'reason' in m ? mailCodeWhy(m.reason) : undefined);
       this.mailCodeAt =
-        tab && user && !args.common && !args.fresh && result.origin === login.origin && mailCodeAllowed(login.origin, user) && (why || !m)
+        tab && user && !args.common && !(args.fresh && !args.login) && result.origin === login.origin && mailCodeAllowed(login.origin, user) && (why || !m)
           ? { phase: why ? 'handed' : 'offer', tab, origin: login.origin, host: hostOf(login.origin), user, ...(m ? { inbox: m.link.inbox } : {}), ...(why ? { why } : {}), startedAt, sp }
           : null;
       if (at && wc)
@@ -4831,6 +4916,8 @@ export class BrowserHost {
           if (this.handedAt === at) at.mark = m?.mark ?? null;
         });
     } else this.settleAfterFill(args);
+    // 弾かれたら、別のログイン情報を選べるようにする
+    if (result.kind === 'failed' && args.login && this.active) await this.offerLogins(args, this.active.view.webContents);
     this.scheduleWriteBack();
     this.emit();
     return result;
@@ -4879,7 +4966,7 @@ export class BrowserHost {
   async tryMailCode(inboxId: string): Promise<void> {
     const at = this.mailCodeAt;
     const args = this.args;
-    if (!at || !args || args.common || args.fresh || at.tab !== this.active || this.autoRunning || (at.phase !== 'offer' && at.phase !== 'handed')) return;
+    if (!at || !args || args.common || (args.fresh && !args.login) || at.tab !== this.active || this.autoRunning || (at.phase !== 'offer' && at.phase !== 'handed')) return;
     const wc = at.tab.view.webContents;
     if (wc.isDestroyed() || originOf(wc.getURL()) !== at.origin || !mailCodeAllowed(at.origin, at.user)) return;
     const inbox = projectInboxes(args.projectRoot).find((b) => b.id === inboxId);
@@ -4907,13 +4994,17 @@ export class BrowserHost {
       writeStorageState(storagePath, st);
       writeLoginMeta(storagePath, { savedAt: new Date().toISOString() });
       this.storage = st;
-      const { fresh: _fresh, stash, ...rest } = args;
+      const { fresh: _fresh, stash, login, ...rest } = args;
       if (stash) {
         // 保存したログインもそのアカウントへ移す（移せなければ次に人がログインしたときに保存し直す）
         // 置き換えたアカウントの前のログインは別の人のものなので、先に必ず使えなくする（キーチェーンを消せなくてもファイルは消す）
-        dropSavedLogin(storagePath);
+        if (login?.storagePath !== storagePath) dropSavedLogin(storagePath);
         try {
-          moveSavedLogin(stash, storagePath);
+          const chosen = login && login.storagePath !== storagePath ? readSavedLogin(login.storagePath) : null;
+          const secrets = chosen && login ? readLoginSecrets(login.storagePath) : null;
+          // ログイン情報を選んで使っていた: 選んだアカウントのものは残し、写して持たせる
+          if (chosen && secrets) copySavedLogin(storagePath, chosen, secrets);
+          else if (!login) moveSavedLogin(stash, storagePath);
         } catch {
           // 移せない（キーチェーンを読めない等）: 次に人がログインしたときに保存し直す。前のログインは上で消してある
         }
@@ -4993,11 +5084,11 @@ export class BrowserHost {
 }
 
 /**
- * ログインを保存する・読む置き場（アカウントは保存ファイル、新しいアカウントは一時の置き場）。
+ * ログインを保存する・読む置き場（アカウントは保存ファイル、新しいアカウントは選んだログイン情報、無ければ一時の置き場）。
  * 共通のセッションはサイトごとに別の置き場（commonLoginPath）なのでここでは保存ファイルを返す。置き場の無いものは null
  */
 function loginStorageOf(args: BrowserOpenArgs): string | null {
-  return statePath(args);
+  return args.login?.storagePath ?? statePath(args);
 }
 
 /** 「認証」タブに今のコードを出すために覚えておく鍵（id → 鍵・期限）。メモリだけ */
@@ -5040,6 +5131,7 @@ function authenticatorsDir(): string {
  * 共通のセッションも覚える（覚えるのはサイトごとで、ログインの ID が鍵の ID と違えば使わない）。新しいセッションは一時の置き場なので覚えない
  */
 function totpBindPath(args: BrowserOpenArgs): string | null {
+  if (args.login) return args.login.storagePath;
   return args.fresh ? null : args.storagePath || null;
 }
 
@@ -5064,6 +5156,8 @@ function originOf(url: string): string {
 
 function sameIdentity(a: BrowserOpenArgs, b: BrowserOpenArgs): boolean {
   // 共通のセッションはプロジェクトに属さない（どのプロジェクトから開いても同じセッション）
+  // 名前の無いブラウザは番号で決まる（途中で選んだログイン情報 = アカウントは、同じブラウザのまま替わる）
+  if (a.fresh && !a.common) return a.projectRoot === b.projectRoot && a.device === b.device && a.fresh === b.fresh && !b.common;
   return (a.projectRoot === b.projectRoot || (a.common === true && b.common === true)) && a.account === b.account && a.device === b.device && a.storagePath === b.storagePath && a.fresh === b.fresh && a.common === b.common;
 }
 

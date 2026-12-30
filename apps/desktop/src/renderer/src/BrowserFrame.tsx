@@ -105,6 +105,8 @@ export function BrowserFrame({
   onFindStop,
   onZoomReset,
   onSavedLogin,
+  onChooseLogin,
+  accountLabelOf,
   onSavePrompt,
   mailCode,
   suggest,
@@ -172,6 +174,9 @@ export function BrowserFrame({
   onZoomReset?: () => void;
   /** 共通のセッション: 保存したログインを入れる（true）・案内を閉じる（false） */
   onSavedLogin?: (fill: boolean) => void;
+  /** 名前の無いブラウザのログイン画面で、使うログイン情報（アカウント）を選んだ */
+  onChooseLogin?: (account: string) => void;
+  accountLabelOf?: (id: string) => string;
   /** 共通のセッションでログインできたあとの「保存しますか」に答える（save = 保存する） */
   onSavePrompt?: (save: boolean) => void;
   /** コードの入力待ちで、メールのコードを受信口に任せる（#845） */
@@ -189,6 +194,8 @@ export function BrowserFrame({
   useEffect(() => {
     if (!canChoose) setChoosing(false);
   }, [canChoose]);
+  /** 名前の無いブラウザのログイン画面で選べるログイン情報 */
+  const loginChoices = (onChooseLogin && state?.loginChoices) || [];
   const mailLine =
     mc?.phase === 'waiting'
       ? t('{inbox} に届くコードを待っています', { inbox: mc.inbox ?? '' })
@@ -646,15 +653,22 @@ export function BrowserFrame({
             </button>
           )}
         </div>
-      ) : state?.autoLogin === 'failed' || (state?.savedLogin && onSavedLogin) ? (
-        <div className="bf-wait bf-saved-login" role="status">
+      ) : state?.autoLogin === 'failed' || (state?.savedLogin && onSavedLogin) || loginChoices.length > 0 ? (
+        <div className={`bf-wait bf-saved-login${loginChoices.length > 0 ? ' bf-login-choices' : ''}`} role="status">
           {state?.autoLogin === 'failed' && <i className="sdot ng" />}
           <span>
             {state?.autoLogin === 'failed'
               ? t('ログインできませんでした')
-              : t('{host} の保存したログイン', { host: state?.savedLogin ?? '' })}
+              : loginChoices.length > 0
+                ? t('保存したログイン')
+                : t('{host} の保存したログイン', { host: state?.savedLogin ?? '' })}
           </span>
           <span className="sp" />
+          {loginChoices.map((id) => (
+            <button key={id} type="button" className="bf-login-choice" title={accountLabelOf?.(id) ?? id} onClick={() => onChooseLogin?.(id)}>
+              {accountLabelOf?.(id) ?? id}
+            </button>
+          ))}
           {state?.savedLogin && onSavedLogin && (
             <>
               <button type="button" onClick={() => onSavedLogin(true)}>

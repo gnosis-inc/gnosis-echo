@@ -357,6 +357,7 @@ import { registerCiHost } from './ci/ci-host';
 import { echoCliIn } from './app/echo-cli-run';
 import { personAsker, screenCaller, screenLater } from './app/echo-screen-run';
 import { ensureDevBrowsers, resolvePlaywrightCli, resolveRunnerEntry, runnerEnv, setUserTrackers } from './browser/runner-path';
+import { LoginTurns, type LoginRef } from './browser/browser-login';
 import { CLI_TAB_GROUP, VERIFY_KINDS, authenticatorCodes, clearTotpCache, sessionHostsForSync, setPageAiBusy, type BrowserHost, type BrowserOpenArgs, type BrowserState, type ReviewTabMark, type VerifyKind } from './browser/browser-host';
 import { installNetProxyLogin, netRelay } from './browser/net-relays';
 import type { ReviewEnvironment, ReviewMarkPr, ReviewRun } from './review/types';
@@ -373,7 +374,7 @@ import { HistoryReflector } from './map/map-reflect';
 import { NetInsightWriter, type NetObservation } from './map/net-insights';
 import { NetRuleBook } from './browser/net-rule-book';
 import { appBuildMissing, callerLabel, cleanCaller, resolveAppCwd, useMemoryKeyring } from '@gnosis-echo/core';
-import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, gitCreateIssue, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
+import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TestBrowser, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, gitCreateIssue, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
 import { readOtherTargetLayouts, writeOtherTargetLayouts } from '@gnosis-echo/core';
 import { Updater } from './app/updater';
 import { restorableState, type WindowState } from './app/window-state';
@@ -492,6 +493,8 @@ type Settings = EchoAiSettings & {
   runsQuotaMB?: number;
   /** ぜんぶ実行で同時に走らせるテストの数（既定 3。1 で直列） */
   runConcurrency?: number;
+  /** テストを走らせるブラウザ。account = アカウントのブラウザ（既定）/ fresh = テストごとに新しいブラウザで、同じログイン情報でログインする */
+  testBrowser?: TestBrowser;
   /** 使われていないタブを閉じるまでの時間（時間。未設定は DEFAULT_TAB_IDLE_HOURS、0 は閉じない）。この PC の設定 */
   tabIdleHours?: number;
   /** 計測・広告の送信（この PC の既定。未設定は止める）。プロジェクトの trackers.mode があればそちらが勝つ */
@@ -3047,6 +3050,12 @@ const panes = new BrowserPanes({
     devtools.sync();
     sweepRunRows();
   },
+  // 名前の無いブラウザのログイン画面で選ぶログイン情報: このテスト先のアカウントのうち、そのサイトのログインを保存してあるもの
+  loginsFor: (projectRoot, origin) => {
+    if (!projectRoot) return [];
+    const p = new Project(projectRoot);
+    return listAccounts(p).map((a) => ({ account: a.id, storagePath: sessionPathFor(p, a.id) })).filter((x) => readSavedLogin(x.storagePath)?.origin === origin);
+  },
   // 共通のログイン（Google・Vercel など）: 決めたサイトのログインは echo の中で 1 つ。正は共通のセッションの保存。
   // テスト先そのもののサイトは共通にしない。共通のセッションは対象を持たないので一覧の全部
   sharedLogins: {
@@ -3230,16 +3239,28 @@ const runRecords = new SqliteRunRecorder(app.getPath('userData'), (message) =>
  * テストの実行も echo のタブで（AI のブラウザ = echo のタブ）。ランナーがブラウザ（アカウント×端末）ごとに頼み、
  * そのセッションに裏でタブを開く。人はそのタブをそのまま見て触れる。終わってもタブは残す
  */
-const runEchoTabs: RunTabProvider = async ({ project, key, account, device, onPopup, onHumanStep }) => {
+const runEchoTabs: RunTabProvider = async ({ project, key, account, device, onPopup, onHumanStep, onWaiting }) => {
   if (!win) throw new Error(t('echo の画面がありません'));
   const lease = `${key}#${++aiLeaseSeq}`;
   // 終わってもタブは残す（終わった画面をそのまま見て触れる。放っておけば設定の時間で閉じる）。
   // 変更の確認が流すテストは、変更の数 × テストの数だけ増えるので、人が見ていなければ閉じる
-  const { tabId, wc } = await browserHost.openAi(browserArgs(project, { account, device }), { id: lease, row: key, onPopup, onHumanStep, keep: !reviewTestsRunning });
+  const use = { id: lease, row: key, onPopup, onHumanStep, keep: !reviewTestsRunning };
+  const own = testBrowser() === 'fresh' ? borrowedLogin(project, { account, device }) : null;
+  // ログインの順番待ち・コードの切り替わり待ちの間、ランナーを諦めさせない
+  const beat = own ? setInterval(() => onWaiting?.(), 20_000) : undefined;
+  if (own) onWaiting?.();
+  // 新しいブラウザはテストごとに増えるので、人が見ていなければ終わったら閉じる
+  const opened = own ? await openBorrowed(own, { ...use, keep: false }).finally(() => clearInterval(beat)) : null;
+  const { tabId, wc } = opened ?? (await browserHost.openAi(browserArgs(project, { account, device }), use));
+  const note =
+    testBrowser() !== 'fresh' || opened ? undefined
+      : own ? t('新しいブラウザでログインできなかったので、アカウントのブラウザで走らせます')
+        : t('自動で入れる保存したログインが無いので、アカウントのブラウザで走らせます');
   return {
     id: lease,
     tabId,
     tab: wc,
+    ...(note ? { note } : {}),
     end: () => browserHost.endAi(lease).catch((e) => console.error('実行のタブを閉じられませんでした', e)),
     closeTab: (tab) => browserHost.closeAiTab(tab as Electron.WebContents),
     aiInput: (tab, on, kind) => browserHost.aiInput(tab as Electron.WebContents, on, kind),
@@ -3992,8 +4013,27 @@ const browserArgs = (p: Project, input: { account?: string; device?: string; url
  * （遷移図に無いアカウントを書き込まない）。番号はペインが振る
  */
 const freshArgs = (p: Project, input: { device?: string; url?: string }): BrowserOpenArgs => ({ ...browserArgs(p, { ...input, account: DEFAULT_ACCOUNT }), storagePath: '' });
+type BorrowedLogin = { args: BrowserOpenArgs & { login: LoginRef }; savedAt: string; loginUrl?: string };
+/**
+ * アカウントのログイン情報だけを借りて、新しいブラウザを開く開き方（#1705。Cookie は写さず、そのブラウザでログインする）。
+ * 保存したログインが無い・自動ログインを切ってあるアカウントは null（アカウントのブラウザを使う）
+ */
+function borrowedLogin(p: Project, input: { account?: string; device?: string; url?: string }): BorrowedLogin | null {
+  const args = browserArgs(p, input);
+  const { account, storagePath } = args;
+  const saved = readSavedLogin(storagePath);
+  if (!saved || !loginAutoOf(storagePath)) return null;
+  // ログイン画面はテスト先と同じサイトのものだけ開く
+  const same = URL.canParse(saved.loginUrl) && new URL(saved.loginUrl).origin === new URL(args.baseUrl).origin;
+  return { args: { ...args, storagePath: '', login: { account, storagePath } }, savedAt: saved.savedAt, ...(same ? { loginUrl: saved.loginUrl } : {}) };
+}
+const loginTurns = new LoginTurns();
+/** 借りたログイン情報で入った新しいブラウザ。入れなければ null */
+function openBorrowed(own: BorrowedLogin, lease?: Parameters<typeof browserHost.openAi>[1]): Promise<{ tabId: string; wc: Electron.WebContents } | null> {
+  return loginTurns.run(own.args.login.storagePath, own.savedAt, () => browserHost.openLoggedIn(own.args, { ...(lease ? { lease } : {}), ...(own.loginUrl ? { loginUrl: own.loginUrl } : {}) }));
+}
 /** 前の並びのセッションを開き直す開き方。消したアカウント・外した端末なら開かない。新しいセッションは一時の置き場から */
-const restorableArgs = (p: Project | null, s: { account: string; device: string; url: string; fresh?: number; common?: boolean; stash?: string }): BrowserOpenArgs | null => {
+const restorableArgs = (p: Project | null, s: { account: string; device: string; url: string; fresh?: number; common?: boolean; stash?: string; login?: boolean }): BrowserOpenArgs | null => {
   // テスト先が無いときは共通のセッションだけ開き直す
   if (!p) return s.common ? commonArgs(null, s) : null;
   if (!p.readConfig().devices.includes(s.device as never)) return null;
@@ -4004,7 +4044,9 @@ const restorableArgs = (p: Project | null, s: { account: string; device: string;
       // 並び（テスト先のフォルダの中 = 信頼できない入力）の置き場は、台帳でこのテスト先・番号・端末のものか確かめてから
       const owned = s.stash ? claimFreshStash(commonBase(), p.root, { fresh: s.fresh, device: s.device, stash: s.stash }) : false;
       const stash = s.stash && owned ? freshSessionPath(commonBase(), s.stash) : undefined;
-      return { ...freshArgs(p, s), ...(stash ? { stash } : {}) };
+      // 選んであったログイン情報（消したアカウント・ログインを忘れたアカウントなら、選んでいない新しいブラウザとして開く）
+      const login = s.login && listAccounts(p).some((a) => a.id === s.account) && readSavedLogin(sessionPathFor(p, s.account)) ? { account: s.account, storagePath: sessionPathFor(p, s.account) } : undefined;
+      return { ...freshArgs(p, s), ...(stash ? { stash } : {}), ...(login ? { account: login.account, login } : {}) };
     } catch {
       return null;
     }
@@ -4050,7 +4092,7 @@ function controlTabs(caller = ''): ControlTab[] {
   return browserHost.listTabs().map((tab, i) => ({
     n: i + 1,
     id: tab.id,
-    session: tab.common ? t('共通') : tab.fresh ? t('ブラウザ {n}', { n: tab.fresh }) : `${tab.account}@${tab.device}`,
+    session: tab.common ? t('共通') : tab.fresh ? `${t('ブラウザ {n}', { n: tab.fresh })}${tab.login ? ` (${tab.account}@${tab.device})` : ''}` : `${tab.account}@${tab.device}`,
     title: tab.title,
     url: tab.url,
     active: tab.active,
@@ -4166,7 +4208,7 @@ async function controlAi(req: Extract<ControlRequest, { op: 'ai' }>): Promise<Co
 // ---- この PC の設定（画面の設定と CLI の app settings が同じ処理を通る）----
 
 function basicSettings() {
-  return { runConcurrency: runConcurrency(), tabIdleHours: tabIdleHours(), trackers: userTrackers(), language: readSettings().language ?? 'system', theme: themeSetting() };
+  return { runConcurrency: runConcurrency(), testBrowser: testBrowser(), tabIdleHours: tabIdleHours(), trackers: userTrackers(), language: readSettings().language ?? 'system', theme: themeSetting() };
 }
 function themeSetting(): ThemeSetting {
   const v = readSettings().theme;
@@ -4218,6 +4260,14 @@ function setRunConcurrencySetting(n: unknown): number {
   writeSettings({ runConcurrency: v });
   return runConcurrency();
 }
+function testBrowser(): TestBrowser {
+  return readSettings().testBrowser === 'fresh' ? 'fresh' : 'account';
+}
+function setTestBrowserSetting(value: unknown): TestBrowser {
+  if (value !== 'account' && value !== 'fresh') throw new Error(t('テストのブラウザの値が違います'));
+  writeSettings({ testBrowser: value });
+  return testBrowser();
+}
 function setIdentitySetting(patch: unknown) {
   const p = (patch && typeof patch === 'object' ? patch : {}) as { name?: unknown; hostLabel?: unknown };
   if ('name' in p) saveMyName(typeof p.name === 'string' ? p.name : '');
@@ -4248,6 +4298,7 @@ function controlSettings(req: Extract<ControlRequest, { op: 'settings' }>): Cont
   if (set.theme !== undefined && !isThemeSetting(set.theme)) throw new Error(t('配色の値が違います'));
   if (set.tabIdleHours !== undefined && !(Number.isFinite(Number(set.tabIdleHours)) && Number(set.tabIdleHours) >= 0 && Number(set.tabIdleHours) <= 24 * 365)) throw new Error(t('時間の値が違います'));
   if (set.runConcurrency !== undefined && !Number.isFinite(Number(set.runConcurrency))) throw new Error(t('1〜8 の数を入れてください'));
+  if (set.testBrowser !== undefined && set.testBrowser !== 'account' && set.testBrowser !== 'fresh') throw new Error(t('テストのブラウザの値が違います'));
   if (set.carrySites !== undefined) {
     if (!Array.isArray(set.carrySites)) throw new Error(t('サイトの一覧を読めませんでした'));
     const bad = set.carrySites.find((x) => typeof x !== 'string' || !normalizeCarrySite(x));
@@ -4261,6 +4312,7 @@ function controlSettings(req: Extract<ControlRequest, { op: 'settings' }>): Cont
   if (set.theme !== undefined) setThemeSetting(set.theme);
   if (set.tabIdleHours !== undefined) setTabIdleHoursSetting(set.tabIdleHours);
   if (set.runConcurrency !== undefined) setRunConcurrencySetting(set.runConcurrency);
+  if (set.testBrowser !== undefined) setTestBrowserSetting(set.testBrowser);
   if (set.trackers !== undefined) setTrackersSetting(set.trackers);
   if (set.carrySites !== undefined) setCarrySitesSetting(set.carrySites);
   if (set.notifications) presence.update(set.notifications);
@@ -5169,7 +5221,7 @@ function markRunTab(root: string, run: ReviewRun, place: string, account: string
 /** AI の確認に使うアカウント = 見えているタブのもの。共通のブラウザ・名前を付けていない新しいブラウザのタブからは、どのログイン状態で確かめるか決められないので始めない */
 function visibleReviewAccount(): string {
   const state = browserHost.state(), active = state.tabs.find((tab) => tab.active);
-  if (active && (active.common || active.fresh)) throw new Error(t('共通のブラウザ・新しいブラウザのタブからは始められません。アカウントのタブを見せてから始めてください'));
+  if (active && (active.common || (active.fresh && !active.login))) throw new Error(t('共通のブラウザ・新しいブラウザのタブからは始められません。アカウントのタブを見せてから始めてください'));
   return (active?.account || state.account) || DEFAULT_ACCOUNT;
 }
 
@@ -5336,7 +5388,7 @@ function registerIpc(): void {
       if (run.automation && !run.environment) {
         const current = browserHost.state();
         // Continue in the application's logged-in session. Navigation is decided from the live page.
-        if (current.tabs.some((tab) => tab.active && tab.account === run.automation!.account && !tab.fresh && !tab.common) && current.url && new URL(current.url).origin === new URL(baseUrl).origin) {
+        if (current.tabs.some((tab) => tab.active && tab.account === run.automation!.account && (!tab.fresh || tab.login) && !tab.common) && current.url && new URL(current.url).origin === new URL(baseUrl).origin) {
           // 人が右の欄の「ブラウザで開く」を押した（AI の手ではない）: 選んだ画面へ移す。AI の手はページの今の状態から進むので動かさない
           if (!tabId && browserHost.activeTabId) await browserHost.goTab(browserHost.activeTabId, url);
           return markRunTab(p.root, run, '', run.automation.account);
@@ -5369,7 +5421,7 @@ function registerIpc(): void {
         try { return visibleReviewAccount(); } catch (e) {
           if (!auto) throw e;
           // きっかけが始めた確認は、人が共通のブラウザを見ているだけで断らない。開いているテスト先のタブのアカウントか、既定で
-          return browserHost.state().tabs.find((tab) => !tab.common && !tab.fresh && tab.account)?.account || DEFAULT_ACCOUNT;
+          return browserHost.state().tabs.find((tab) => !tab.common && (!tab.fresh || tab.login) && tab.account)?.account || DEFAULT_ACCOUNT;
         }
       },
       quitting: () => quitting,
@@ -5383,11 +5435,20 @@ function registerIpc(): void {
         const account = given ?? visibleReviewAccount();
         const mark = reviewMark(p.root, pr, '', account, undefined, run);
         panes.setSync(false);
-        await browserHost.openReviewTab(browserArgs(p, { url: base, account, device: 'pc' }), mark);
+        // 人のブラウザ・ほかの変更の調査と条件が混ざらないように、同じログイン情報の新しいブラウザで調べる（#1705）。
+        // ログインし直せないアカウントは、今までどおりアカウントのブラウザにタブを足す
+        const own = browserHost.reviewTab(mark.key) ? null : borrowedLogin(p, { url: base, account, device: 'pc' });
+        const alone = own ? await openBorrowed(own) : null;
+        if (epoch !== reviewProjectEpoch) {
+          if (alone) browserHost.closeTab(alone.tabId);
+          throw new Error(t('テスト先が変更されました'));
+        }
+        if (alone) browserHost.markTab(alone.tabId, mark);
+        else await browserHost.openReviewTab(browserArgs(p, { url: base, account, device: 'pc' }), mark);
         if (epoch !== reviewProjectEpoch) throw new Error(t('テスト先が変更されました'));
         const id = browserHost.reviewTab(mark.key);
         const opened = id ? browserHost.tabState(id)?.tabs.find((tab) => tab.id === id) : undefined;
-        if (!id || !opened || opened.account !== account || opened.fresh || opened.common) throw new Error(t('対象画面を開けませんでした'));
+        if (!id || !opened || opened.account !== account || (opened.fresh && !opened.login) || opened.common) throw new Error(t('対象画面を開けませんでした'));
         return id;
       },
       lookTab: async (run, target) => {
@@ -5412,7 +5473,7 @@ function registerIpc(): void {
         const id = browserHost.reviewTab(mark.key);
         // 開いた・見つけたタブが確認したアカウントのものか（共通・名前の無い新しいブラウザのタブでは動かさない）
         const tab = id ? browserHost.tabState(id)?.tabs.find((x) => x.id === id) : undefined;
-        if (!id || !tab || tab.account !== account || tab.fresh || tab.common) throw new Error(t('対象画面を開けませんでした'));
+        if (!id || !tab || tab.account !== account || (tab.fresh && !tab.login) || tab.common) throw new Error(t('対象画面を開けませんでした'));
         browserHost.markTab(id, mark);
         if (!opened) await browserHost.goTab(id, url);
         // ログインが切れていると、ログイン画面を開いて黙って止まる。落ち着くまで（自動ログインの終わりも）待って、まだなら理由を言う（#984）
@@ -5513,6 +5574,7 @@ function registerIpc(): void {
   ipcMain.handle('schedules:remove', (_e, id: string) => removeSchedule(id));
   ipcMain.handle('settings:setTabIdleHours', (_e, n: unknown) => setTabIdleHoursSetting(n));
   ipcMain.handle('settings:setRunConcurrency', (_e, n: unknown) => setRunConcurrencySetting(n));
+  ipcMain.handle('settings:setTestBrowser', (_e, value: unknown) => setTestBrowserSetting(value));
 
   // 同梱 CLI を端末の PATH に登録する（設定の「コマンドライン」タブ）
   ipcMain.handle('cli:status', () => cliStatus());
@@ -6056,6 +6118,7 @@ function registerIpc(): void {
     if (fill) p?.fillSavedLogin();
     else p?.hideSavedLogin();
   });
+  ipcMain.handle('browser:chooseLogin', (_e, account: string, pane?: PaneId) => panes.pane(paneOf(pane))?.chooseLogin(String(account)));
   // メールのコードを任せる（#845）。結びつけを作るのは画面で人が選んだときだけ（AI・CLI の口は無い）
   ipcMain.handle('browser:mailCodeChoices', (_e, pane?: PaneId) => panes.pane(paneOf(pane))?.mailCodeChoices() ?? null);
   ipcMain.handle('browser:mailCodeTry', (_e, inbox: string, pane?: PaneId) => panes.pane(paneOf(pane))?.tryMailCode(String(inbox)));

@@ -18,6 +18,8 @@ export type BrowserLayoutSession = {
   fresh?: number;
   /** 新しいセッションのログイン状態の一時の置き場の id（freshSessionPath）。開き直すときここから読む */
   stash?: string;
+  /** 新しいセッションで使うログイン情報を選んである（account がそのアカウントの id） */
+  login?: boolean;
   /** echo 共通のセッション（account はその id。ログイン状態は echo 本体の置き場） */
   common?: boolean;
   /** タブの URL（並び順） */
@@ -60,7 +62,7 @@ function readAll(projectRoot: string): Record<string, BrowserLayout> {
 
 function isSession(v: unknown): v is BrowserLayoutSession {
   const s = v as BrowserLayoutSession;
-  return Boolean(s && typeof s.account === 'string' && typeof s.device === 'string' && Array.isArray(s.tabs) && s.tabs.every((u) => typeof u === 'string') && typeof s.active === 'number' && (s.fresh === undefined || typeof s.fresh === 'number') && (s.common === undefined || typeof s.common === 'boolean') && (s.stash === undefined || (typeof s.stash === 'string' && /^f-[a-z0-9]+$/.test(s.stash))));
+  return Boolean(s && typeof s.account === 'string' && typeof s.device === 'string' && Array.isArray(s.tabs) && s.tabs.every((u) => typeof u === 'string') && typeof s.active === 'number' && (s.fresh === undefined || typeof s.fresh === 'number') && (s.common === undefined || typeof s.common === 'boolean') && (s.login === undefined || typeof s.login === 'boolean') && (s.stash === undefined || (typeof s.stash === 'string' && /^f-[a-z0-9]+$/.test(s.stash))));
 }
 
 function clean(v: unknown): BrowserPaneLayout | null {

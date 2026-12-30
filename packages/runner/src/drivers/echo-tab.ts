@@ -51,17 +51,28 @@ export async function attachEchoTab(opts: {
   }
 }
 
+/** 新しいブラウザでログインしているという知らせが途切れてから諦めるまで */
+const LOGIN_WAIT_MS = 60_000;
+
 async function connect(opts: Parameters<typeof attachEchoTab>[0]): Promise<EchoTab> {
   const channel = opts.request?.channel;
   if (opts.request) {
     const { channel: ch } = opts.request;
     const answer = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(t('echo のタブが開きません'))), opts.timeoutMs ?? 30_000);
+      const late = () => reject(new Error(t('echo のタブが開きません')));
+      let timer = setTimeout(late, opts.timeoutMs ?? 30_000);
       opts.onCommand((cmd) => {
+        // 新しいブラウザでログインしている（認証コードの切り替わりや、同じアカウントの前のログインを待つこともある。待つ間は何度も届く）
+        if (cmd.type === 'tab:waiting' && cmd.channel === ch) {
+          clearTimeout(timer);
+          timer = setTimeout(late, LOGIN_WAIT_MS);
+          return;
+        }
         if ((cmd.type !== 'tab:ready' && cmd.type !== 'tab:failed') || cmd.channel !== ch) return;
         clearTimeout(timer);
-        if (cmd.type === 'tab:ready') resolve();
-        else reject(new Error(cmd.error));
+        if (cmd.type === 'tab:failed') return reject(new Error(cmd.error));
+        if (cmd.note) opts.emit({ type: 'log', message: cmd.note });
+        resolve();
       });
     });
     opts.emit({ type: 'tab:open', ...opts.request });

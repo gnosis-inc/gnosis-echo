@@ -91,6 +91,7 @@ export class BrowserPanes {
       onKey: this.deps.onKey,
       onDevTools: this.deps.onDevTools,
       sharedLogins: this.deps.sharedLogins,
+      loginsFor: this.deps.loginsFor,
       makeHost: (deps) => new BrowserHost(deps),
       newStash: this.deps.newStash,
       emitParkedHistory: this.deps.emitParkedHistory,
@@ -322,7 +323,7 @@ export class BrowserPanes {
    * 前の並びで開き直す（A のセッションとタブ、並べた B と入力の同期）。開けたセッションが 1 つも無ければ false
    * （呼ぶ側が既定の開き方にする）
    */
-  restore(layout: BrowserLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string }) => BrowserOpenArgs | null): Promise<boolean> {
+  restore(layout: BrowserLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string; login?: boolean }) => BrowserOpenArgs | null): Promise<boolean> {
     // 開き直している最中にもう一度頼まれても（renderer の開くが重なる）、タブを二重に足さない
     this.restoring ??= this.restoreNow(layout, argsFor).finally(() => {
       this.restoring = null;
@@ -341,7 +342,7 @@ export class BrowserPanes {
   /**
    * 見ていないテスト先の前の並びを、A に裏で開き直す（#1513）。開き直している間は並びを書かない（途中の並びで上書きしない）
    */
-  async restoreParked(root: string, layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string }) => BrowserOpenArgs | null): Promise<boolean> {
+  async restoreParked(root: string, layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string; login?: boolean }) => BrowserOpenArgs | null): Promise<boolean> {
     this.holdLayout++;
     try {
       return await this.a.restoreParked(root, layout, argsFor);
@@ -357,7 +358,7 @@ export class BrowserPanes {
     return this.restoring !== null;
   }
 
-  private async restoreNow(layout: BrowserLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string }) => BrowserOpenArgs | null): Promise<boolean> {
+  private async restoreNow(layout: BrowserLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string; login?: boolean }) => BrowserOpenArgs | null): Promise<boolean> {
     this.holdLayout++;
     // 戻し始めた時のテスト先。途中で替わったら、前のテスト先の B は戻さない
     const gen = this.gen;

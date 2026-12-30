@@ -5713,6 +5713,9 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
 /* 保存したログインの案内: サイト名が長くてもボタンを押し出さない */
 .bf-saved-login > span:not(.sp) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bf-saved-login button { flex: 0 0 auto; }
+/* 使うログイン情報を選ぶ: アカウントが多い・幅が狭いときは次の行へ送る。長い名前だけ縮める */
+.bf-login-choices { height: auto; min-height: 32px; flex-wrap: wrap; row-gap: 5px; padding: 5px 12px; }
+.bf-saved-login .bf-login-choice { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* タブ（2 つ以上あるときだけ。対象が開いた新しいタブも同じ枠の中） */
 /* ---- ブラウザモードの左の欄: セッション（アカウント×端末）を節に、タブを縦に ---- */
 .bf-row {

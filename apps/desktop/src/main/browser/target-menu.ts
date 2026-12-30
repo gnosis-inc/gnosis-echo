@@ -6,7 +6,8 @@ export type BrowserChoice = { account: string; device: string; fresh?: number; c
 /** ブラウザを選ぶ行。label はそのブラウザの名前 */
 export type BrowserRow = { label: string; browser: BrowserChoice };
 
-type Ident = { account: string; device: string; fresh?: number; common?: boolean };
+/** login = 名前の無いブラウザで、account のログイン情報を選んである */
+type Ident = { account: string; device: string; fresh?: number; common?: boolean; login?: boolean };
 
 /**
  * あるテスト先で新しいタブを開けるブラウザ（#1540。まとまりの「＋ タブ」も、テスト先の ⋯ も同じ並び）。まとまりごとに:
@@ -23,13 +24,16 @@ export function browserRows(opts: {
   deviceLabel: (device: string) => string;
 }): BrowserRow[][] {
   const many = opts.devices.length > 1;
+  const accountName = (id: string) => opts.accounts.find((a) => a.id === id)?.label ?? id;
   const name = (s: Ident): string =>
     `${
       s.common
         ? t('共通のブラウザ')
         : s.fresh
-          ? t('ブラウザ {n}', { n: s.fresh })
-          : t('{account}のブラウザ', { account: opts.accounts.find((a) => a.id === s.account)?.label ?? s.account })
+          ? s.login
+            ? t('ブラウザ {n}・{account}', { n: s.fresh, account: accountName(s.account) })
+            : t('ブラウザ {n}', { n: s.fresh })
+          : t('{account}のブラウザ', { account: accountName(s.account) })
     }${many ? t('・{device}', { device: opts.deviceLabel(s.device) }) : ''}`;
   const fresh: BrowserRow[] = many
     ? opts.devices.map((d) => ({ label: t('新しいブラウザ（{device}）', { device: opts.deviceLabel(d) }), browser: { account: '', device: d, isNew: true } }))

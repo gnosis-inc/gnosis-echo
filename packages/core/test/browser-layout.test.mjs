@@ -98,3 +98,12 @@ test('ほかのテスト先の並び（#1513）: 書いて読み戻せる。壊�
   writeOtherTargetLayouts(base, []);
   assert.deepEqual(readOtherTargetLayouts(base), []);
 });
+
+test('名前の無いブラウザで選んだログイン情報の印が残る。形が違う行は落とす', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-layout-'));
+  const chosen = { account: 'admin', device: 'pc', fresh: 1, stash: 'f-abc', login: true, tabs: ['https://x.test/'], active: 0 };
+  const l = layout();
+  l.a.sessions = [chosen, { ...chosen, fresh: 2, login: 'yes' }];
+  writeBrowserLayout(root, l);
+  assert.deepEqual(readBrowserLayout(root).a.sessions, [chosen]);
+});

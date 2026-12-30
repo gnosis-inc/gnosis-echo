@@ -52,6 +52,9 @@ import { zoomShot } from '../explore';
 import { mayRelogin, reloginIfExpired, type ReloginResult } from '../relogin';
 import { t } from '../i18n';
 
+/** echo のタブを頼んでからつなぎ終えるまでの上限。ふだんは OPEN_MS / 2 で諦め、アプリがログイン中だと知らせたときだけここまで待つ */
+const ECHO_TAB_MS = 15 * 60_000;
+
 /**
  * テスト（操作と確認の DAG）を 1 回走らせる。
  *
@@ -339,7 +342,7 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
         },
         (tab) => tab.page,
         (tab) => tab.browser.close(),
-        { what: t('「{name}」のブラウザ', { name }), log },
+        { what: t('「{name}」のブラウザ', { name }), openMs: ECHO_TAB_MS, log },
       );
       if (baseUrl) setContextBase(opened.context, baseUrl);
       // PC は設定の大きさで走らせる（タブは echo の枠の大きさ。枠を替えても、つないでいる間はこの大きさ）。

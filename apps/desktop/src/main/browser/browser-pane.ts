@@ -4,6 +4,7 @@ import type { AiTabLease, BrowserHost, BrowserHostDeps, BrowserIdentity, Browser
 import type { PageView } from './page-driver';
 import { t } from '../i18n.ts';
 import { planSessionMove } from './tab-order.ts';
+import { waitLoggedIn, type LoginRef } from './browser-login.ts';
 
 /**
  * セッションの鍵。新しいセッション（fresh）は番号ごとに別、ほかはアカウント×端末で 1 つ（echo 共通のセッションは別の名前空間）。
@@ -256,6 +257,7 @@ export class SessionPane {
       onKey: this.deps.onKey,
       onDevTools: this.deps.onDevTools,
       sharedLogins: this.deps.sharedLogins,
+      loginsFor: this.deps.loginsFor,
       onVisit: this.deps.onVisit,
       onTitle: this.deps.onTitle,
       onFavicon: this.deps.onFavicon,
@@ -459,8 +461,8 @@ export class SessionPane {
   }
 
   /** 開いているセッション（並び順） */
-  sessions(): BrowserIdentity[] {
-    return [...this.hosts.values()].filter((h) => h.isOpen).flatMap((h) => (h.identity ? [h.identity] : []));
+  sessions(): Array<BrowserIdentity & { login?: boolean }> {
+    return [...this.hosts.values()].filter((h) => h.isOpen).flatMap((h) => (h.identity ? [{ ...h.identity, ...(h.openArgs?.login ? { login: true } : {}) }] : []));
   }
 
   /** そのセッションの前に出ているタブの URL（無ければ空） */
@@ -482,6 +484,46 @@ export class SessionPane {
     const state = await this.open({ ...args, fresh, isolated: true });
     if (!mark) return { state, fresh };
     return { state: this.markActive(mark) ?? state, fresh };
+  }
+
+  /**
+   * 新しいブラウザを裏で開き、args.login のログイン情報でログインし終えてから返す（#1705。変更の調査・テストごとのブラウザ）。
+   * 見えているブラウザは替えない。ログインできなければ閉じて null（呼ぶ側はアカウントのブラウザを使う）
+   */
+  async openLoggedIn(args: FreshOpenArgs & { login: LoginRef }, opts: { lease?: AiTabLease; loginUrl?: string; wait?: Parameters<typeof waitLoggedIn>[2] } = {}): Promise<{ tabId: string; wc: WebContents } | null> {
+    const gen = this.gen;
+    await this.closing;
+    if (gen !== this.gen) return null;
+    const fresh = this.nextFresh();
+    const stash = this.deps.newStash?.();
+    const root = args.projectRoot || this.currentRoot;
+    if (stash) this.deps.claimFresh?.(root, { fresh, device: args.device, stash });
+    const openArgs: BrowserOpenArgs = { ...args, fresh, quiet: true, ...(stash ? { stash } : {}), ...(opts.lease ? { ai: opts.lease } : {}) };
+    const key = identityKey(openArgs);
+    const h = this.make();
+    this.hosts.set(key, h);
+    h.setBounds(this.bounds);
+    h.setVisible(false);
+    try {
+      await h.open(openArgs);
+      const read = () => {
+        if (this.hosts.get(key) !== h || !h.isOpen) return null;
+        const { autoLogin, loading } = h.state();
+        return { loggedIn: h.loggedIn, autoLogin, loading };
+      };
+      if (await waitLoggedIn(read, () => void (opts.loginUrl && h.go(opts.loginUrl)), opts.wait)) {
+        const tabId = h.activeTabId;
+        // ログインの後に着く先はサイトしだい。頼まれたページから始める
+        if (tabId) await h.goTab(tabId, args.url ?? args.baseUrl);
+        this.emit();
+        const wc = tabId ? h.webContentsOf(tabId) : null;
+        if (tabId && wc) return { tabId, wc };
+      }
+    } catch (e) {
+      this.deps.log(t('新しいブラウザを開けませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
+    }
+    if (this.hosts.get(key) === h) await this.closeSession(key, { byAi: true });
+    return null;
   }
 
   /** その印の PR 用のタブ（開いているセッションの中）。無ければ null */
@@ -522,7 +564,14 @@ export class SessionPane {
    */
   endAutoReview(id: string): boolean {
     const h = this.hostOfTab(id);
-    if (!h?.endAutoReview(id) || id === this.activeTabId || h.state().tabs.length <= 1) return false;
+    if (!h?.endAutoReview(id) || id === this.activeTabId) return false;
+    if (h.state().tabs.length <= 1) {
+      // 調査のために開いたブラウザは、ブラウザごと閉じる（アカウントのブラウザの最後の 1 枚は残す）
+      const key = h.openArgs?.login ? this.keyOf(h) : null;
+      if (!key) return false;
+      void this.closeSession(key, { byAi: true });
+      return true;
+    }
     h.closeTab(id);
     return true;
   }
@@ -697,7 +746,10 @@ export class SessionPane {
     const h = this.hosts.get(key);
     if (!h) return;
     this.drop(key);
+    const { stash } = h;
+    const root = h.openArgs?.projectRoot ?? this.currentRoot;
     await (opts.byAi ? h.close({ forget: true }) : this.retire(h));
+    if (opts.byAi && stash) this.deps.forgetKept?.(root, stash);
     this.emit();
   }
 
@@ -843,7 +895,7 @@ export class SessionPane {
       const common = h.identity?.common;
       const fresh = common ? undefined : h.identity?.fresh;
       const stash = fresh && h.stash ? freshSessionIdOf(h.stash) : null;
-      sessions.push({ account: s.account, device: s.device, ...(fresh ? { fresh } : {}), ...(stash ? { stash } : {}), ...(common ? { common } : {}), tabs: kept.map((t) => t.url), active: Math.max(0, kept.findIndex((t) => t.active)) });
+      sessions.push({ account: s.account, device: s.device, ...(fresh ? { fresh } : {}), ...(stash ? { stash } : {}), ...(fresh && h.openArgs?.login ? { login: true } : {}), ...(common ? { common } : {}), tabs: kept.map((t) => t.url), active: Math.max(0, kept.findIndex((t) => t.active)) });
     }
     if (sessions.length === 0) return null;
     const first = sessions[0];
@@ -855,7 +907,7 @@ export class SessionPane {
    * argsFor はそのアカウント×端末の開き方（開けない組 = 消したアカウント等は null で飛ばす）。
    * 新しいセッションは一時の置き場（argsFor が stash に渡す）からログイン状態を戻す。番号は前のまま（使われていれば次の番号）
    */
-  async restore(layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string }) => BrowserOpenArgs | null, resume = false): Promise<boolean> {
+  async restore(layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string; login?: boolean }) => BrowserOpenArgs | null, resume = false): Promise<boolean> {
     let opened = false;
     let activeKey: string | null = null;
     // 戻している途中にテスト先が替わったら、そこでやめる（前のテスト先のセッションを今のペインに開かない）
@@ -872,7 +924,7 @@ export class SessionPane {
       // 前の版の「新しい共通のセッション」は番号と一時の置き場を持っていた。共通のセッション 1 つとして開く
       const fresh = s.common ? undefined : s.fresh;
       const id: BrowserIdentity = { account: s.account, device: s.device as BrowserIdentity['device'], ...(fresh ? { fresh } : {}), ...(s.common ? { common: true } : {}) };
-      const args = argsFor({ ...id, url: s.tabs[0], ...(fresh && s.stash ? { stash: s.stash } : {}) });
+      const args = argsFor({ ...id, url: s.tabs[0], ...(fresh && s.stash ? { stash: s.stash } : {}), ...(fresh && s.login ? { login: true } : {}) });
       if (!args) continue;
       const before = identityKey(id);
       // 共通のセッションはプロジェクトを替えても開いたまま（並びに残っている前のタブは足さない）
@@ -923,7 +975,7 @@ export class SessionPane {
    * 前には出さず・見せない。もう開いているセッションは開き直さない（人がそのテスト先へ替えて開いた等）。
    * 前に出ていたセッションは、そのテスト先へ替えたときに前に出すものとして覚える
    */
-  async restoreParked(root: string, layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string }) => BrowserOpenArgs | null): Promise<boolean> {
+  async restoreParked(root: string, layout: BrowserPaneLayout, argsFor: (s: BrowserIdentity & { url: string; stash?: string; login?: boolean }) => BrowserOpenArgs | null): Promise<boolean> {
     let opened = false;
     // 途中で全部閉じた（人の「閉じる」・終了）・このテスト先を閉じた（#1555）: 残りは開かない
     const closes = () => this.closeCount + (this.rootCloseCount.get(root) ?? 0);
@@ -934,7 +986,7 @@ export class SessionPane {
       const id: BrowserIdentity = { account: s.account, device: s.device as BrowserIdentity['device'], ...(s.fresh ? { fresh: s.fresh } : {}) };
       // 新しいセッションの番号は、鍵（テスト先つき）が空いていればそのまま。おかしな番号・使われている番号は飛ばす（同じ置き場を 2 つで開かない）
       if (s.fresh !== undefined && (!Number.isInteger(s.fresh) || s.fresh < 1 || s.fresh > FRESH_MAX)) continue;
-      const base = argsFor({ ...id, url: s.tabs[0], ...(s.fresh && s.stash ? { stash: s.stash } : {}) });
+      const base = argsFor({ ...id, url: s.tabs[0], ...(s.fresh && s.stash ? { stash: s.stash } : {}), ...(s.fresh && s.login ? { login: true } : {}) });
       if (!base || base.projectRoot !== root) continue;
       const args: BrowserOpenArgs = s.fresh ? { ...base, fresh: s.fresh } : base;
       const key = identityKey(args);
@@ -1264,6 +1316,11 @@ export class SessionPane {
   /** 共通のセッション: 保存したログインを入れる・案内を閉じる */
   fillSavedLogin(): void {
     void this.host?.fillSavedLogin();
+  }
+
+  /** 名前の無いブラウザのログイン画面で、使うログイン情報を選んだ */
+  chooseLogin(account: string): void {
+    void this.host?.chooseLogin(account);
   }
 
   /** AI・CLI から: 見えているタブに保存したログインを入れ、ログインできたかまで待って返す */

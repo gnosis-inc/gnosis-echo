@@ -23,12 +23,12 @@ export function boundTabProblem(binding: BoundTab, state: BrowserState | null, r
 
 /**
  * 次の対象画面を、縛ったタブのまま開き直さずに確かめられるか（見えていなくてよい）。
- * 実行先を明示した確認は、そのアカウント・origin の空のセッション（fresh）のタブだけ。ほかはアプリのログイン済みのセッションのタブ
+ * 実行先を明示した確認は、そのアカウント・origin の空のセッション（fresh）のタブだけ。ほかはアカウントのログイン情報で入っているブラウザのタブ
  */
 export function pinnedTabUsable(state: BrowserState, tabId: string, run: Pick<ReviewRun, 'automation' | 'environment'>, baseUrl: string, fresh: number | undefined): boolean {
   const entry = state.tabs.find((tab) => tab.id === tabId);
   if (!entry || !run.automation || entry.common || state.account !== run.automation.account || !sameOrigin(state.url, baseUrl)) return false;
-  return run.environment ? fresh !== undefined && entry.fresh === fresh : !entry.fresh;
+  return run.environment ? fresh !== undefined && entry.fresh === fresh : !entry.fresh || entry.login === true;
 }
 
 function sameOrigin(a: string, b: string): boolean {

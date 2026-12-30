@@ -86,6 +86,8 @@ export type RunTabLease = {
   id: string;
   tabId: string;
   tab: RelayTab;
+  /** 頼まれたとおりに開けなかったわけ（実行の記録に残す） */
+  note?: string;
   end: () => void | Promise<void>;
   closeTab: (tab: RelayTab) => void;
   /** 中継がそのタブにテストの入力を通した（pointer = マウスを通し始めた・終えた、text = 文字・キー。人の入力と見分ける） */
@@ -103,6 +105,8 @@ export type RunTabProvider = (input: {
   onPopup: (tab: RelayTab) => void;
   /** 人がそのタブ（と別窓）で操作した手。テストの記録に挟む */
   onHumanStep: (step: { action: string; describe: string }) => void;
+  /** 新しいブラウザでログインしてから貸す（時間がかかる）と分かったときに知らせる */
+  onWaiting?: () => void;
 }) => Promise<RunTabLease>;
 
 /**

@@ -329,6 +329,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     keywords: ['並列', '同時', '並行', '直列', '速く', '時間', '実行', 'parallel', 'concurrency', 'workers', 'run all', 'at once'],
   },
   {
+    id: 'run.browser',
+    tab: 'run',
+    title: t('テストを走らせるブラウザ'),
+    description: t('テストをアカウントのブラウザで走らせるか、テストごとに新しいブラウザを開いて同じログイン情報でログインするか'),
+    keywords: ['テスト', 'ブラウザ', 'ログイン', 'アカウント', '新しい', '分ける', '条件', 'cookie', 'session', 'login', 'browser', 'isolated', 'fresh'],
+  },
+  {
     id: 'storage.quota',
     tab: 'storage',
     title: t('実行記録の保存上限'),

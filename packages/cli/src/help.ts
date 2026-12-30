@@ -319,7 +319,7 @@ const HELP_PARTS = [
       continue / input は人が済ませた・人に聞いた値だけを渡す。パスワード・認証コードを自分で作らない。`),
   t(`  app settings [--json]  |  app settings set <鍵> <値> [<鍵> <値> …]  |  app settings prune
       **この PC の echo の設定**（画面の設定と同じ）。鍵: language（system / ja / en。変わればアプリが再起動）・theme（system / light / dark）・tab-idle-hours・
-      run-concurrency（1〜8）・trackers（block / mark / send）・carry-sites（共通のログインのサイト。カンマ区切り）・notify-waiting / notify-finished / notify-sound（on / off）・
+      run-concurrency（1〜8）・test-browser（account / fresh。fresh はテストごとに新しいブラウザ）・trackers（block / mark / send）・carry-sites（共通のログインのサイト。カンマ区切り）・notify-waiting / notify-finished / notify-sound（on / off）・
       name（あなたの名前）・host-label（この PC の名前）・runs-quota-mb（実行記録の保存上限）。prune は実行記録を上限まで整理する（実行中は断る）。`),
   t(`  git [status|catch-up|log|diff|stage|pull|stash|branch|commit|push|pr] …
       **テストのプロジェクトを git で扱う。** パスはプロジェクトのフォルダからの相対で、触るのは
