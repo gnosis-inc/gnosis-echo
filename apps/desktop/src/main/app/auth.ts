@@ -56,6 +56,8 @@ export type AuthDeps = {
   /** OS のキーチェーンでの暗号化（Electron の safeStorage）。使えなければ保存しない */
   encrypt: (plain: string) => Buffer | null;
   decrypt: (data: Buffer) => string | null;
+  /** 鍵を使えるようになったか（Electron の safeStorage は app の ready より前は必ず失敗する）。それまでは保存を読みに行かない */
+  ready: () => boolean;
   openExternal: (url: string) => Promise<void>;
   fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown>; text: () => Promise<string> }>;
   onChange: (status: AuthStatus) => void;
@@ -377,9 +379,12 @@ export class AuthService {
 
   // ---- 保存（OS のキーチェーンで暗号化） ----
 
-  /** 使っているアカウント（いなければ null）。初回はファイルから読む */
+  /**
+   * 使っているアカウント（いなければ null）。初回はファイルから読む。
+   * 鍵を使える前に聞かれたら「いない」と答えるだけで、読んだことにしない（覚えると、その起動の間ずっとサインアウトに見える。#1615）
+   */
   private load(): Saved | null {
-    if (!this.loaded) this.read();
+    if (!this.loaded && this.deps.ready()) this.read();
     return this.store.accounts.find((a) => a.user.id === this.store.active) ?? null;
   }
 
