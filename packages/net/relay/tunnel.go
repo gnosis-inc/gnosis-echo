@@ -54,6 +54,8 @@ type Config struct {
 	Direct []string `json:"direct,omitempty"`
 	// ReadyTimeoutSeconds だけ SOCKS が開くのを待つ。0 なら DefaultReady
 	ReadyTimeoutSeconds int `json:"readyTimeoutSeconds,omitempty"`
+	// OutputGrace はコマンドの最後の出力から待つ長さ（試験が短くする。0 なら outputGrace）
+	OutputGrace time.Duration `json:"-"`
 }
 
 // 接続の種類（Config.Kind）
