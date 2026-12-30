@@ -131,6 +131,7 @@ export default {
   '落ちた画面': 'Failed screen',
   '「{screen}」を開く': 'Open "{screen}"',
   'ブラウザ {n}': 'Browser {n}',
+  'ブラウザ {n}・{account}': 'Browser {n} · {account}',
   '{account}のブラウザ': "{account}'s Browser",
   '止める': 'Stop',
   'AI が操作しています': 'AI is operating this tab',

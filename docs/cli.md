@@ -529,6 +529,7 @@ Bedrock は、長期の API キーの代わりに、どの AWS のロールに�
 ```bash
 gnosis-echo app settings [--json]                         # いまの設定（言語・タブを休ませる時間・同時に流す数・追跡・共通のログインのサイト・通知・名前・保存上限）
 gnosis-echo app settings set run-concurrency 4 notify-sound off   # 鍵と値を並べて変える
+gnosis-echo app settings set test-browser fresh           # テストごとに新しいブラウザを開き、同じログイン情報でログインして走らせる（account = アカウントのブラウザ、既定）
 gnosis-echo app settings set language en                  # 表示の言語が変わればアプリが再起動する（--json は relaunch: true）
 gnosis-echo app settings set theme dark                   # 画面の配色（system / light / dark）。その場で切り替わる。開いているテスト先のページの配色は変わらない
 gnosis-echo app settings prune                            # 実行記録を保存上限まで整理する（実行中は断る）

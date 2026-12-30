@@ -38,7 +38,7 @@ import { isAiTab, planSessionMove, planTabMove } from '../../main/browser/tab-or
  */
 export type PaneId = 'a' | 'b';
 /** aiOnly = タブが無く AI の行だけの節（アカウントを持たない AI の仕事の「新しいセッション」） */
-type Session = { key: string; account: string; device: string; fresh?: number; common?: boolean; root?: string; aiOnly?: boolean; tabs: BrowserState['tabs'] };
+type Session = { key: string; account: string; device: string; fresh?: number; login?: boolean; common?: boolean; root?: string; aiOnly?: boolean; tabs: BrowserState['tabs'] };
 export type AiRow = {
   id: string;
   kind: string;
@@ -77,7 +77,7 @@ function sessionsOf(state: BrowserState): Session[] {
     const key = sessionKeyOf(t);
     let s = out.find((x) => x.key === key);
     if (!s) {
-      s = { key, account: t.account, device: t.device, ...(t.fresh ? { fresh: t.fresh } : {}), ...(t.common ? { common: true } : {}), ...(t.root && !t.common ? { root: t.root } : {}), tabs: [] };
+      s = { key, account: t.account, device: t.device, ...(t.fresh ? { fresh: t.fresh } : {}), ...(t.login ? { login: true } : {}), ...(t.common ? { common: true } : {}), ...(t.root && !t.common ? { root: t.root } : {}), tabs: [] };
       out.push(s);
     }
     s.tabs.push(t);
@@ -90,10 +90,15 @@ function sessionsOf(state: BrowserState): Session[] {
   return out;
 }
 
+/** 名前の無いブラウザの呼び名。ログイン情報を選んであれば、そのアカウントを添える */
+export function freshBrowserName(n: number, account?: string): string {
+  return account ? t('ブラウザ {n}・{account}', { n, account }) : t('ブラウザ {n}', { n });
+}
+
 function sessionName(s: Session, accountLabelOf: (id: string) => string): string {
   if (s.common) return t('共通のブラウザ');
   if (s.aiOnly) return t('新しいブラウザ');
-  if (s.fresh) return t('ブラウザ {n}', { n: s.fresh });
+  if (s.fresh) return freshBrowserName(s.fresh, s.login ? accountLabelOf(s.account) : undefined);
   return t('{account}のブラウザ', { account: accountLabelOf(s.account) });
 }
 

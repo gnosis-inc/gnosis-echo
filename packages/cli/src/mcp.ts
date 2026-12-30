@@ -260,7 +260,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'app_settings',
     cli: 'app settings',
-    description: 'Settings of echo on this PC (same as the settings screen): language, theme (light / dark), tab idle hours, run concurrency, trackers, shared-login sites (carry sites), notifications, your name and this PC\'s label, run storage quota. Pass set to change some of them; prune = true trims stored runs down to the quota. Returns the current settings.',
+    description: 'Settings of echo on this PC (same as the settings screen): language, theme (light / dark), tab idle hours, run concurrency, test browser, trackers, shared-login sites (carry sites), notifications, your name and this PC\'s label, run storage quota. Pass set to change some of them; prune = true trims stored runs down to the quota. Returns the current settings.',
     readOnly: false,
     properties: {
       set: {
@@ -270,6 +270,7 @@ export const MCP_TOOLS: McpTool[] = [
           theme: { type: 'string', enum: ['system', 'light', 'dark'] },
           tabIdleHours: { type: 'number' },
           runConcurrency: { type: 'number' },
+          testBrowser: { type: 'string', enum: ['account', 'fresh'], description: 'account = tests run in the account\'s browser; fresh = a new browser per test, signed in with the same saved login' },
           trackers: { type: 'string', enum: ['block', 'mark', 'send'] },
           carrySites: { type: 'array', items: { type: 'string' } },
           notifications: { type: 'object', properties: { waiting: { type: 'boolean' }, finished: { type: 'boolean' }, sound: { type: 'boolean' } } },

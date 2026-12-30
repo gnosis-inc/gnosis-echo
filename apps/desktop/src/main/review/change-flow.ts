@@ -423,7 +423,10 @@ export class ChangeFlow {
       if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
       // 自動の確認なら、見ていたタブにすぐ戻す（人の画面を奪わない）
       const behind = !foreground && previous && previous !== tab;
-      if (behind) this.deps.activateTab(previous);
+      // 裏で開いた新しいブラウザ（#1705）は前に出ていない。待つ間に人が替えたタブからは動かさない
+      const front = this.deps.activeTab();
+      if (behind && front === tab) this.deps.activateTab(previous);
+      if (foreground && front !== tab) this.deps.activateTab(tab);
       // 前からあったタブ（人が開いた）は片付けない
       const auto = behind && !before.has(tab);
       if (auto) this.deps.beginAutoTab?.(tab);
@@ -492,7 +495,8 @@ export class ChangeFlow {
     // まとめて確かめた・置き換わった変更は、確認が見た変更（範囲）のタブ
     const url = (run && this.deps.readRun(root, run)?.pr.url) || change.url;
     if (this.deps.showTab(url, run)) return;
-    await this.deps.openTab(await this.deps.fetch(url, root), run);
+    const tab = await this.deps.openTab(await this.deps.fetch(url, root), run);
+    if (this.deps.activeTab() !== tab) this.deps.activateTab(tab);
   }
 
   /**

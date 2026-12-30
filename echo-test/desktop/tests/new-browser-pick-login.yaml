@@ -1,0 +1,186 @@
+id: new-browser-pick-login
+title: 新しいブラウザで、保存したログインを選んで入る
+purpose: 名前の無いブラウザのログイン画面でアカウントのログイン情報を選ぶと、別のブラウザのまま同じアカウントでログインできる（#1705）
+features:
+  - 自動ログイン
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: first-login
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験の会員の入口の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: fill
+        describe: メールアドレスを入れる
+        page: 127.0.0.1:4390/members
+        role: textbox
+        name: メールアドレス
+        value: tester
+      - action: click
+        describe: 続けるを押す
+        page: 127.0.0.1:4390/members
+        role: button
+        name: 続ける
+        exact: true
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/members/step2
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: 127.0.0.1:4390/members/step2
+        role: button
+        name: ログイン
+        exact: true
+      - action: click
+        describe: ブラウザの下の列の「認証」を押して、道具の窓に出す（保存したログインが出る）
+        role: button
+        name: 認証
+        exact: true
+  - id: logged-in
+    after:
+      - first-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: ログインできて、ようこそが出ている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/home
+          text: tester でログインしています
+        - action: expectVisible
+          describe: メールアドレスとパスワードのログインが保存された（アカウントに「ログインを忘れる」が出る）
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          text: ログインを忘れる
+          exact: true
+      causedBy: first-login
+  - id: new-browser
+    after:
+      - logged-in
+    steps:
+      - action: click
+        describe: 道具の窓の認証を閉じる
+        page: about:blank#echo-tools
+        role: button
+        name: 道具の窓を閉じる
+      - action: click
+        describe: テスト先の ⋯ を押す
+        role: button
+        name: fixture-targetのメニュー
+      - action: click
+        describe: 新しいタブを開くブラウザを選ぶ
+        role: menuitem
+        name: ブラウザを選んで新しいタブ
+      - action: click
+        describe: 新しいブラウザを選ぶ
+        role: menuitem
+        name: 新しいブラウザ
+        exact: true
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 試験の会員の入口の URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/members
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+  - id: offered
+    after:
+      - new-browser
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 勝手には入らず、保存したログインのアカウントを選べる
+          timeoutMs: 30000
+          selector: .bf-login-choice
+          page: about:blank#echo-notice
+        - action: expectVisible
+          describe: 新しいブラウザはログイン画面のまま
+          page: 127.0.0.1:4390/members
+          role: textbox
+          name: メールアドレス
+      causedBy: new-browser
+  - id: pick
+    after:
+      - offered
+    steps:
+      - action: click
+        describe: ログイン情報を選ぶ
+        selector: .bf-login-choice
+        page: about:blank#echo-notice
+  - id: same-login
+    after:
+      - pick
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 新しいブラウザのタブが、同じアカウントでログインできている
+          timeoutMs: 60000
+          selector: .bside-tab.on:has-text('ようこそ')
+        - action: expectVisible
+          describe: 左の欄のブラウザの名前に、選んだログイン情報のアカウントが添えてある
+          selector: .bside-session-name:has-text('ブラウザ 1・')
+        - action: expectCount
+          describe: 前のブラウザもログインしたまま残っている（同じアカウントのブラウザが 2 つ）
+          selector: .bside-tab-item:has-text('ようこそ')
+          count: 2
+        - action: expectHidden
+          describe: 選ぶ欄は消えている
+          selector: .bf-login-choice
+          page: about:blank#echo-notice
+      causedBy: pick
+  - id: tidy
+    after:
+      - same-login
+    steps:
+      - action: click
+        describe: 途中で足した新しいブラウザのタブを閉じる（次のテストの起動で開き直されないように）
+        selector: .bside-tab.on .bside-tab-close
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectCount
+          describe: 新しいブラウザを閉じても、前のブラウザはログインしたまま残っている
+          selector: .bside-tab-item:has-text('ようこそ')
+          count: 1
+      causedBy: tidy

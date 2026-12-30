@@ -134,6 +134,7 @@ export default {
   "h{last} の次に h{lv}": "h{lv} right after h{last}",
   "共通": "Common",
   "ブラウザ {n}": "Browser {n}",
+  "ブラウザ {n}・{account}": "Browser {n} · {account}",
   "{account}のブラウザ": "{account}'s Browser",
   "{account}のブラウザ（未ログイン）": "{account}'s Browser (Not Logged In)",
   "{time} の区切り": "Section {time}",
@@ -557,4 +558,8 @@ export default {
   "テスト {id} が落ちました。実行 {run} の記録を見て原因を調べ、直してください。": "The test {id} failed. Look at the record of run {run}, find the cause and fix it.",
   "つなぐ時間が過ぎました。QR を出し直してください": "Time to connect has run out. Show the QR code again",
   "スマホとつなぐ QR が出ているため、写せませんでした。設定 → スマホ で「やめる」を押してください": "Couldn't capture the screen because the QR code for connecting a phone is showing. Press Cancel in Settings → Phone",
+  "新しいブラウザを開けませんでした: {error}": "Couldn't open a new browser: {error}",
+  "テストのブラウザの値が違います": "Invalid value for the test browser",
+  "新しいブラウザでログインできなかったので、アカウントのブラウザで走らせます": "Couldn't sign in with a new browser, so this runs in the account's browser",
+  "自動で入れる保存したログインが無いので、アカウントのブラウザで走らせます": "There is no saved login that can sign in automatically, so this runs in the account's browser",
 } satisfies Record<string, string>;

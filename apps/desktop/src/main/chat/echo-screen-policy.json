@@ -185,6 +185,7 @@
     "browserFindStop": {"how":"do","args":"focusPage?: boolean, pane?: PaneId","ja":"ページの中を探すのをやめる","en":"Stop finding in the page"},
     "browserZoom": {"how":"do","args":"dir: 1 | -1 | 0, pane?: PaneId","ja":"ページを拡大・縮小する","en":"Zoom the page"},
     "browserMailCodeChoices": {"how":"do","args":"pane?: PaneId","ja":"メールのコードを読める受信口を見る","en":"List the inboxes that can receive the emailed code"},
+    "browserChooseLogin": {"how":"ask","args":"account: string, pane?: PaneId","ja":"保存したログインを選んで、このブラウザでログインする","en":"Pick a saved login and sign in with it in this browser"},
     "browserMailCodeTry": {"how":"ask","args":"inbox: string, pane?: PaneId","ja":"メールで届いたコードを読んで、このページに入れる","en":"Read the emailed code and enter it in this page"},
     "browserSideMenu": {"how":"do","args":"at: { x: number; y: number }, target: { account: string; device: string; fresh?: number; common?: boolean; tabId?: string } | null, pane?: PaneId","ja":"左の欄のメニューを出す","en":"Show the sidebar menu"},
     "browserSessionRegister": {"how":"ask","args":"fresh: number, device: string, label: string, pane?: PaneId","ja":"いまのセッションをアカウントとして登録する","en":"Register the current session as an account"},

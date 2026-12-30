@@ -253,6 +253,8 @@ export default {
   'Google・Vercel など、どのブラウザ（共通のセッション・アカウント・新しいアカウント）でも同じログインを使うサイト。どこでログイン・ログアウトしても全部に入る。サイトを足す・外す': 'Sites such as Google and Vercel whose login is the same in every browser (the shared session, accounts and new accounts). Logging in or out anywhere applies everywhere. Add or remove sites',
   'echo のアクセスで GA・広告タグの送信を止めるか送るか。GA に印を付けて送ると GA4 の内部トラフィックのフィルタで分けられる。プロジェクトごとにも変えられる': 'Block or send GA and ad tags in echo\'s traffic. Sending with a GA mark lets a GA4 internal-traffic filter separate it. Can also be set per project',
   '同時に走らせるテストの数': 'Concurrent Tests',
+  'テストを走らせるブラウザ': 'Browser for Tests',
+  'テストをアカウントのブラウザで走らせるか、テストごとに新しいブラウザを開いて同じログイン情報でログインするか': "Run tests in the account's browser, or open a new browser for each test and sign in with the same saved login",
   'ぜんぶ実行で、いくつのテストを同時に走らせるか（既定 3、1 で 1 件ずつ）。設定や権限を変えるテストは自動で 1 件だけで走る': 'How many tests Run All runs at once (default 3; 1 runs them one at a time). Tests that change settings or permissions automatically run alone',
   '実行記録の保存上限': 'Run History Storage Limit',
   'プロジェクトごとに、録画・スクショ・trace（runs/）の合計がこの容量を超えたら古い実行から消す。0 で消さない': 'Per project, when recordings, screenshots, and traces (runs/) exceed this size, the oldest runs are deleted. 0 never deletes',

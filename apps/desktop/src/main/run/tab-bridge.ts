@@ -5,8 +5,8 @@ import type { RunTabLease, RunTabProvider } from './run-controller.ts';
 
 /** ランナーが echo のタブを頼む・CDP を流す知らせ（--attach） */
 export type TabBridgeEvent = Extract<RunnerEvent, { type: 'tab:open' | 'tab:close' | 'tab:use' | 'cdp:out' }>;
-/** ランナーへ返す指示（tab:ready・tab:failed・cdp:in・human:step） */
-export type TabBridgeCommand = Extract<RunnerCommand, { type: 'tab:ready' | 'tab:failed' | 'cdp:in' | 'human:step' }>;
+/** ランナーへ返す指示（tab:ready・tab:waiting・tab:failed・cdp:in・human:step） */
+export type TabBridgeCommand = Extract<RunnerCommand, { type: 'tab:ready' | 'tab:waiting' | 'tab:failed' | 'cdp:in' | 'human:step' }>;
 
 export const isTabBridgeEvent = (e: { type?: unknown }): e is TabBridgeEvent =>
   e.type === 'tab:open' || e.type === 'tab:close' || e.type === 'tab:use' || e.type === 'cdp:out';
@@ -62,6 +62,7 @@ export function tabBridge(input: {
         key: input.key,
         account,
         device,
+        onWaiting: () => write({ type: 'tab:waiting', channel }),
         onPopup: (tab) => (o.lease ? o.relay.add(tab) : early.push(tab)),
         // 手の中身（値・秘密）は送らない。何をしたかの文だけ。文はページの文言を含むので、1 行・長さを切って渡す（記録・判定の AI に入る）
         onHumanStep: (step) => {
@@ -77,7 +78,7 @@ export function tabBridge(input: {
       o.relay.add(lease.tab);
       for (const tab of early) o.relay.add(tab);
       using(channel);
-      write({ type: 'tab:ready', channel });
+      write({ type: 'tab:ready', channel, ...(lease.note ? { note: lease.note } : {}) });
     } catch (e) {
       release(channel);
       write({ type: 'tab:failed', channel, error: e instanceof Error ? e.message : String(e) });

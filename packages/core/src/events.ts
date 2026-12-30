@@ -208,8 +208,10 @@ export type RunnerCommand =
   /** echo のタブにつないでいる間（--attach）: タブからの CDP の言葉 1 通（返事・知らせ）。Playwright に渡す */
   | { type: 'cdp:in'; data: string; channel?: string }
   /** テストの実行（--attach）: 頼まれた echo のタブを開いた（tab:open への答え） */
-  | { type: 'tab:ready'; channel: string }
+  | { type: 'tab:ready'; channel: string; note?: string }
   | { type: 'tab:failed'; channel: string; error: string }
+  /** 頼まれたタブを、新しいブラウザでログインしながら開いている（ランナーは長めに待つ） */
+  | { type: 'tab:waiting'; channel: string }
   /** テストの実行（--attach）: その channel のタブで人が操作した手（テストの記録に挟む） */
   | { type: 'human:step'; channel: string; step: { action: string; describe: string } };
 

@@ -49,6 +49,8 @@ test('次の対象画面: 縛ったタブが使えれば見えていなくても
   assert.equal(pinnedTabUsable(stateOf('https://app.test/', [tab('t1')], 'admin'), 't1', r, 'https://app.test/', undefined), false);
   assert.equal(pinnedTabUsable(stateOf('https://app.test/', [tab('t1', { common: true })]), 't1', r, 'https://app.test/', undefined), false);
   assert.equal(pinnedTabUsable(stateOf('https://app.test/', [tab('t1', { fresh: 2 })]), 't1', r, 'https://app.test/', undefined), false);
+  // そのアカウントのログイン情報で入った新しいブラウザは使う（#1705）
+  assert.equal(pinnedTabUsable(stateOf('https://app.test/', [tab('t1', { fresh: 2, login: true })]), 't1', r, 'https://app.test/', undefined), true);
   assert.equal(pinnedTabUsable(hidden, 't9', r, 'https://app.test/', undefined), false);
 });
 

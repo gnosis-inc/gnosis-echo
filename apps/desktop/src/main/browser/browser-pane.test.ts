@@ -31,7 +31,7 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
     netRules: 0,
     zoom: 100,
     find: null,
-    tabs: tabs.map((t) => ({ id: t.id, title: t.id, url: t.url, loading: false, active: t.active, account: args?.account ?? '', device: args?.device ?? 'pc', ...(args?.fresh ? { fresh: args.fresh } : {}), ...(args?.common ? { common: true } : {}), ...(t.favorite ? { favorite: t.favorite } : {}), ...(t.ai ? { ai: t.ai.row } : {}), ...(t.group ? { aiGroup: t.group } : {}), ...(t.review ? { review: t.review } : {}) })),
+    tabs: tabs.map((t) => ({ id: t.id, title: t.id, url: t.url, loading: false, active: t.active, account: args?.account ?? '', device: args?.device ?? 'pc', ...(args?.fresh ? { fresh: args.fresh } : {}), ...(args?.login ? { login: true } : {}), ...(args?.common ? { common: true } : {}), ...(t.favorite ? { favorite: t.favorite } : {}), ...(t.ai ? { ai: t.ai.row } : {}), ...(t.group ? { aiGroup: t.group } : {}), ...(t.review ? { review: t.review } : {}) })),
   });
   const activate = (id: string) => {
     for (const t of tabs) t.active = t.id === id;
@@ -218,7 +218,16 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
     owns: () => false,
     logs: () => [],
     navigate() {},
-    go: async () => {},
+    go: async (url: string) => {
+      log.push(`go:${url}`);
+    },
+    goTab: async (id: string, url: string) => {
+      log.push(`goTab:${id}:${url}`);
+    },
+    // 偽物の決まり: 保存したログインで入れるのは member 以外
+    get loggedIn() {
+      return Boolean(args?.login && args.login.account !== 'member');
+    },
     screenshot: async () => `shot:${args?.account}`,
     get visibleNow() {
       return visible;
@@ -1519,4 +1528,41 @@ test('テスト先を閉じて開いているブラウザが無くなったら�
   pane.switchProject('/p1', '/p2');
   await pane.closeRoot('/p1');
   assert.equal(pane.state().closed, true);
+});
+
+const borrowed = (args: (a: string) => BrowserOpenArgs, account: string) => ({ ...args(account), storagePath: '', login: { account, storagePath: `/s/${account}.json` } });
+const quick = { sleep: async () => {} };
+
+test('ログイン情報を借りた新しいブラウザ: 見えているブラウザは替えず、同じアカウントでいくつでも別々に開ける（#1705）', async () => {
+  const { pane, args } = setup();
+  await pane.open(args('admin'));
+  const human = pane.state().tabs[0].id;
+  const one = await pane.openLoggedIn(borrowed(args, 'admin'), { wait: quick });
+  const two = await pane.openLoggedIn(borrowed(args, 'admin'), { wait: quick });
+  assert.ok(one && two);
+  assert.equal(pane.activeTabId, human);
+  const [a, b] = [one, two].map((x) => pane.state().tabs.find((t) => t.id === x.tabId));
+  assert.equal(a?.account, 'admin');
+  assert.equal(a?.login, true);
+  assert.ok(a?.fresh && b?.fresh && a.fresh !== b.fresh);
+  // 閉じて開き直しても、選んだログイン情報のまま
+  assert.deepEqual(pane.layout()?.sessions.map((s) => s.login), [undefined, true, true]);
+});
+
+test('ログイン情報を借りた新しいブラウザ: ログインできなければブラウザごと閉じて null（呼ぶ側はアカウントのブラウザを使う）', async () => {
+  const { pane, args, log } = setup();
+  await pane.open(args('admin'));
+  assert.equal(await pane.openLoggedIn(borrowed(args, 'member'), { loginUrl: 'http://x/login', wait: quick }), null);
+  assert.equal(pane.state().tabs.length, 1);
+  assert.ok(log.includes('go:http://x/login'), '最初のページでログインを求められなければ、ログイン画面を開いてみる');
+});
+
+test('自動の確認が終わったら、そのために開いた新しいブラウザごと閉じる', async () => {
+  const { pane, args } = setup();
+  await pane.open(args('admin'));
+  const human = pane.state().tabs[0].id;
+  const opened = await pane.openLoggedIn(borrowed(args, 'admin'), { wait: quick });
+  pane.beginAutoReview(opened!.tabId);
+  assert.equal(pane.endAutoReview(opened!.tabId), true);
+  assert.deepEqual(pane.state().tabs.map((t) => t.id), [human]);
 });

@@ -69,12 +69,16 @@ export type ControlAiDraft = { id?: string; label?: string; kind?: string; apiKe
 export const CONTROL_AI_ACTIONS = ['list', 'models', 'save', 'delete', 'default', 'test', 'usage', 'up', 'down', 'fallback'] as const;
 export type ControlAiAction = (typeof CONTROL_AI_ACTIONS)[number];
 
+export type TestBrowser = 'account' | 'fresh';
+
 /** app settings で変えられる項目（画面の設定の各欄と同じ） */
 export type ControlSettingsPatch = {
   language?: 'system' | 'ja' | 'en';
   theme?: 'system' | 'light' | 'dark';
   tabIdleHours?: number;
   runConcurrency?: number;
+  /** テストを走らせるブラウザ。account = アカウントのブラウザ / fresh = テストごとに新しいブラウザで、同じログイン情報でログインする */
+  testBrowser?: TestBrowser;
   trackers?: 'block' | 'mark' | 'send';
   carrySites?: string[];
   notifications?: { waiting?: boolean; finished?: boolean; sound?: boolean };

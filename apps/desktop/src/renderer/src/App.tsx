@@ -16,7 +16,7 @@ import { ShortcutTable, ShortcutsModal } from './ShortcutTable';
 import { CreateTestButton } from './CreateTestButton';
 import { BrowserFrame, type FrameCommand, type UrlSuggestSource } from './BrowserFrame';
 import { aiViewsHere } from './lib/ai-here';
-import { BrowserSide, sessionKeyOf, type AiRow, type PaneId } from './BrowserSide';
+import { BrowserSide, freshBrowserName, sessionKeyOf, type AiRow, type PaneId } from './BrowserSide';
 import { aiAtWork, PAGE_AI_ROW, type AiWorkRow } from './lib/ai-at-work';
 import { BookmarkBar, type BookmarkFolderRow, type BookmarkRow } from './BookmarkBar';
 import { UpdateNotice } from './UpdateNotice';
@@ -1180,6 +1180,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** 同時に走らせるテストの数（設定の「実行」） */
   const [concDraft, setConcDraft] = useState('1');
   /** 使われていないタブを閉じるまでの時間（時間、0 = 閉じない） */
+  const [testBrowser, setTestBrowser] = useState<'account' | 'fresh'>('account');
   const [tabIdleHours, setTabIdleHours] = useState(4);
   const [concSaved, setConcSaved] = useState('1');
   /** ユーザー設定の計測・広告の送信（プロジェクトに指定が無いときの扱い） */
@@ -1614,6 +1615,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       setConcDraft(String(settings.runConcurrency));
       setConcSaved(String(settings.runConcurrency));
     }
+    setTestBrowser(settings.testBrowser === 'fresh' ? 'fresh' : 'account');
     if (typeof settings.tabIdleHours === 'number') setTabIdleHours(settings.tabIdleHours);
     setUserTrackers(settings.trackers === 'send' || settings.trackers === 'mark' ? settings.trackers : 'block');
     if (settings.language === 'ja' || settings.language === 'en' || settings.language === 'system') setLanguage(settings.language);
@@ -3189,12 +3191,13 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     setSideTab('auth');
   }, [bState?.codeNeed]);
   /** 右の「認証」に出す、見えているタブのブラウザの名前 */
+  const accountLabelOf = (id: string) => accounts.find((a) => a.id === id)?.label ?? id;
   const authBrowserLabel = (() => {
     const tab = bState?.tabs.find((x) => x.active);
     if (!tab) return null;
     if (tab.common) return t('共通のブラウザ');
-    if (tab.fresh) return t('ブラウザ {n}', { n: tab.fresh });
-    return accounts.find((a) => a.id === tab.account)?.label ?? tab.account;
+    if (tab.fresh) return freshBrowserName(tab.fresh, tab.login ? accountLabelOf(tab.account) : undefined);
+    return accountLabelOf(tab.account);
   })();
   /** アカウント（テスト先にログインする役割）・認証アプリ・保存したログインは右の欄の「認証」 */
   const showAccounts = () => {
@@ -4813,6 +4816,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     onFindStop={(focusPage) => void window.echo.browserFindStop(focusPage, 'a')}
                     onZoomReset={() => void window.echo.browserZoom(0, 'a')}
                     onSavedLogin={(fill) => void window.echo.browserSavedLogin(fill, 'a')}
+                    onChooseLogin={(account) => void window.echo.browserChooseLogin(account, 'a')}
+                    accountLabelOf={accountLabelOf}
                     mailCode={mailCodeActions('a')}
                     onSavePrompt={(save) => void window.echo.browserSavePrompt(save, 'a')}
                   />
@@ -4965,7 +4970,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         {(bsideOpen || !showingBrowser) && (
           <BrowserSide
             panes={bState?.open ? [{ id: 'a' as const, state: bState }, ...(paneB.state ? [{ id: 'b' as const, state: paneB.state }] : [])] : []}
-            accountLabelOf={(id) => accounts.find((a) => a.id === id)?.label ?? id}
+            accountLabelOf={accountLabelOf}
             onTab={(id, pane) => {
               setAiShown(null);
               const root = tabRoot(id);
@@ -5123,6 +5128,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
               onFindStop={(focusPage) => void window.echo.browserFindStop(focusPage, 'a')}
               onZoomReset={() => void window.echo.browserZoom(0, 'a')}
                     onSavedLogin={(fill) => void window.echo.browserSavedLogin(fill, 'a')}
+                    onChooseLogin={(account) => void window.echo.browserChooseLogin(account, 'a')}
+                    accountLabelOf={accountLabelOf}
                     mailCode={mailCodeActions('a')}
                     onSavePrompt={(save) => void window.echo.browserSavePrompt(save, 'a')}
             />
@@ -5153,6 +5160,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                 onFindStop={(focusPage) => void window.echo.browserFindStop(focusPage, 'b')}
                 onZoomReset={() => void window.echo.browserZoom(0, 'b')}
                     onSavedLogin={(fill) => void window.echo.browserSavedLogin(fill, 'b')}
+                    onChooseLogin={(account) => void window.echo.browserChooseLogin(account, 'b')}
+                    accountLabelOf={accountLabelOf}
                     mailCode={mailCodeActions('b')}
                     onSavePrompt={(save) => void window.echo.browserSavePrompt(save, 'b')}
               />
@@ -6720,6 +6729,36 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         >
                           {t('保存')}
                         </button>
+                      </span>
+                    </div>
+                    <div {...flashProps('run.browser', 'set-row')}>
+                      <span className="set-k">{t('テストを走らせるブラウザ')}</span>
+                      <span className="conn-form">
+                        {(
+                          [
+                            ['account', t('アカウントのブラウザ')],
+                            ['fresh', t('テストごとに新しいブラウザ')],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <label key={value} className="set-check">
+                            <input
+                              type="radio"
+                              name="test-browser"
+                              checked={testBrowser === value}
+                              onChange={() =>
+                                void (async () => {
+                                  try {
+                                    setTestBrowser(await window.echo.setTestBrowser(value));
+                                    setUiError(null);
+                                  } catch (e) {
+                                    setUiError(e instanceof Error ? e.message : String(e));
+                                  }
+                                })()
+                              }
+                            />
+                            {label}
+                          </label>
+                        ))}
                       </span>
                     </div>
                   </div>

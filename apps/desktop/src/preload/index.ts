@@ -539,6 +539,7 @@ const api = {
   setTabIdleHours: (hours: number): Promise<number> => ipcRenderer.invoke('settings:setTabIdleHours', hours),
   /** ぜんぶ実行で同時に走らせるテストの数（1〜8） */
   setRunConcurrency: (n: number) => ipcRenderer.invoke('settings:setRunConcurrency', n),
+  setTestBrowser: (value: 'account' | 'fresh'): Promise<'account' | 'fresh'> => ipcRenderer.invoke('settings:setTestBrowser', value),
   setTrackers: (mode: 'block' | 'mark' | 'send'): Promise<'block' | 'mark' | 'send'> => ipcRenderer.invoke('settings:setTrackers', mode),
   /** 手元の PC で CI のジョブを回す様子（`gnosis-echo ci status`）。設定が無ければ configured: false */
   ciHostStatus: (): Promise<CiHostStatus> => ipcRenderer.invoke('ciHost:status'),
@@ -755,6 +756,7 @@ const api = {
   browserZoom: (dir: 1 | -1 | 0, pane?: PaneId) => ipcRenderer.invoke('browser:zoom', dir, pane),
   /** 共通のセッション: 保存したログインを入れる（true）・案内を閉じる（false） */
   browserSavedLogin: (fill: boolean, pane?: PaneId) => ipcRenderer.invoke('browser:savedLogin', fill, pane),
+  browserChooseLogin: (account: string, pane?: PaneId) => ipcRenderer.invoke('browser:chooseLogin', account, pane),
   browserMailCodeChoices: (pane?: PaneId): Promise<{ host: string; user: string; inboxes: Array<{ id: string; kind: string; ok: boolean }> } | null> => ipcRenderer.invoke('browser:mailCodeChoices', pane),
   browserMailCodeTry: (inbox: string, pane?: PaneId): Promise<void> => ipcRenderer.invoke('browser:mailCodeTry', inbox, pane),
   removeMailCode: (id: string): Promise<void> => ipcRenderer.invoke('mailCode:remove', id),
