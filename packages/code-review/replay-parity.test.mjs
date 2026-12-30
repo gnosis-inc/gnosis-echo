@@ -83,5 +83,12 @@ test('外の人: フォークは外、同じリポジトリなら CODEOWNERS か
   assert.equal(isExternal({ cross: false, login: 'teammate', association: 'MEMBER', trusted }), false);
   assert.equal(isExternal({ cross: false, login: 'dependabot[bot]', association: 'NONE', trusted }), true);
   assert.equal(isExternal({ cross: false, login: 'someone', association: 'CONTRIBUTOR', trusted }), true);
+  // 設定に書いた App だけが内。フォーク・ほかの App・同じ名前の人のアカウントは外のまま
+  const agentApps = ['helper'];
+  assert.equal(isExternal({ cross: false, login: 'app/helper', association: 'NONE', trusted, agentApps }), false);
+  assert.equal(isExternal({ cross: false, login: 'app/helper', association: 'NONE', trusted }), true);
+  assert.equal(isExternal({ cross: true, login: 'app/helper', association: 'NONE', trusted, agentApps }), true);
+  assert.equal(isExternal({ cross: false, login: 'app/dependabot', association: 'NONE', trusted, agentApps }), true);
+  assert.equal(isExternal({ cross: false, login: 'helper', association: 'NONE', trusted, agentApps }), true);
   assert.equal(isExternal({ cross: false, login: 'someone', association: 'COLLABORATOR', trusted }), true);
 });

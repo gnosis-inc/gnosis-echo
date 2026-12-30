@@ -349,13 +349,19 @@ export function newItemOnly(decided) {
 }
 
 /**
+ * 設定（agentApps）に名前のある GitHub App が出した PR か。gh は App の名前を `app/<名前>` で返す（人のアカウント名に / は使えないので紛れない）。
+ * 内の人として扱うのは PR を出すところまで。承認・返事・記録を信じる相手（trusted）には入れない
+ */
+export const byAgentApp = (login, agentApps = []) => typeof login === 'string' && login.startsWith('app/') && agentApps.includes(login.slice(4));
+
+/**
  * 外の人の PR か。フォークからの PR は外。同じリポジトリのブランチなら、CODEOWNERS の全体の受け手か、
- * GitHub の組織のメンバー（author_association が OWNER / MEMBER）は内の人。それ以外（Dependabot など）は外
+ * GitHub の組織のメンバー（author_association が OWNER / MEMBER）か、設定に書いた App は内の人。それ以外（Dependabot など）は外
  */
 export const INSIDE_ASSOCIATIONS = ['OWNER', 'MEMBER'];
-export function isExternal({ cross, login, association, trusted }) {
+export function isExternal({ cross, login, association, trusted, agentApps = [] }) {
   if (cross) return true;
-  return !trusted.includes(login) && !INSIDE_ASSOCIATIONS.includes(association);
+  return !trusted.includes(login) && !INSIDE_ASSOCIATIONS.includes(association) && !byAgentApp(login, agentApps);
 }
 
 /** 最終のリスク。外の人の PR だけは機械的に 3（LLM の判断だけでマージまで届かせない） */

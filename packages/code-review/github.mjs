@@ -8,7 +8,7 @@ import { reviewContext } from './src/context.mjs';
 const config = () => reviewContext()?.policy.config;
 const targetBranch = () => config()?.targetBranch ?? 'main';
 const remote = () => reviewContext()?.repository.remote ?? 'origin';
-import { blockingChecks, isExternal, REQUIRED_CHECK, decodeState, factsOf, handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS, reviewStatus } from './core.mjs';
+import { blockingChecks, byAgentApp, isExternal, REQUIRED_CHECK, decodeState, factsOf, handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS, reviewStatus } from './core.mjs';
 import { hidePaths, inputLeaks, leaks } from './safety.mjs';
 function association(number) {
   try {
@@ -52,7 +52,7 @@ export function loadPr(number) {
       diff,
       files,
       // 組織のメンバーかは gh pr view に無いので REST の author_association を読む（読めなければ外として扱う）
-      external: isExternal({ cross: pr.isCrossRepository, login: pr.author.login, association: association(number), trusted: trustedLogins() }),
+      external: isExternal({ cross: pr.isCrossRepository, login: pr.author.login, association: association(number), trusted: trustedLogins(), agentApps: config()?.agentApps }),
       trailers,
       labels: pr.labels.map((l) => l.name),
     };
@@ -141,12 +141,15 @@ export function unseenDiff(aiHead, head, patterns) {
 }
 
 /**
- * 承認の付かない PR を Ruleset の bypass で入れてよいか。承認する人が自分で作った PR（GitHub では自分の PR を承認できない）を、
- * その本人のアカウントで回し、必須のチェックを設定で決めているときだけ。ほかの人の PR は承認が要るまま
+ * 承認の付かない PR を Ruleset の bypass で入れてよいか。承認する人が自分で作った PR（GitHub では自分の PR を承認できない）をその本人のアカウントで
+ * 回したときと、設定に書いた App（agentApps）の PR を承認する人のアカウントで回したときで、必須のチェックを設定で決めているときだけ。
+ * ほかの人の PR は承認が要るまま
  */
 function ownPr({ pr, trusted, required }) {
-  if (!required.length || pr.cross !== false || !trusted.includes(pr.author)) return false;
-  return sh('gh', ['api', 'user', '--jq', '.login']) === pr.author;
+  const app = byAgentApp(pr.author, config()?.agentApps);
+  if (!required.length || pr.cross !== false || (!app && !trusted.includes(pr.author))) return false;
+  const me = sh('gh', ['api', 'user', '--jq', '.login']);
+  return app ? trusted.includes(me) : me === pr.author;
 }
 
 /** 見た版のままマージする。レビューの最中に返事が届いていたら読んでいないのでしない */

@@ -7,7 +7,7 @@
 // まだ status の指紋が無い PR（コメントで回していた PR）は、コメントから前回を読む（移行の途中の PR を引き継ぐ）。
 import * as github from '../../github.mjs';
 import { sh } from '../../runtime.mjs';
-import { handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS } from '../../core.mjs';
+import { byAgentApp, handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS } from '../../core.mjs';
 import { hidePaths, inputLeaks, leaks } from '../../safety.mjs';
 import { reviewContext } from '../context.mjs';
 import { changeUrlOf, digestOf, validRecord } from '../results.mjs';
@@ -207,9 +207,9 @@ export function screenCheck(number, trusted, given, givenOffScreen, givenTested)
   const head = sh('gh', ['pr', 'view', String(number), '--json', 'headRefOid', '--jq', '.headRefOid']);
   if (sh('git', ['rev-parse', 'HEAD']) !== head) throw new Error(`作業フォルダの版が #${number} の今の版（${head.slice(0, 7)}）ではありません。PR のブランチで回してください`);
   if (sh('git', ['status', '--porcelain', '--untracked-files=no'])) throw new Error('作業フォルダにコミットしていない変更があります（確かめるのは PR の版そのもの）');
-  // 外の人・信頼する人以外が作った PR は回さない（PR のビルドの処理が、手元の HOME と環境のまま動くので）
+  // 外の人・信頼する人（と設定に書いた App）以外が作った PR は回さない（PR のビルドの処理が、手元の HOME と環境のまま動くので）
   const who = JSON.parse(sh('gh', ['pr', 'view', String(number), '--json', 'isCrossRepository,author']));
-  if (who.isCrossRepository || !trusted.includes(who.author?.login)) throw new Error(`#${number} は外の人の PR なので、画面での確かめは回しません（ビルドの処理が手元で動くため。人が目を通してから、自分の手元に取り込んで確かめてください）`);
+  if (who.isCrossRepository || (!trusted.includes(who.author?.login) && !byAgentApp(who.author?.login, ctx().policy.config.agentApps))) throw new Error(`#${number} は外の人の PR なので、画面での確かめは回しません（ビルドの処理が手元で動くため。人が目を通してから、自分の手元に取り込んで確かめてください）`);
   // 変わることは、--merge の回ならその回の判断のもの。単独で回すときは、この版の最後のレビューの記録のもの
   // 画面に出ない変わること（決める役が分けたもの）は、画面で使わせず、既存の画面のテストで影響が無いかを見る
   // 画面では起こせずテストで確かめるもの（#1134）は、画面に回さず、根拠のテストが PR の差分にあるかを見る

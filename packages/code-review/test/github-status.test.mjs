@@ -47,7 +47,7 @@ function setup(t, { login = 'alice', commits = [A], config = '' } = {}) {
     if (args[0] === 'pr' && args.includes('statusCheckRollup')) return '[]';
     if (args[0] === 'pr' && args.includes('baseRefName')) return 'main';
     if (args[0] === 'pr' && args.includes('headRefOid')) return gh.head;
-    if (args[0] === 'pr' && args.includes('isCrossRepository,author')) return JSON.stringify({ isCrossRepository: false, author: { login: gh.login } });
+    if (args[0] === 'pr' && args.includes('isCrossRepository,author')) return JSON.stringify({ isCrossRepository: false, author: { login: gh.author ?? gh.login } });
     if (args[0] === 'pr' && args.includes('files')) return (gh.files ?? []).join('\n');
     if (args[0] === 'api' && args[1] === 'user') return gh.login;
     if (args[0] === 'api' && args.some((a) => a.endsWith('/comments'))) return JSON.stringify(gh.comments);
@@ -315,4 +315,17 @@ test('変わることが全部テストで確かめるものなら、画面で�
   assert.equal(bad.items[0].result, 'not-judged');
   assert.match(bad.items[0].note, /差分にありません/);
   process.exitCode = 0;
+});
+
+test('画面での確かめは、設定に書いた App の PR なら回し、ほかの App の PR は回さない', async (t) => {
+  const { gh, root, run } = setup(t, { config: 'agentApps: [helper]' });
+  cp.execFileSync('touch', [path.join(root, 'a')]);
+  git(root, 'add', '.');
+  git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x');
+  gh.head = git(root, 'rev-parse', 'HEAD');
+  gh.files = ['a'];
+  gh.author = 'app/helper';
+  assert.equal(await run(async () => githubStatus.screenCheck(7, ['alice'], ['x'], [], [])), null, '断らずに進み、画面に関わらないので要らないと答える');
+  gh.author = 'app/dependabot';
+  await assert.rejects(run(async () => githubStatus.screenCheck(7, ['alice'], ['x'], [], [])), /外の人の PR/);
 });
