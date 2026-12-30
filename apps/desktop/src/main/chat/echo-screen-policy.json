@@ -191,7 +191,7 @@
     "browserBookmarkFolderMenu": {"how":"do","args":"id: string, at: { x: number; y: number }","ja":"お気に入りのフォルダのメニューを出す","en":"Show the bookmark folder menu"},
     "browserBookmarkBarMenu": {"how":"do","args":"at: { x: number; y: number }","ja":"お気に入りの欄のメニューを出す","en":"Show the bookmark bar menu"},
     "browserBookmarkMenu": {"how":"do","args":"id: string, at: { x: number; y: number }, pane?: PaneId","ja":"お気に入りのメニューを出す","en":"Show the bookmark menu"},
-    "setLocalUrl": {"how":"ask","args":"url: string | null","ja":"このブランチだけの対象 URL を変える","en":"Change the target URL for this branch only"},
+    "clearLocalUrl": {"how":"ask","args":"","ja":"このブランチだけの対象 URL をやめる","en":"Stop overriding the target URL for this branch"},
     "useElectronApp": {"how":"ask","args":"","ja":"テスト先を Electron のアプリにする","en":"Make the test target an Electron app"},
     "appWindowState": {"how":"do","args":"","ja":"テスト先のアプリの様子を見る","en":"Read the state of the target app"},
     "appWindowOpen": {"how":"ask","args":"","ja":"テスト先のアプリをこの PC で動かす","en":"Run the target app on this PC"},

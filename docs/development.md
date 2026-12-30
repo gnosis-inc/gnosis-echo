@@ -509,8 +509,9 @@ DB はその所在と容量だけを持ちます。結果画面と過去の結�
 - ブランチ: 左の欄の上にいまのブランチ（worktree、2 つ以上あるとき）。押すと native のメニュー（`browser:menu` の `branch`）。切り替えはそのフォルダを開くのと同じで、ブラウザを
   同じアカウント×端末で開き直してブラウザモードに戻す（`browser:mode`）。**このブランチだけの対象 URL** は
   `_local/targets.json`（`packages/core/src/local-target.ts`。`_local` はブランチをまたいで同じ場所なので、鍵はプロジェクトの
-  フォルダ）。`Project.readConfig()` が baseUrl を差し替えるので実行・探検・ブラウザ・CLI の全部に効く。設定画面と
-  `config:get` は `readProjectConfig()`（ファイルの値そのもの）＋ `localBaseUrl`。上書き中はヘッダーの対象 URL に
+  フォルダ）。`Project.readConfig()` が baseUrl を差し替えるので実行・探検・ブラウザ・CLI の全部に効く。置くのは CLI の
+  `changes start --url` だけで、設定画面には入力欄を置かない（別の URL を試すなら別のテスト先を足す）。上書きがある間だけ、設定画面に値と
+  「上書きをやめる」を出す。`config:get` は `readProjectConfig()`（ファイルの値そのもの）＋ `localBaseUrl`。上書き中はヘッダーの対象 URL に
   「このブランチだけ」の札を出す（ファイルから読んだ対象 URL は必ず見せる）
 - バグ報告（右タブ「報告」。使われていないため入口は隠している。`App.tsx` の sideTabItems に足せば戻る）: 範囲（今の区切り / 今日）の手と写し、その間の console のエラー・警告と失敗した通信
   （`BrowserHost` がメモリに 500 件まで覚える `logbook`。両ペインを合わせる）、誰が・どこで（ブランチ @ コミット・アカウント・端末）を

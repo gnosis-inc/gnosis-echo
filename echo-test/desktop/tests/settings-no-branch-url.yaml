@@ -1,0 +1,51 @@
+id: settings-no-branch-url
+title: 設定にこのブランチだけの URL の欄が無い
+purpose: 別の URL を試すときは別のテスト先を足すので、テスト先の設定「対象サービス」には「このブランチだけの URL」の欄を出さない
+features:
+  - 設定
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 対象サービスの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 追うブランチ
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: hidden
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 対象サービスのアクセス先が出ている
+          role: heading
+          name: アクセス先
+        - action: expectHidden
+          describe: このブランチだけの URL の欄は無い
+          text: このブランチだけの URL
+      causedBy: open

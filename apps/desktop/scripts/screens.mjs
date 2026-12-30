@@ -615,6 +615,15 @@ export const SCENES = [
     await preview.locator('.trail-band').filter({ hasText: /^stag$/ }).waitFor();
     await page.getByRole('button', { name: /^(保存|Save)$/ }).waitFor();
   } },
+  // 対象サービスの「アクセス先」（#1730）: 「このブランチだけの URL」は CLI が上書きを置いた間だけ、値と「上書きをやめる」を出す（ふだんは行ごと無い）
+  ...[null, 'http://localhost:4000'].map((localBaseUrl) => ({ name: localBaseUrl ? 'settings-service-local-url' : 'settings-service-url', echo: { ...TARGET, getConfig: { ...TARGET.getConfig, localBaseUrl } }, run: async (page) => {
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(対象サービス|Target Service)$/ }).click();
+    await page.getByRole('combobox', { name: /^(VPN 接続|VPN connection)$/ }).waitFor();
+    const stop = page.getByRole('button', { name: /^(上書きをやめる|Stop Overriding)$/ });
+    if (localBaseUrl) await stop.waitFor();
+    else if (await stop.count() || await page.getByText(/^(このブランチだけの URL|URL for This Branch Only)$/).count()) throw new Error('上書きが無いのに「このブランチだけの URL」が出ています');
+  } })),
   // 対象サービスの「リポジトリ」（#1600）: URL だけで始めたテスト先にだけ「紐付ける…」を出し、リポジトリを選ぶ画面へ進む
   { name: 'settings-service-repo', echo: { ...TARGET, sessionTree: [{ path: PROJECT.path, name: PROJECT.name, current: true, canAttachRepo: true }] }, run: async (page) => {
     await page.locator('.trail-account').click();
