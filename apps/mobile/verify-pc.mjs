@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { chromium, webkit, devices } from 'playwright';
 import QRCode from 'qrcode';
 import { SCHEME, toB64u, fromB64u, seal, open } from './box.mjs';
+import { code, parse } from './otp.mjs';
 import protocol from '../../packages/protocol/dist/index.js';
 
 const APP = 'http://127.0.0.1:47127';
@@ -134,6 +135,55 @@ try {
       await page.waitForFunction(() => /^あと \d+ 秒$/.test(document.querySelector('.pc article > div:last-child small').textContent));
       assert.equal(await page.locator('.pc article').getByText('削除').count(), 0);
       await page.screenshot({ path: '../../docs/screenshots/1439/' + engine.name() + '-pc.png' });
+
+      // PC の呼び出し（#1439 の ②④）: PC が calls/ に置いたものが出て、答えると answers/<id>.json に置かれる
+      const at = Date.now();
+      const calls = [
+        { id: 'q.test', kind: 'question', title: 'ログインの確かめ', text: '確かめるのは本番と検証のどちらですか', choices: ['本番', '検証'], at },
+        { id: 'r.input', kind: 'input', title: 'GitHub にログイン', text: '認証コードを入れてください', at: at - 1, until: at + 5 * 60_000 },
+        { id: 'r.cont', kind: 'continue', title: '注文の確定', text: 'カードの画面で止まっています', at: at - 2 },
+        { id: 'e.end', kind: 'notice', title: '実行が終わりました', text: '成功 3・失敗 1', at: at - 3 },
+      ];
+      for (const c of calls) blobs.set(`mobile/${main.box}/calls/${c.id}.json`, { data: await seal(main, `calls/${c.id}.json`, { v: 1, ...c }), gen: ++gen });
+      const answerOf = async id => {
+        const b = blobs.get(`mobile/${main.box}/answers/${id}.json`);
+        return b ? open(main, `answers/${id}.json`, b.data) : null;
+      };
+      await page.locator('.calls li').nth(3).waitFor({ timeout: 15000 });
+      assert.deepEqual(await page.locator('.calls h3').allTextContents(), calls.map(c => c.title), '新しい順');
+      assert.ok(!blobs.get(`mobile/${main.box}/calls/q.test.json`).data.includes('本番'), '箱の中身は暗号化されている');
+      await page.screenshot({ path: '../../docs/screenshots/1439/' + engine.name() + '-calls.png' });
+      const q = page.locator('.calls li', { hasText: 'ログインの確かめ' });
+      await q.getByRole('button', { name: '検証' }).click();
+      await q.getByText('送りました').waitFor();
+      assert.deepEqual(await answerOf('q.test'), { v: 1, id: 'q.test', choice: '検証' });
+      const input = page.locator('.calls li', { hasText: 'GitHub にログイン' });
+      await input.getByRole('button', { name: 'GitHub（me@example.com） のコードを送る' }).click();
+      await input.getByText('送りました').waitFor();
+      const sentCode = (await answerOf('r.input')).value;
+      const now = Date.now();
+      assert.ok([await code(parse(RFC_SEED), now), await code(parse(RFC_SEED), now - 30_000)].includes(sentCode), 'PC と同じ鍵のコードを送る');
+      const cont = page.locator('.calls li', { hasText: '注文の確定' });
+      page.once('dialog', d => d.accept());
+      await cont.getByRole('button', { name: '実行を止める' }).click();
+      await cont.getByText('送りました').waitFor();
+      assert.deepEqual(await answerOf('r.cont'), { v: 1, id: 'r.cont', action: 'stop' });
+      await page.locator('.calls li', { hasText: '実行が終わりました' }).getByRole('button', { name: '見た' }).click();
+      await page.locator('.calls li', { hasText: '実行が終わりました' }).waitFor({ state: 'detached' });
+      assert.equal(blobs.has(`mobile/${main.box}/calls/e.end.json`), false, '知らせは見たら消す');
+      // 新しい呼び出しが来て描き直しても、答えたものは「送りました」のまま
+      const later = { id: 'c.consult', kind: 'consult', title: '会員登録: 住所の欄', text: '郵便番号はどれを使いますか', at: Date.now() };
+      blobs.set(`mobile/${main.box}/calls/${later.id}.json`, { data: await seal(main, `calls/${later.id}.json`, { v: 1, ...later }), gen: ++gen });
+      const consult = page.locator('.calls li', { hasText: '会員登録: 住所の欄' });
+      await consult.waitFor({ timeout: 15000 });
+      await q.getByText('送りました').waitFor();
+      await consult.locator('textarea').fill('100-0001 を使ってください');
+      await consult.getByRole('button', { name: '送る' }).click();
+      await consult.getByText('送りました').waitFor();
+      assert.deepEqual(await answerOf('c.consult'), { v: 1, id: 'c.consult', text: '100-0001 を使ってください' });
+      // PC が受けて呼び出しを消すと、スマホからも消える
+      for (const c of [...calls, later]) blobs.delete(`mobile/${main.box}/calls/${c.id}.json`);
+      await page.waitForFunction(() => document.querySelectorAll('.calls li').length === 0, null, { timeout: 15000 });
 
       // PC で外す（トークンが消える）と、次に読んだとき外れる
       tokens.clear();

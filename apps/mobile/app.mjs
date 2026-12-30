@@ -1,6 +1,6 @@
 import { parse, code } from './otp.mjs';
 import { openVault, saved } from './vault.mjs';
-import { parseLink, newPhoneKeys, openGrant, read, readRaw, write, remove as removeBlob, clear, Gone } from './box.mjs';
+import { parseLink, newPhoneKeys, openGrant, read, readRaw, write, remove as removeBlob, clear, list, Gone } from './box.mjs';
 import { SERVERS } from './config.mjs';
 
 const el = id => document.getElementById(id);
@@ -24,7 +24,8 @@ function show(id) {
     timer = setInterval(() => updates.forEach(update => update()), 500);
     const current = generation;
     refreshPcs(current);
-    pcTimer = setInterval(() => refreshPcs(current), 30000);
+    // PC の呼び出しに早く気づけるよう、開いている間は 5 秒ごと（閉じたり隠したりするとロックして止まる）
+    pcTimer = setInterval(() => refreshPcs(current), 5000);
   }
 }
 
@@ -69,6 +70,9 @@ async function refreshPcs(current) {
       });
       const sig = JSON.stringify(items.map(i => [i.id, i.site, i.user, i.secret, i.digits, i.period, i.algorithm]));
       view.state.textContent = items.length ? '' : 'PC の echo に認証アプリの鍵がありません。';
+      view.keys = items;
+      await refreshCalls(entry, view, current);
+      if (current !== generation) return;
       if (sig === view.sig) continue;
       view.sig = sig;
       view.list.replaceChildren();
@@ -89,7 +93,7 @@ async function refreshPcs(current) {
 function pcSection(entry) {
   const section = document.createElement('section');
   section.className = 'pc';
-  section.innerHTML = '<header><h2></h2><button>外す</button></header><p></p><div></div>';
+  section.innerHTML = '<header><h2></h2><button>外す</button></header><ol class="calls"></ol><p></p><div></div>';
   section.querySelector('h2').textContent = entry.pc || 'PC';
   const state = section.querySelector('p');
   section.querySelector('button').onclick = async () => {
@@ -100,7 +104,98 @@ function pcSection(entry) {
     await dropPc(entry);
   };
   el('pcs').append(section);
-  return { section, state, list: section.querySelector('div'), updates: [], sig: '' };
+  return { section, state, list: section.querySelector('div'), calls: section.querySelector('ol'), updates: [], sig: '', keys: [], callSig: '', sent: new Set() };
+}
+
+// ---- PC からの呼び出し（#1439 の ④）: PC の echo が人を待っているものに、その場で答える ----
+// 答えは answers/<id>.json に置くだけ。PC は今も待っていて期限の内の答えだけを受け、受けたら呼び出しを消す
+const KIND = { question: 'AI の質問', consult: '相談', input: '入力を待っています', continue: '続けるか待っています', notice: 'お知らせ' };
+async function refreshCalls(entry, view, current) {
+  const items = (await list(entry, 'calls')).filter(i => i.name.endsWith('.json'));
+  if (current !== generation) return;
+  const sig = items.map(i => i.name + ':' + i.generation).join(',');
+  // 変わったときだけ描き直す（書いている途中の答えを消さない）
+  if (sig === view.callSig) return;
+  const calls = [];
+  for (const item of items) {
+    try {
+      const got = await read(entry, item.name);
+      if (got?.value?.v === 1 && typeof got.value.id === 'string' && KIND[got.value.kind]) calls.push({ ...got.value, name: item.name, generation: item.generation });
+    } catch { /* 開けない呼び出しは出さない */ }
+  }
+  if (current !== generation) return;
+  view.callSig = sig;
+  view.calls.replaceChildren(...calls.sort((a, b) => b.at - a.at).map(call => callCard(entry, call, view)));
+}
+function callCard(entry, call, view) {
+  const li = document.createElement('li');
+  li.innerHTML = '<small></small><h3></h3><p></p><div></div>';
+  li.querySelector('small').textContent = KIND[call.kind] + (call.until ? '・' + new Date(call.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' まで' : '');
+  li.querySelector('h3').textContent = call.title || '';
+  li.querySelector('p').textContent = call.text || '';
+  const act = li.querySelector('div');
+  const button = (label, onclick, primary) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (primary) b.className = 'primary';
+    b.onclick = onclick;
+    act.append(b);
+    return b;
+  };
+  const field = (tag, attrs) => {
+    const f = document.createElement(tag);
+    Object.assign(f, attrs);
+    act.append(f);
+    return f;
+  };
+  const sent = message => {
+    act.replaceChildren(message);
+    li.classList.add('sent');
+  };
+  if (view.sent.has(call.id)) {
+    sent('送りました。PC の echo が受け取ると消えます。');
+    return li;
+  }
+  const send = async answer => {
+    li.inert = true;
+    try {
+      const r = await write(entry, `answers/${call.id}.json`, { v: 1, id: call.id, ...answer });
+      view.sent.add(call.id);
+      sent(r === 'conflict' ? 'もう答えています。PC の echo が受け取るのを待っています。' : '送りました。PC の echo が受け取ると消えます。');
+    } catch (e) {
+      say(e instanceof Gone ? (entry.pc || 'PC') + ' で外されました。' : '送れませんでした。電波を確認してください。');
+      li.inert = false;
+    }
+  };
+  if (call.kind === 'question') {
+    for (const c of Array.isArray(call.choices) ? call.choices : []) button(String(c), () => send({ choice: String(c) }));
+    const text = field('input', { placeholder: '一言で答える', maxLength: 4000 });
+    button('送る', () => text.value.trim() ? send({ text: text.value.trim() }) : say('答えを書いてください。'), true);
+  } else if (call.kind === 'consult') {
+    const text = field('textarea', { placeholder: '返事', maxLength: 4000, rows: 3 });
+    button('送る', () => text.value.trim() ? send({ text: text.value.trim() }) : say('返事を書いてください。'), true);
+  } else if (call.kind === 'input') {
+    // PC と同じ認証アプリの鍵があれば、そのコードをワンタップで送る
+    for (const key of view.keys) {
+      button((key.site || 'コード') + (key.user ? '（' + key.user + '）' : '') + ' のコードを送る', async () => {
+        try { send({ value: await code(key, Date.now()) }); } catch { say('コードを作れません。'); }
+      });
+    }
+    const value = field('input', { placeholder: '入力する値', autocomplete: 'one-time-code', maxLength: 4000 });
+    button('送る', () => value.value ? send({ value: value.value }) : say('値を入れてください。'), true);
+  } else if (call.kind === 'continue') {
+    button('続ける', () => send({ action: 'continue' }), true);
+    // 止めるのは実行の全体（PC の中止ボタンと同じ）。並んでいるほかのテストも止まると分かるように
+    button('実行を止める', () => window.confirm('PC の echo の実行を全部止めますか？ 並んでいるほかのテストも止まります。') && send({ action: 'stop' }));
+  } else {
+    button('見た', async () => {
+      li.inert = true;
+      try { await removeBlob(entry, call.name, call.generation); li.remove(); }
+      catch { li.inert = false; say('消せませんでした。電波を確認してください。'); }
+    });
+  }
+  return li;
 }
 function lock() {
   vault = null;

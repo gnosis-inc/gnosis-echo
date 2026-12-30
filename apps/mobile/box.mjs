@@ -85,16 +85,24 @@ export async function readRaw(link, name) {
   return { text: await res.text(), generation: /^"?(\d+)"?$/.exec(res.headers.get('etag') ?? '')?.[1] };
 }
 
-/** 箱の中身を全部消す（スマホの側で外すとき。PC が止まっていても秘密を残さない） */
-export async function clear(link) {
-  const url = `${link.server}/v1/blobs?prefix=${encodeURIComponent(`mobile/${link.box}`)}`;
+/** 箱の dir の下の一覧（dir を省けば全部）。name は箱の中での名前（例 calls/q.xxx.json） */
+export async function list(link, dir) {
+  const root = `mobile/${link.box}`;
+  // prefix は「a/b」の形（末尾の / を付けない。protocol の blobs）
+  const url = `${link.server}/v1/blobs?prefix=${encodeURIComponent(dir ? `${root}/${dir}` : root)}`;
   const res = await fetch(url, { headers: { authorization: `Bearer ${link.token}` }, cache: 'no-store', credentials: 'omit' });
   if (res.status === 401) throw new Gone();
   if (!res.ok) throw Error(String(res.status));
   const { items } = await res.json();
+  return items.map(item => ({ name: item.name.slice(root.length + 1), generation: item.generation }));
+}
+
+/** 箱の中身を全部消す（スマホの側で外すとき。PC が止まっていても秘密を残さない） */
+export async function clear(link) {
+  const items = await list(link);
   // 名乗り（phone.json）は最後に消す（PC はそれを見て外されたと分かり、トークンを消す）
-  const order = [...items].sort((a, b) => (a.name.endsWith('/phone.json') ? 1 : 0) - (b.name.endsWith('/phone.json') ? 1 : 0));
-  for (const item of order) await remove(link, item.name.slice(`mobile/${link.box}/`.length), item.generation);
+  const order = [...items].sort((a, b) => (a.name === 'phone.json' ? 1 : 0) - (b.name === 'phone.json' ? 1 : 0));
+  for (const item of order) await remove(link, item.name, item.generation);
 }
 
 /** 読んで開く。無ければ null。開けなければ throw */
