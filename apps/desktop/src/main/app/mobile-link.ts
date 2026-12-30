@@ -22,6 +22,7 @@ import { MobileCalls, type MobileCallSource } from "./mobile-calls.ts";
  *   mobile/<箱>/pc.json     PC の名前（PC が書く）
  *   mobile/<箱>/phone.json  スマホの名前（受付の箱では公開鍵も）。本当の箱から消えたら、スマホの側で外した
  *   mobile/<箱>/totp.json   認証アプリの鍵（PC が書く。鍵を送るを入れているときだけ）
+ *   mobile/<箱>/approver.json CI の承認の公開鍵（スマホが書く。#1440）
  *   mobile/<受付>/grant.json 本当の箱のトークン・箱・鍵（ECDH で包む）
  *
  * つないだアカウントとサーバーを覚え、ほかのアカウント・サーバーでは触らない（外したつもりで別のアカウントの箱を消さない）。
@@ -48,6 +49,12 @@ export type MobileStatus = {
   totp: boolean;
   /** スマホへ送った認証アプリの鍵の数 */
   totpCount?: number;
+  /** スマホが CI の承認の鍵（生体認証でだけ使える）を置いた */
+  approver?: true;
+  /** 認めていた鍵が替わって、切に戻した（人が入れ直すまで出す） */
+  approverChanged?: true;
+  /** CI の承認をスマホで受ける（人が PC で入れたときだけ。鍵が替わると切に戻る） */
+  approve?: true;
   error?: string;
 };
 
@@ -65,10 +72,13 @@ export type MobileLinkDeps = {
   /** 認証アプリの鍵の一覧（読めないときは throw。そのときは前の中身のまま） */
   totps: () => MobileTotp[];
   /** いま人を待っているもの（呼び出し。mobile-calls.ts）。無ければ呼び出しを置かない */
-  calls?: () => MobileCallSource[];
+  calls?: (ctx: MobileCallContext) => MobileCallSource[];
   now?: () => number;
   onChange?: (s: MobileStatus) => void;
 };
+
+/** 呼び出しを作るときに要るもの。approver = 人が PC で認めた、CI の承認の公開鍵（認めていなければ無い） */
+export type MobileCallContext = { box: string; approver?: string };
 
 /** 箱 1 つぶん。key は crypt で暗号化した base64 */
 type Box = { box: string; key: string; tokenId: string };
@@ -86,6 +96,8 @@ type Local = {
   /** 最後に置いた totp.json の指紋（変わったときだけ置き直す） */
   totpHash?: string;
   totpCount?: number;
+  /** スマホが置いた CI の承認の公開鍵と、人が PC で認めたか */
+  approver?: { pub: string; on: boolean; changed?: true };
 };
 
 /** 箱の中の名前（追加データ）。mobile/<box>/<name> */
@@ -246,6 +258,7 @@ export class MobileLink {
       ...(l.state === "linked" && l.pairing ? { waiting: true as const } : {}),
       totp: l.totp,
       ...(l.state === "linked" && l.totpCount !== undefined ? { totpCount: l.totpCount } : {}),
+      ...(l.state === "linked" && l.approver ? { approver: true as const, ...(l.approver.on ? { approve: true as const } : {}), ...(l.approver.changed ? { approverChanged: true as const } : {}) } : {}),
       ...err,
     };
   }
@@ -379,6 +392,29 @@ export class MobileLink {
     });
   }
 
+  /** CI の承認をスマホで受ける / やめる。受けるのは、いまスマホが置いている鍵だけ */
+  setApprove(on: boolean): Promise<MobileStatus> {
+    return this.act(async () => {
+      const l = this.load();
+      if (!l?.approver || l.state !== "linked") return;
+      l.approver = { pub: l.approver.pub, on };
+      this.save(l);
+    });
+  }
+
+  /** スマホが置いた CI の承認の鍵を読む。替わった・消えたら、人が PC で認め直すまで受けない */
+  private async readApprover(client: SyncClient, l: Local): Promise<void> {
+    if (!l.main) return;
+    const name = mobileBlob(l.main.box, "approver.json");
+    const got = await client.get(name);
+    const v = got ? (openMobile(this.keyOf(l.main), name, got.data) as { v?: unknown; pub?: unknown } | null) : null;
+    const pub = v?.v === 1 ? rawPub(v.pub)?.toString("base64url") : undefined;
+    if (pub === l.approver?.pub) return;
+    if (pub) l.approver = { pub, on: false, ...(l.approver?.on || l.approver?.changed ? { changed: true as const } : {}) };
+    else delete l.approver;
+    this.save(l);
+  }
+
   /** 見回り: 期限・スマホが来たか・受け取ったか・スマホが外したか・認証アプリの鍵が変わったか */
   tick(): Promise<MobileStatus> {
     return this.serial(async () => {
@@ -418,7 +454,8 @@ export class MobileLink {
             this.save(null);
           } else {
             await this.push(client, l);
-            const sources = this.deps.calls?.() ?? [];
+            if (checkPhone) await this.readApprover(client, l);
+            const sources = this.deps.calls?.({ box: l.main.box, ...(l.approver?.on ? { approver: l.approver.pub } : {}) }) ?? [];
             if (this.deps.calls && this.calls.due(sources, this.now())) await this.calls.sync(client, l.main.box, this.keyOf(l.main), sources, () => this.now());
           }
         }

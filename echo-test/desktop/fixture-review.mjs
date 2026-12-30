@@ -84,6 +84,8 @@ function saveSampleAssessment(dir, head, run) {
       ...change, id: randomUUID(), url: `echo-change:${sha}`, head: sha, label: sha.slice(0, 7),
       title: `過去の変更 ${n}`, at: new Date(Date.parse(at) - n * 86_400_000).toISOString(),
     };
+    // 2 番目に古い行（一覧の 2 ページ目）には、スマホで判断を付けた後の確認を付ける（tests/change-phone-verdict.yaml。#1440）
+    if (n === 99) row.run = saveJudgedRun(dir, row);
     // 一番古い 1 件（一覧の 2 ページ目）は別の PR の確認も持つ。2 つの PR のタブを並べて、左の欄でまとまることを確かめる（tests/change-tabs-group.yaml）
     if (n === 100) {
       const other = { ...run, id: randomUUID(), at: row.at, pr: { ...run.pr, url: row.url, title: row.title, head: sha, change: { branch: 'main', ref: '#11' } } };
@@ -92,6 +94,24 @@ function saveSampleAssessment(dir, head, run) {
     }
     writeFileSync(path.join(dir, '_local', 'changes', `${row.id}.json`), JSON.stringify(row));
   }
+}
+
+/** AI が見た後に、人がスマホで写真を見て「異なる」とした確認。撮った版は分からないので judgement のまま observed に残る（review/store.ts の recordSeenVerdict） */
+function saveJudgedRun(dir, change) {
+  const { at, head } = change;
+  const screen = { id: 'notice', name: 'お知らせ', path: '/notice', sources: ['notes.md'], expected: '試験の例: 新しい順に並ぶ', steps: '試験の例: お知らせを開く' };
+  const result = (method, actual) => ({ at, state: 'judgement', observed: 'different', actual, evidence: [], method, versionSource: 'unknown' });
+  const run = {
+    id: randomUUID(), at,
+    pr: { url: change.url, repo: '', number: 0, title: change.title, head, base: head, ancestor: head, change: { branch: 'main' }, files: [{ path: 'notes.md', status: 'modified' }] },
+    settings: { after: change.baseUrl, afterSha: '', role: 'default', data: '', screens: [screen] },
+    targets: [{ ...screen, reasons: ['notes.md'], evidence: [], results: [result('ai', '試験の例: 古い順に並んでいた'), result('manual', '試験の例: スマホで見て、並びが逆だった')] }],
+    unmapped: [],
+    automation: { status: 'done', message: 'AI の確認が終わりました', model: '試験の例', account: 'default', skipped: [], tests: [], log: [] },
+  };
+  mkdirSync(path.join(dir, '_local', 'reviews'), { recursive: true });
+  writeFileSync(path.join(dir, '_local', 'reviews', `${run.id}.json`), JSON.stringify(run));
+  return run.id;
 }
 
 saveSampleReview(process.argv[2], process.argv[3]);

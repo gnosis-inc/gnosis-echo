@@ -393,7 +393,8 @@ import { WorkspaceService } from './app/workspaces';
 import { BillingService } from './app/billing';
 import { AccountSync, NAME_MAX, SYNCED_SETTINGS, SyncClient } from './app/account-sync';
 import { kindsToForget, ownerSignedOut, syncAccount } from './app/owner-signout';
-import { MobileLink, type MobileTotp } from './app/mobile-link';
+import { MobileLink, type MobileCallContext, type MobileTotp } from './app/mobile-link';
+import { MobileWork, type FailedTests } from './app/mobile-work';
 import { mobileCallId, type MobileCallSource } from './app/mobile-calls';
 import { answerBeforePerson, syncStatusForControl, VAULT_STEPS_NEED_PERSON, type Confirm } from './app/sync-control';
 import { Vault, type CiKinds, type SecretSource, type VaultAction } from './app/vault';
@@ -2912,6 +2913,8 @@ let runStat: {
   done: number;
   waiting: boolean;
   titles: Map<string, string>;
+  /** 落ちたテスト（スマホに直しを頼むか聞く） */
+  failed: string[];
   currentCase: string | null;
   firstFailed: string | null;
 } | null = null;
@@ -3456,6 +3459,7 @@ const controller = new RunController((event: ControllerEvent) => {
         done: 0,
         waiting: false,
         titles: new Map(),
+        failed: [],
         currentCase: null,
         firstFailed: null,
       };
@@ -3516,14 +3520,20 @@ const controller = new RunController((event: ControllerEvent) => {
       if (runStat) {
         runStat.done += 1;
         runStat.waiting = false;
-        if (event.status === 'failed' && !runStat.firstFailed) runStat.firstFailed = event.caseId;
+        if (event.status === 'failed') {
+          runStat.firstFailed ??= event.caseId;
+          runStat.failed.push(event.caseId);
+        }
         presence.waiting(0);
         presence.progress(runStat.done, runStat.tests, false);
       }
       break;
     case 'queue:end':
       presence.clear();
-      if (!event.cancelled) mobileRunEnd = { runId: event.runId, passed: event.passed, failed: event.failed, at: Date.now() };
+      if (!event.cancelled) {
+        mobileRunEnd = { runId: event.runId, passed: event.passed, failed: event.failed, at: Date.now() };
+        noteFailedForMobile(event.runId);
+      }
       // 実行のあいだ待たせていた追いつきを試す（#1468）
       setImmediate(() => void autoCatchUp?.tryNow());
       if (scheduledRun?.runId === event.runId) {
@@ -5285,7 +5295,10 @@ function registerIpc(): void {
     },
     authorized: (event) => Boolean(win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame),
     guideChanged: (preview) => win?.webContents.send('review:guideChanged', preview),
-    flowChanged: () => win?.webContents.send('review:flowChanged'),
+    flowChanged: () => {
+      mobileWork.changed();
+      win?.webContents.send('review:flowChanged');
+    },
     epoch: () => reviewProjectEpoch,
     ai: currentAi,
     lang: currentLang,
@@ -5416,6 +5429,7 @@ function registerIpc(): void {
       beginAutoTab: (id) => browserHost.beginAutoReview(id),
       endAutoTab: (id) => void browserHost.endAutoReview(id),
       changed: () => {
+        mobileWork.changed();
         win?.webContents.send('change:changed');
         if (projectPath) refreshNewChanges(projectPath);
       },
@@ -5537,6 +5551,7 @@ function registerIpc(): void {
   ipcMain.handle('mobile:confirm', () => mobileAct(() => mobileLink.confirm()));
   ipcMain.handle('mobile:remove', () => mobileAct(() => mobileLink.remove()));
   ipcMain.handle('mobile:setTotp', (_e, on: unknown) => mobileAct(() => mobileLink.setTotp(on === true)));
+  ipcMain.handle('mobile:setApprove', (_e, on: unknown) => mobileAct(() => mobileLink.setApprove(on === true)));
   ipcMain.handle('telemetry:get', () => telemetryView());
   ipcMain.handle('telemetry:set', (_e, optedIn: unknown, via: unknown) =>
     setTelemetryOptIn(optedIn === true, via === 'onboarding' ? 'onboarding' : 'settings'),
@@ -8524,7 +8539,58 @@ function noteChatForMobile(view: ChatView): void {
 /** 実行の終わりの知らせ（1 時間で片付ける） */
 let mobileRunEnd: { runId: string; passed: number; failed: number; at: number } | null = null;
 const mobileFail = (what: string) => (e: unknown) => sessionLog(`mobile answer (${what}) failed: ${e instanceof Error ? e.message : String(e)}`);
-function mobileCallSources(): MobileCallSource[] {
+/** 最後の実行で落ちたテスト（5 件まで。次の実行が終わると替わる） */
+let mobileFailed: FailedTests | null = null;
+function noteFailedForMobile(runId: string): void {
+  const p = currentProject();
+  const failed = runStat?.failed ?? [];
+  mobileFailed = p && failed.length
+    ? {
+        root: p.root, runId, at: Date.now(),
+        items: failed.slice(0, 5).map((caseId) => {
+          let reason = '';
+          try {
+            const step = p.readStepRecords(runId, caseId).find((r) => r.status === 'failed');
+            if (step) reason = [step.describe, step.error].filter(Boolean).join('\n').slice(0, 2000);
+          } catch {
+            // 記録が無い（始まる前に落ちた）
+          }
+          return { caseId, title: runStat?.titles.get(caseId) ?? caseId, reason };
+        }),
+      }
+    : null;
+}
+/** 変更の判断・落ちたテスト・CI の承認（#1440） */
+const mobileWork = new MobileWork({
+  root: () => currentProject()?.root ?? null,
+  verdicts: (root, past) => observeReviewStep?.phone.verdicts(root, past) ?? [],
+  record: (root, p, verdict, note) => {
+    if (!observeReviewStep) throw new Error(t('テスト先を開いていません'));
+    observeReviewStep.phone.record(root, p, verdict, note);
+  },
+  summary: (id) => observeReviewStep?.changes.summary(id) ?? Promise.resolve(null),
+  shrink: (image) => {
+    const img = nativeImage.createFromDataURL(image);
+    if (img.isEmpty()) return null;
+    const small = img.getSize().width > 800 ? img.resize({ width: 800, quality: 'good' }) : img;
+    return `data:image/jpeg;base64,${small.toJPEG(70).toString('base64')}`;
+  },
+  failed: () => mobileFailed,
+  fix: async (root, runId, item) => {
+    if (currentProject()?.root !== root) throw new Error(t('テスト先が変更されました'));
+    if (!currentAi()) throw new Error(NO_AI_CONNECTION);
+    // 固定の文と id だけにする。テストの名前（取り込んだリポジトリの作者が書ける）と止まった理由（ページの文が混ざる）は、AI が道具で記録として読む
+    const id = chats.create({}).id;
+    await chats.send(id, t('テスト {id} が落ちました。実行 {run} の記録を見て原因を調べ、直してください。', { id: item.caseId, run: runId }), []);
+  },
+  approvals: (root) => observeReviewStep?.phone.approvals(root) ?? Promise.resolve([]),
+  approve: async (root, id, allowDestroy) => {
+    if (!observeReviewStep) throw new Error(t('テスト先を開いていません'));
+    await observeReviewStep.phone.approve(root, id, allowDestroy);
+  },
+  log: (what, e) => mobileFail(what)(e),
+});
+function mobileCallSources(ctx: MobileCallContext): MobileCallSource[] {
   const out: MobileCallSource[] = [];
   const now = Date.now();
   for (const [chatId, q] of mobileAsks) {
@@ -8569,7 +8635,8 @@ function mobileCallSources(): MobileCallSource[] {
     const r = mobileRunEnd;
     out.push({ call: { id: mobileCallId('e', r.runId), kind: 'notice', title: t('実行が終わりました'), text: t('成功 {passed}・失敗 {failed}', { passed: r.passed, failed: r.failed }), at: r.at } });
   }
-  return out;
+  // 写真の付くものは後に置く（すぐ答えたい質問・入力を先に届ける）
+  return [...out, ...mobileWork.sources(ctx)];
 }
 let mobileDiscovery: { at: number; ok: Promise<boolean> } | undefined;
 const mobileServer = () => process.env.ECHO_SERVER_URL?.trim() || BUILTIN_SERVER_URL;

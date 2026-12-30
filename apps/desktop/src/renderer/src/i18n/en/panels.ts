@@ -416,6 +416,8 @@ export default {
   "断る": "Decline",
   "外す": "Remove",
   "認証アプリの鍵をスマホへ送る": "Send authenticator keys to the phone",
+  "スマホの鍵が替わりました": "The phone's key has changed",
+  "CI の承認をスマホで受ける": "Accept CI approvals from the phone",
   "スマホが受け取るのを待っています": "Waiting for the phone to pick it up",
   "スマホ版 echo で QR を読んでつなぐ。PC と同じ認証アプリの鍵がスマホに届く": "Scan the QR code with echo on your phone to connect. Your phone gets the same authenticator keys as this PC",
   "いまの画面に書き込んで Issue を書く": "Mark up the current screen and write an issue",

@@ -521,6 +521,9 @@ export default {
   "悪化": "Worse",
   "期待": "Expected",
   "判断: 想定どおり": "Judged: as expected",
+  "判断: 想定どおり（確かめた版は不明）": "Judged: as expected (version unknown)",
+  "判断: 問題あり（確かめた版は不明）": "Judged: problem (version unknown)",
+  "人の判断（確かめた版は不明）": "Human judgement (version unknown)",
   "判断: 問題あり": "Judged: problem",
   "想定どおり": "As expected",
   // CI の手動承認（#1332）

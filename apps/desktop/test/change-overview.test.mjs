@@ -185,6 +185,8 @@ test('前に人が画面を見て付けた最後の判断だけを返す（AI �
   assert.equal(humanVerdict(target('a', { results: [manual('expected'), { ...manual('expected'), method: 'ai' }] })), null);
   assert.equal(humanVerdict(target('a', { results: [manual('excluded')] })), null);
   assert.equal(humanVerdict(target('a')), null);
+  assert.deepEqual(humanVerdict(target('a', { results: [{ ...manual('judgement'), observed: 'expected' }] })), { state: 'expected', actual: '見た', at: '2026-12-07T00:00:00Z', unknownVersion: true }, 'スマホで付けた、版の分からない判断');
+  assert.equal(humanVerdict(target('a', { results: [manual('judgement')] })), null);
 });
 
 test('AI が画面で確かめたもの: 数と印、紙芝居は AI の手を枠に・人が挟んだ手は注記に・画は枠の番号で（#1271）', async () => {

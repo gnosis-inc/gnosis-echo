@@ -21,14 +21,24 @@ import { changeUrl, isReviewChange, parseReviewPr, rangeChangeUrl } from './gith
 import { summarizeChange } from './summary.ts';
 import { assessChange } from './assess.ts';
 import { ApprovalBoard } from './approval-board.ts';
+import type { Approval } from './approvals.ts';
 import { ChangeFlow, type ChangeFlowDeps } from './change-flow.ts';
 import { seeAway } from './away-watch.ts';
 import type { ChangeTrigger } from './changes.ts';
 import { readReviewChecklist, recordReviewCheck, saveReviewChecklist, suggestReviewChecks } from './checklist.ts';
+import { pendingVerdicts, type PastShots, type PendingVerdict } from './phone-verdict.ts';
 import { git, listRangeRefs, readReviewRange as readRangeFromGit } from './range.ts';
 import { readReleaseFlow, selectReleaseCandidate } from './flow.ts';
-import { onReviewSaved, listReviewRanges, readReviewRange, startReviewRange, listReviews, markReviewVersions, readReview, readReviewSettings, recordReviewResult, reviewFile, reviewsDir, saveReview, saveReviewBranch, startReview, validateReviewEnvironment } from './store.ts';
+import { onReviewSaved, listReviewRanges, readReviewRange, startReviewRange, listReviews, markReviewVersions, readReview, readReviewSettings, recordReviewResult, recordSeenVerdict, reviewFile, reviewsDir, saveReview, saveReviewBranch, startReview, validateReviewEnvironment } from './store.ts';
 import type { ReviewCandidateFilter, ReviewAutoOptions, ReviewCheck, ReviewGuidePreview, ReviewCheckCandidate, ReviewCheckItem, ReviewCheckOutcome, ReviewChecklistKey, ReviewEnvironment, ReviewMarkPr, ReviewPr, ReviewResult, ReviewRun, ReviewSettings, ReviewTarget, ReviewRelatedDecision, ReviewRelatedRef } from './types.ts';
+
+/** スマホ（#1440）から使う口。画面の IPC と同じ保存・同じ承認の道を通る */
+export type PhoneReview = {
+  verdicts: (root: string, past: PastShots) => PendingVerdict[];
+  record: (root: string, p: PendingVerdict, verdict: 'expected' | 'different', note: string) => void;
+  approvals: (root: string) => Promise<Approval[]>;
+  approve: (root: string, id: number, allowDestroy: boolean) => Promise<unknown>;
+};
 
 export function registerReviewIpc(deps: {
   /** read / act はタブの id を指す（人が別のタブを見ていても、PR の確認のタブだけを読む・操作する #733） */
@@ -62,7 +72,7 @@ export function registerReviewIpc(deps: {
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
   changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: () => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void };
-}): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow } {
+}): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow; phone: PhoneReview } {
   const handle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
     if (!deps.authorized(event)) throw new Error(t('この画面からレビューを操作できません'));
     if (automatic.busy && ['review:open', 'review:start', 'review:latest', 'review:capture', 'review:result', 'review:hypotheses', 'review:hypothesisResult', 'review:end', 'review:trash'].includes(name)) throw new Error(t('別の AI 操作またはテストが実行中です'));
@@ -529,10 +539,25 @@ export function registerReviewIpc(deps: {
     if (flowTimer) return;
     flowTimer = setTimeout(() => { flowTimer = null; deps.flowChanged(); }, 300);
   });
+  const phone: PhoneReview = {
+    verdicts: (root, past) => pendingVerdicts(root, past, (id) => automatic.owns(id) || turns.waiting(id)),
+    record: (root, p, verdict, note) => {
+      if (root !== deps.root()) throw new Error(t('テスト先が変更されました'));
+      if (automatic.owns(p.runId) || turns.waiting(p.runId)) throw new Error(t('別の AI 操作またはテストが実行中です'));
+      saveReview(root, recordSeenVerdict(readReview(root, p.runId), p.targetId, p.resultAt, verdict, note, deps.actor()));
+      changes.see(p.changeId, p.targetId, true);
+    },
+    approvals: async (root) => {
+      const view = await approvals.list(root);
+      if (view.error) throw new Error(view.error);
+      return view.supported ? view.items : [];
+    },
+    approve: (root, id, allowDestroy) => approvals.approve(root, id, allowDestroy),
+  };
   // tabId = 手が起きたタブ。AI の確認中は見えていない PR の確認のタブの手も、人がそのタブで挟んだ手も記録に入れる
   return Object.assign((step: Step, state: BrowserState, tabId?: string) => {
     if (active && active.epoch === deps.epoch() && active.root === deps.root() && (tabId ? tabId === active.tab : state.tabs.some((tab) => tab.active && tab.id === active?.tab)) && active.history.length < 1000) {
       active.history.push({ action: step.action, describe: step.describe.slice(0, 4000) });
     }
-  }, { busy: () => automatic.busy, stop: () => automatic.stop(), guide: guides.external.bind(guides), changes });
+  }, { busy: () => automatic.busy, stop: () => automatic.stop(), guide: guides.external.bind(guides), changes, phone });
 }
