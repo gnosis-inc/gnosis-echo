@@ -4628,23 +4628,27 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       )}
       <header>
         {(OS !== 'mac' || window.echo.windowMenu) && <AppMenu />}
-        {OS === 'mac' && (
-          <span className="hd-info" title={[titlebar.name, titlebar.branch, titlebar.sync].filter(Boolean).join(' · ')}>
-            {titlebar.name && <span className="hd-name">{titlebar.name}</span>}
-            {titlebar.branch && (
-              <span className="hd-branch">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                  <circle cx="6" cy="5" r="2.5" />
-                  <circle cx="6" cy="19" r="2.5" />
-                  <circle cx="18" cy="7" r="2.5" />
-                  <path d="M6 7.5v9M18 9.5c0 5-6 4-11.5 7" />
-                </svg>
-                <span className="hd-branch-name">{titlebar.branch}</span>
-                {titlebar.sync && <span className="hd-sync">{titlebar.sync}</span>}
-              </span>
-            )}
-          </span>
-        )}
+        {/* 更新は「どのアプリか」の側（左）に置く。右の Issue の隣に出すと、出た瞬間に Issue の位置がずれて押し間違える */}
+        <div className="hd-left">
+          {OS === 'mac' && (
+            <span className="hd-info" title={[titlebar.name, titlebar.branch, titlebar.sync].filter(Boolean).join(' · ')}>
+              {titlebar.name && <span className="hd-name">{titlebar.name}</span>}
+              {titlebar.branch && (
+                <span className="hd-branch">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <circle cx="6" cy="5" r="2.5" />
+                    <circle cx="6" cy="19" r="2.5" />
+                    <circle cx="18" cy="7" r="2.5" />
+                    <path d="M6 7.5v9M18 9.5c0 5-6 4-11.5 7" />
+                  </svg>
+                  <span className="hd-branch-name">{titlebar.branch}</span>
+                  {titlebar.sync && <span className="hd-sync">{titlebar.sync}</span>}
+                </span>
+              )}
+            </span>
+          )}
+          <UpdateNotice />
+        </div>
         {/* 操作は OS のメニューバー（ファイル → …）に置く。ここは Zed / VS Code の
             タイトルバーと同じく、どこにいるかを示す帯。例外は中央の検索ボタンで、
             キーを知らなくても ⌘K パレットに辿り着けるようにする */}
@@ -4698,7 +4702,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             </button>
           </>
         )}
-        <UpdateNotice />
       </header>
       {issueShot && (
         <div className="issue-screen-place" style={{ top: issueShot.top }}>

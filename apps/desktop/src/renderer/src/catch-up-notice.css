@@ -9,10 +9,6 @@
   gap: 6px;
   -webkit-app-region: no-drag;
 }
-/* 更新のお知らせと並ぶときは、右寄せの空きをこちらだけが持つ */
-.cu-wrap + .upd-wrap {
-  margin-left: 0;
-}
 .cu-pill {
   height: 22px;
   padding: 0 10px;
