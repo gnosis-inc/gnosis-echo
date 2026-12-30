@@ -76,6 +76,52 @@ test('始めに見えていたものが消えるのを待つ確認では、一�
   });
 });
 
+// 一覧の無い小さな画面（知らせの帯など）で、見た直後に出たもの（#1720）。1 回目の確認だけ「まだ無い」に見せて、必ずその順にする
+const appearsAfterFirstLook = (page, hideAfterMs) =>
+  page.evaluate((ms) => {
+    document.body.innerHTML = '<div id="band" style="display:none">ログインしています</div>';
+    window.showBand = () => {
+      band.style.display = '';
+      if (ms) setTimeout(() => (band.style.display = 'none'), ms);
+    };
+  }, hideAfterMs);
+const lateBand = (page) => {
+  const real = page.locator.bind(page);
+  page.locator = (...args) => {
+    const locator = real(...args);
+    const first = locator.first.bind(locator);
+    locator.first = () => {
+      const it = first();
+      const isVisible = it.isVisible.bind(it);
+      let looks = 0;
+      it.isVisible = async () => {
+        const seen = await isVisible();
+        if (++looks === 1) await page.evaluate(() => window.showBand());
+        return seen;
+      };
+      return it;
+    };
+    return locator;
+  };
+};
+
+test('一覧を送っていないのに出てきたものは、「一覧の続き」と言わずに消えるのを待つ', async () => {
+  await withPage(0, async (page) => {
+    await appearsAfterFirstLook(page, 500);
+    lateBand(page);
+    await run(page, { action: 'expectHidden', selector: '#band' }, 5000);
+    assert.equal(await page.evaluate(() => band.style.display), 'none');
+  });
+  // 消えなければ、上限まで待ってから失敗する
+  await withPage(0, async (page) => {
+    await appearsAfterFirstLook(page, 0);
+    lateBand(page);
+    const t0 = Date.now();
+    await assert.rejects(run(page, { action: 'expectHidden', selector: '#band' }, 1500));
+    assert.ok(Date.now() - t0 >= 1300);
+  });
+});
+
 test('見つからなければ上限で失敗する', async () => {
   await withPage(40, async (page) => {
     await assert.rejects(run(page, { action: 'expectVisible', text: '行 999', exact: true }, 3000), /見えませんでした/);

@@ -26,14 +26,13 @@
 //            /logout-mfa は外してからコードの画面へ（切れたセッションのコードの画面。少ししてログイン画面へ戻る）
 //   /members  メールアドレスだけの画面（パスワード管理ソフト向けの隠しのパスワード欄つき。Clerk と同じ形）→ /members/step2 でパスワード → /home。
 //             隠しの欄にもパスワードが入って送られたら、そのまま /home（Clerk がメールアドレスとパスワードを一度に受け取るのと同じ）。
-//             /members/home は会員だけの画面（ログインしていなければ /members に戻す。テスト先の URL にして、組み立ての最初の画面でログインが要るようにする。tests/chat-build-account.yaml #1674）
 //             /members/logout で外れて /members に戻る（/login に戻すと、そちらのログイン画面で保存したログインが先に動く）
 //   /members/password-only  同じ会員のパスワードだけの画面（ユーザー名の欄が無い）。ここでログインすると、ユーザー名の無い保存したログインができる
 //             （メールアドレスの画面を拾えなかった前の版の保存と同じ形。tests/auto-login-borrow-user.yaml）
 //   /members/expire  ログインを外すだけのページ（ログイン画面へは移らない。保存したログインが切れた状態を作る。tests/build-item-account.yaml）
 //   http://localhost:4390/  トップが会員のページのサイト（ログインしていなければ /members へ。組み立てはテスト先のトップから始まるので、
 //             始めたところでログインが要るテスト先になる）。会話の AI のモデル fixture-account は、アカウント admin の項目を 1 件計画し、
-//             組み立てでは、始まったアカウントと画面を理由に書いて保留にする（tests/build-item-account.yaml）
+//             組み立てでは、始まったアカウントと画面を理由に書いて保留にする（tests/build-item-account.yaml。tests/chat-build-account.yaml もこのサイトをテスト先にする）
 import { createECDH, createHash, createHmac, createPrivateKey } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
@@ -347,7 +346,6 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
       return send(res, 200, MFA());
     }
     if (path === '/home') return c.session === 'ok' ? send(res, 200, WELCOME) : go(res, '/login');
-    if (path === '/members/home') return c.session === 'ok' ? send(res, 200, WELCOME) : go(res, '/members');
     if (path === '/members/expire') return send(res, 200, page('ログインを切りました', ''), { 'set-cookie': ['session=; Path=/; Max-Age=0', 'member=; Path=/; Max-Age=0'] });
     if (path === '/members/logout') return go(res, '/members', { 'set-cookie': ['session=; Path=/; Max-Age=0', 'member=; Path=/; Max-Age=0'] });
     if (path === '/logout') return go(res, '/login', { 'set-cookie': ['session=; Path=/; Max-Age=0', 'step=; Path=/; Max-Age=0'] });

@@ -637,6 +637,11 @@ export async function execWebStep(
         return undefined;
       }
       const seen = await readToEnd(page, () => locator.isVisible(), deadline);
+      // 見た直後に出たもの（遅れて出た帯・読み込み中）は、始めに見えていたものと同じく消えるのを待つ
+      if (seen === 'appeared') {
+        await locator.waitFor({ state: 'hidden', timeout: Math.max(1, deadline - Date.now()) });
+        return undefined;
+      }
       if (seen === 'found') throw new Error(t('一覧を下まで読み込むと「{target}」が出てきました', { target: describeTarget(step) }));
       if (seen === 'unfinished') {
         throw new Error(

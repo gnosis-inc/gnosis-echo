@@ -39,7 +39,7 @@ nodes:
       - action: fill
         describe: ログインの要る会員の画面をテスト先にする
         selector: .add-url
-        value: http://127.0.0.1:4390/members/home
+        value: http://localhost:4390/
       - action: click
         describe: テスト先を作る
         role: button
@@ -148,24 +148,24 @@ nodes:
         selector: .accounts .acc:has(.acc-label:text-is("管理者")) button:text-is("先にログイン…")
       - action: fill
         describe: メールアドレスを入れる
-        page: 127.0.0.1:4390/members
+        page: localhost:4390/members
         role: textbox
         name: メールアドレス
         value: tester
       - action: click
         describe: 続けるを押す
-        page: 127.0.0.1:4390/members
+        page: localhost:4390/members
         role: button
         name: 続ける
         exact: true
       - action: fill
         describe: パスワードを入れる
-        page: 127.0.0.1:4390/members/step2
+        page: localhost:4390/members/step2
         selector: input[type=password]
         value: kiwi-7351-tree
       - action: click
         describe: ログインを押す
-        page: 127.0.0.1:4390/members/step2
+        page: localhost:4390/members/step2
         role: button
         name: ログイン
         exact: true
@@ -248,9 +248,9 @@ nodes:
           selector: .job-presence
           text: AI の応答待ち
         - action: expectVisible
-          describe: 仕事のブラウザは、何も入れなくても管理者でログインできている
-          page: 127.0.0.1:4390/members/home
-          text: tester でログインしています
+          describe: 仕事のブラウザは、何も入れなくても管理者でログインできている（ログインした人だけの「ようこそ」が開いている）
+          selector: .bside-group:has(.bside-group-kind:text-is("仕事")) .bside-group-tabs
+            .bside-tab-title:text-is("ようこそ")
         - action: expectVisible
           describe: ログインは管理者に保存された
           page: about:blank#echo-tools
