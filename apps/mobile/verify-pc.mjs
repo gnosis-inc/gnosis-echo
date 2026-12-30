@@ -131,9 +131,9 @@ try {
       assert.deepEqual(await open(main, 'phone.json', blobs.get(`mobile/${main.box}/phone.json`).data), { v: 1, name: 'テストの iPhone' });
       assert.equal(await page.textContent('.pc header h2'), '仕事の Mac');
       assert.equal(await page.textContent('.pc article h2'), 'GitHub');
-      assert.equal(await page.textContent('.pc article > small'), 'me@example.com');
-      await page.waitForFunction(() => /^あと \d+ 秒$/.test(document.querySelector('.pc article > div:last-child small').textContent));
-      assert.equal(await page.locator('.pc article').getByText('削除').count(), 0);
+      assert.equal(await page.textContent('.pc .key .who small'), 'me@example.com');
+      await page.waitForFunction(() => /^\d+$/.test(document.querySelector('.pc .key .left').textContent));
+      assert.equal(await page.locator('.pc .key .edit').count(), 0);
       await page.screenshot({ path: '../../docs/screenshots/1439/' + engine.name() + '-pc.png' });
 
       // PC の呼び出し（#1439 の ②④）: PC が calls/ に置いたものが出て、答えると answers/<id>.json に置かれる

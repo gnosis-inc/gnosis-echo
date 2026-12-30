@@ -20,7 +20,9 @@ function show(id) {
   generation++;
   if (id === 'home') {
     el('empty').hidden = vault.items.length + vault.pcs.length > 0;
+    el('search').value = '';
     updates = vault.items.map(item => card(item, el('list')));
+    filter();
     timer = setInterval(() => updates.forEach(update => update()), 500);
     const current = generation;
     refreshPcs(current);
@@ -79,6 +81,7 @@ async function refreshPcs(current) {
       updates = updates.filter(u => !view.updates.includes(u));
       view.updates = items.map(item => card(item, view.list, entry.pc));
       updates.push(...view.updates);
+      filter();
     } catch (e) {
       if (current !== generation) return;
       if (e instanceof Gone) {
@@ -247,52 +250,108 @@ async function change({ items, pcs }) {
     if (vault === active) el('home').inert = el('register').inert = el('connect').inert = false;
   }
 }
+// ---- 鍵の一覧: ほかの認証アプリと同じく、行を押すとコピー・残り 5 秒からは次のコードも出す ----
+const MARKS = ['#195ac7', '#147866', '#9a4dc4', '#c2551b', '#a3366b', '#3d6b8f'];
+function mark(site) {
+  let h = 0;
+  for (const c of site) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return MARKS[h % MARKS.length];
+}
+const spaced = value => value.slice(0, 3) + ' ' + value.slice(3);
 function card(item, list, from) {
   const row = document.createElement('article');
-  row.innerHTML = '<h2></h2><small></small><div><output></output><button>コピー</button></div><progress></progress><div><small></small><button>削除</button></div>';
-  const [copy, remove] = row.querySelectorAll('button');
+  row.className = 'key';
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+  row.innerHTML = '<span class="mark"></span><div class="who"><h2></h2><small></small></div><div class="nums"><output></output><small class="next"></small></div><span class="left"></span>';
+  const site = item.site || '?';
+  row.querySelector('.mark').textContent = [...site][0].toUpperCase();
+  row.querySelector('.mark').style.background = mark(site);
   row.querySelector('h2').textContent = item.site;
-  row.querySelector('small').textContent = item.user;
-  // PC から届いた鍵は PC の echo で消す（ここで消しても次に読むと戻る）
-  if (from !== undefined) remove.remove();
+  row.querySelector('.who small').textContent = item.user;
+  row.dataset.q = (item.site + ' ' + item.user).toLowerCase();
+  row.setAttribute('aria-label', item.site + ' ' + item.user + ' のコードをコピー');
   const output = row.querySelector('output');
-  const meter = row.querySelector('progress');
-  meter.max = item.period;
-  remove.onclick = () => {
-    if (window.confirm(item.site + ' ' + item.user + ' をこの端末から削除しますか？ 復旧方法を確認してください。')) {
-      change({ items: vault.items.filter(i => i !== item), pcs: vault.pcs });
-    }
-  };
-  let step;
-  copy.onclick = async () => {
-    if (step !== Math.floor(Date.now() / 1000 / item.period)) return say('更新後にもう一度押してください。');
+  const next = row.querySelector('.next');
+  const left = row.querySelector('.left');
+  let step, now = '', then = '', copiedUntil = 0;
+  // 自分で足した鍵は名前を変えたり消したりできる。PC から届いた鍵は PC の echo で変える（ここで変えても次に読むと戻る）
+  if (from === undefined) {
+    const edit = document.createElement('button');
+    edit.className = 'edit';
+    edit.textContent = '編集';
+    edit.onclick = e => { e.stopPropagation(); editor(item, row); };
+    row.append(edit);
+  }
+  async function copy() {
+    // 押した時のコードを渡す。切り替わった直後でも、先に作っておいた次のコードを使う（コードを作るのを待つとコピーが拒まれる端末がある）
+    const s = Math.floor(Date.now() / 1000 / item.period);
+    const value = s === step ? now : s === step + 1 ? then : '';
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(output.textContent.replace(' ', ''));
-      if (row.isConnected) copy.textContent = 'コピー済';
-      setTimeout(() => copy.textContent = 'コピー', 1500);
+      await navigator.clipboard.writeText(value);
+      copiedUntil = Date.now() + 1500;
+      update();
     } catch { say('コードを長押ししてコピーしてください。'); }
-  };
+  }
+  row.onclick = e => { if (e.target === row || !e.target.closest('button')) copy(); };
+  row.onkeydown = e => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); copy(); } };
   list.append(row);
   async function update() {
-    const now = Date.now();
-    const next = Math.floor(now / 1000 / item.period);
-    const left = item.period - Math.floor(now / 1000) % item.period;
-    meter.value = left;
-    row.querySelector(':scope > div:last-child small').textContent = 'あと ' + left + ' 秒';
-    if (next === step) return;
-    output.textContent = '';
-    copy.disabled = true;
+    const t = Date.now();
+    const s = Math.floor(t / 1000 / item.period);
+    const rest = item.period - Math.floor(t / 1000) % item.period;
+    left.textContent = rest;
+    left.style.setProperty('--p', rest / item.period);
+    row.classList.toggle('soon', rest <= 5);
+    next.textContent = t < copiedUntil ? 'コピーしました' : rest <= 5 && then ? '次 ' + spaced(then) : '';
+    if (s === step) return;
     try {
-      const value = await code(item, now);
-      if (Math.floor(Date.now() / 1000 / item.period) !== next) return;
-      output.textContent = value.slice(0, 3) + ' ' + value.slice(3);
-      step = next;
-      copy.disabled = false;
+      const [a, b] = await Promise.all([code(item, t), code(item, t + item.period * 1000)]);
+      if (Math.floor(Date.now() / 1000 / item.period) !== s) return;
+      step = s; now = a; then = b;
+      output.textContent = spaced(a);
+      update();
     } catch { say('コードを作れません。設定キーを確認してください。'); }
   }
   update();
   return update;
 }
+function editor(item, row) {
+  const form = document.createElement('form');
+  form.className = 'editor';
+  form.autocomplete = 'off';
+  form.innerHTML = '<label>サービス名<input required></label><label>ログイン ID<input autocapitalize="none"></label><button class="primary">保存</button><button type="button">削除</button><button type="button">やめる</button>';
+  const [site, user] = form.querySelectorAll('input');
+  const [, remove, cancel] = form.querySelectorAll('button');
+  site.value = item.site;
+  user.value = item.user;
+  row.hidden = true;
+  row.after(form);
+  site.focus();
+  cancel.onclick = () => { form.remove(); row.hidden = false; };
+  remove.onclick = () => {
+    if (window.confirm(item.site + ' ' + item.user + ' をこの端末から削除しますか？ 復旧方法を確認してください。')) {
+      change({ items: vault.items.filter(i => i !== item), pcs: vault.pcs });
+    }
+  };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const changed = { ...item, site: site.value.trim(), user: user.value.trim() };
+    if (!changed.site) return say('サービス名を入力してください。');
+    if (vault.items.some(i => i !== item && i.site === changed.site && i.user === changed.user)) return say('同じサービスと ID が登録済みです。');
+    change({ items: vault.items.map(i => i === item ? changed : i), pcs: vault.pcs });
+  };
+}
+/** 5 件からは検索欄を出し、サービス名・ID で絞る */
+function filter() {
+  const rows = document.querySelectorAll('#home article.key');
+  const search = el('search');
+  search.hidden = rows.length < 5;
+  const q = search.hidden ? '' : search.value.trim().toLowerCase();
+  for (const row of rows) row.classList.toggle('out', !!q && !row.dataset.q.includes(q));
+}
+el('search').oninput = filter;
 
 el('add').onclick = () => show('register');
 el('cancel').onclick = () => show('home');
