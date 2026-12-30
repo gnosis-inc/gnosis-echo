@@ -1577,7 +1577,6 @@ async function reloadTargetIcon(): Promise<string | undefined> {
  */
 /** AI の作業の種類ごとの、アイコンの説明での呼び方（言語を替えたら次から替わるよう、その都度引く） */
 const aiDoing = (kind: AiBrowserKind): string => ({
-  explore: t('遷移図を作っています'),
   import: t('遷移図に移しています'),
   run: t('テストを実行しています'),
   job: t('テストを作っています'),
@@ -3665,7 +3664,7 @@ function chatsDirAll(): string {
 }
 
 /** 遷移図（対象の画面と手）の探検。結果は共有の model/ と手元の _local/model/ に書く */
-// AI が裏で動かしているブラウザ（探検・仕事・確かめ・画面読み・移し替え・実行）を echo-browser の左の欄「AI」へ
+// AI が裏で動かしているブラウザ（仕事・確かめ・画面読み・移し替え・実行）を echo-browser の左の欄「AI」へ
 listenTouch((tab, point, press) => void panes.allHosts().some((h) => h.aiTouched(tab, point, press)));
 aiBrowsers.onChange = (views) => {
   win?.webContents.send('ai:changed', views);

@@ -11,7 +11,8 @@ import { t, tc } from '../i18n.ts';
  * electron に依存しない。
  */
 
-export type AiBrowserKind = 'explore' | 'job' | 'check' | 'look' | 'import' | 'run';
+/** 遷移図を作る探検は裏の作業なので、ここには載せない（#1669） */
+export type AiBrowserKind = 'job' | 'check' | 'look' | 'import' | 'run';
 
 /** 結果の色分け: new = 新しく見つけた / ok = 通った / fail = 止まった / skip = 飛ばした / same = 変わらなかった */
 export type AiOpKind = 'new' | 'known' | 'ok' | 'fail' | 'skip' | 'same';

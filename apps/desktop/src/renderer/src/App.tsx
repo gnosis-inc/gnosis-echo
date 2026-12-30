@@ -1525,7 +1525,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
               (p.message ? t('。{message}', { message: p.message }) : ''),
           });
         } else if (p.status === 'error') setMapNotice({ root, error: true, text: p.message ?? t('探検に失敗しました') });
-        else if (p.status === 'login' && p.message) setMapNotice({ root, error: false, text: p.message });
+        else if ((p.status === 'login' || p.status === 'stopped') && p.message) setMapNotice({ root, error: false, text: p.message });
       }),
     [],
   );
@@ -3350,7 +3350,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   })();
   /** AI の欄の行を止める口（会話の画面読みは止めるものが無い） */
   const aiStopOf = (v: AiBrowserView): (() => void) | null => {
-    if (v.kind === 'explore' || v.kind === 'import') return () => void window.echo.mapCancel();
+    if (v.kind === 'import') return () => void window.echo.mapCancel();
     if ((v.kind === 'job' || v.kind === 'check') && v.jobId) {
       const id = v.jobId;
       return () => void window.echo.jobStop(id);
@@ -3386,7 +3386,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     return {
       id: v.id,
       kind: AI_KIND_LABEL[v.kind],
-      title: v.kind === 'explore' ? t('遷移図を作る') : v.title,
+      title: v.title,
       running: v.running,
       waiting: v.waiting,
       now: o ? (o.result ? `${o.label} → ${o.result}` : o.label) : '',
@@ -4076,15 +4076,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       frequent: true,
       disabled: busy,
       run: openAiCreate,
-    }),
-    op({
-      id: 'op:map-explore',
-      title: mapHere ? t('対象の探検を止める') : t('対象を探検して遷移図を作り直す'),
-      keywords: ['map', 'model', 'explore', '探検', '地図', '遷移図', '画面', '遷移'],
-      run: () => {
-        if (mapHere) void window.echo.mapCancel();
-        else window.echo.mapExplore(defaultPick()).catch((e: unknown) => setUiError(stripIpcError(e)));
-      },
     }),
     op({
       id: 'op:map',
@@ -5041,7 +5032,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
           {runBarView()}
 
-          {mapNotice && mapNotice.root === project?.path && (
+          {/* 探検は裏の作業なので、遷移図を開いているときだけ知らせる（#1669） */}
+          {showingMap && mapNotice && mapNotice.root === project?.path && (
             <div className={mapNotice.error ? 'uierror' : 'notice'} onClick={() => setMapNotice(null)}>
               {mapNotice.text}{t('（クリックで閉じる）')}
             </div>
@@ -5074,7 +5066,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             ) : aiShownView ? (
               <AiBrowserPane
                 view={aiShownView}
-                accountLabel={aiShownView.account && aiShownView.kind !== 'explore' ? (accounts.find((a) => a.id === aiShownView.account)?.label ?? aiShownView.account) : aiShownView.kind === 'explore' ? (accounts.find((a) => a.id === aiShownView.account)?.label ?? null) : null}
+                accountLabel={aiShownView.account ? (accounts.find((a) => a.id === aiShownView.account)?.label ?? aiShownView.account) : null}
                 onStop={aiStopOf(aiShownView)}
                 onClear={() => void window.echo.aiClear(aiShownView.id)}
               />

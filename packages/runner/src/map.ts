@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from 'playwright';
 import {
+  MAP_GRACE_MS,
   fingerprintSource,
   isUnsafeControl,
   screenFingerprint,
@@ -70,11 +71,16 @@ export async function mapSite({ config, emit, storageState, maxDepth = 2, budget
   let partial = false;
 
   const progress = () => emit({ type: 'map:progress', states: states.size, edges, queued: queue.length, elapsedMs: elapsed() });
-  // 見張り: ブラウザが固まっても、上限 + 1 分で途中までの地図を返して終わる
+  let doneSent = false;
+  const done = (partial: boolean, loginWall = false) => {
+    doneSent = true;
+    emit({ type: 'map:done', partial, loginWall, elapsedMs: elapsed() });
+  };
+  // 見張り: ブラウザが固まっても、上限 + 猶予で途中までの地図を返して終わる（後片付けで固まったときも）
   const watchdog = setTimeout(() => {
-    emit({ type: 'map:done', partial: true, loginWall: false, elapsedMs: elapsed() });
+    if (!doneSent) done(true);
     process.exit(0);
-  }, budgetMs + 60_000);
+  }, budgetMs + MAP_GRACE_MS);
   watchdog.unref();
 
   let context: BrowserContext | undefined;
@@ -120,11 +126,11 @@ export async function mapSite({ config, emit, storageState, maxDepth = 2, budget
       await toRoot();
     } catch (e) {
       emit({ type: 'log', message: t('起点の画面へ行けませんでした: {error}', { error: String(e) }) });
-      emit({ type: 'map:done', partial: true, loginWall: false, elapsedMs: elapsed() });
+      done(true);
       return;
     }
     if (await isLoginWall(page, baseUrl, storageState)) {
-      emit({ type: 'map:done', partial: false, loginWall: true, elapsedMs: elapsed() });
+      done(false, true);
       return;
     }
 
@@ -277,13 +283,14 @@ export async function mapSite({ config, emit, storageState, maxDepth = 2, budget
       // この状態の候補を試し終えた（閉じて開き直す途中で切れたら complete ではない）
       emit({ type: 'map:expanded', stateId: from.id, complete: complete && !page.isClosed() });
     }
-    if (queue.length > 0) partial = true;
-    emit({ type: 'map:done', partial, loginWall: false, elapsedMs: elapsed() });
+    // 止められて最後の画面を試し終えていないときも、途中まで
+    if (queue.length > 0 || gone()) partial = true;
+    done(partial);
   } finally {
-    clearTimeout(watchdog);
     // 閉じる前に、いまのログイン状態を保存へ書き戻す（探検がテナントの選択などでセッションの中身を変えていても、次に開くブラウザが続きから始まる）
     if (context) await saveStateBack({ context, loaded, isWall: (p) => isLoginWall(p, baseUrl, storageState), log: (message) => emit({ type: 'log', message }) });
     await browser?.close().catch(() => undefined);
+    clearTimeout(watchdog);
   }
 }
 

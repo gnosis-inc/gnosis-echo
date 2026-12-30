@@ -154,7 +154,6 @@ export default {
   '右': 'Right',
 
   // AI のブラウザ（AiBrowserPane）
-  '探検': 'Explore',
   '仕事': 'Job',
   '確かめ': 'Verify',
   '画面を読む': 'Read Page',

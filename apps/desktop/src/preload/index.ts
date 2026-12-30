@@ -589,7 +589,7 @@ const api = {
   mapStatus: () => ipcRenderer.invoke('map:status'),
   mapExplore: (accountId: string) => ipcRenderer.invoke('map:explore', accountId),
   mapCancel: () => ipcRenderer.invoke('map:cancel'),
-  /** AI が裏で動かしているブラウザ（探検・仕事・確かめ・画面読み・移し替え・実行）。echo-browser の左の欄「AI」 */
+  /** AI が裏で動かしているブラウザ（仕事・確かめ・画面読み・移し替え・実行）。echo-browser の左の欄「AI」 */
   aiList: (): Promise<AiBrowserView[]> => ipcRenderer.invoke('ai:list'),
   /** 見ている間だけその行の画面を映す */
   aiWatch: (id: string, on: boolean) => ipcRenderer.invoke('ai:watch', id, on),

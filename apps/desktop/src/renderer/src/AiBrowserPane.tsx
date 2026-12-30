@@ -5,7 +5,6 @@ import { t } from './lib/i18n.js';
 
 /** 種類の名前（左の欄の行と頭に添える） */
 export const AI_KIND_LABEL: Record<AiBrowserKind, string> = {
-  explore: t('探検'),
   job: t('仕事'),
   check: t('確かめ'),
   look: t('画面を読む'),
@@ -14,7 +13,7 @@ export const AI_KIND_LABEL: Record<AiBrowserKind, string> = {
 };
 
 /**
- * echo-browser の左の欄「AI」で選んだ、AI が裏で動かしているブラウザ（探検・仕事・確かめ・画面読み・移し替え・実行）を映す。
+ * echo-browser の左の欄「AI」で選んだ、AI が裏で動かしているブラウザ（仕事・確かめ・画面読み・移し替え・実行）を映す。
  *
  * - ページは AI のもの。人は見るだけで、ここからは操作しない（相談中の仕事は App が相談の画面に替える）
  * - 映すのはこれを出している間だけ（ai:watch）。操作の列はずっと届いている。終わったら最後のコマのまま

@@ -383,3 +383,6 @@ export function addStateToMap(map: SiteMap, state: SiteMapState): boolean {
 export function screenFingerprint(source: string): string {
   return createHash('sha1').update(source).digest('hex').slice(0, 16);
 }
+
+/** 探検の時間の上限を過ぎても終わらないとき、途中までを返して自分で終わるまでの猶予（ランナーの見張り）。アプリはこの後に強制で止める */
+export const MAP_GRACE_MS = 60_000;

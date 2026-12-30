@@ -496,7 +496,6 @@ export default {
   "準備する": "Prepare",
   "準備を確かめている間に状況が変わりました。もう一度押してください": "Things changed while confirming. Press it again",
   // 左の帯のテスト先アイコン: AI がそこでしていること
-  '遷移図を作っています': 'Building the transition map',
   '遷移図に移しています': 'Moving into the transition map',
   'テストを実行しています': 'Running tests',
   'テストを作っています': 'Writing tests',
