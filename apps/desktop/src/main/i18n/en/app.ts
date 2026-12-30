@@ -284,6 +284,7 @@ export default {
   "キャッシュを使わずに再読み込み": "Reload Without Cache",
   "このサイトのデータを消せませんでした: {error}": "Could not clear this site's data: {error}",
   "URL をコピー": "Copy URL",
+  "Issue を書く": "Write an Issue",
   "新しいフォルダ": "New Folder",
   "名前を変える": "Rename",
   "フォルダだけ消す": "Delete Folder Only",

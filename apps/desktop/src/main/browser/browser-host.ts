@@ -2199,6 +2199,11 @@ export class BrowserHost {
     return wc && !wc.isDestroyed() ? wc : null;
   }
 
+  /** 見えているタブを AI・テストの実行が動かしているか */
+  drivenByAi(): boolean {
+    return Boolean(this.active?.ai);
+  }
+
   /** 開発者ツール: 右の欄「開発者ツール」に出す（at はページの「検証」で選ぶ要素の場所） */
   openDevTools(at?: { x: number; y: number }): void {
     if (this.pageContents()) this.deps.onDevTools?.(this, at);

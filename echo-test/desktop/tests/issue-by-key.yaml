@@ -1,0 +1,87 @@
+id: issue-by-key
+title: ⇧⌘S で Issue を書く画面を開く
+purpose: 焦点が echo の入力欄にあってもページにあっても、⇧⌘S（Windows・Linux は
+  Ctrl+Shift+S）で、いまのページの写しに書き込む画面が開く
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: key
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: メニューのあるページの URL を入れる
+        role: textbox
+        name: URL
+        value: data:text/html;charset=utf-8,<title>メニューのページ</title><button
+          onclick="document.getElementById('m').hidden=false">設定</button><ul
+          id=m hidden><li>アカウント</li></ul>
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: press
+        describe: URL 欄で ⇧⌘S（Windows・Linux は Ctrl+Shift+S）を押す
+        role: textbox
+        name: URL
+        key: ControlOrMeta+Shift+S
+  - id: shown
+    after:
+      - key
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 書く画面の題の欄が出ている
+          role: textbox
+          name: 題
+      causedBy: key
+  - id: page-key
+    after:
+      - shown
+    steps:
+      - action: click
+        describe: 書く画面を閉じる
+        role: button
+        name: 閉じる
+        exact: true
+      - action: click
+        describe: ページのメニューを開く
+        page: data:text/html
+        role: button
+        name: 設定
+      - action: press
+        describe: ページの上で ⇧⌘S を押す
+        page: data:text/html
+        key: ControlOrMeta+Shift+S
+  - id: shown-from-page
+    after:
+      - page-key
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 書く画面の題の欄が出ている
+          role: textbox
+          name: 題
+      causedBy: page-key
