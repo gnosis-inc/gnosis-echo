@@ -28,7 +28,7 @@ import {
   type ControlLoginResult,
   type ControlTotpResult,
 } from '@gnosis-echo/core';
-import { runAgentLoop, type AgentLoopResult, type AgentTool, type TraceEntry } from '../ai/ai-agent.ts';
+import { runAgentLoop, type AgentLoopResult, type AgentTool, type TraceEntry } from '@gnosis-echo/ai';
 import type { AiProvider } from '@gnosis-echo/ai';
 import { RESEARCH_TOOLS, runResearchToolWithExcerpt, type ResearchExcerpt } from '../ai/ai.ts';
 import type { ToolExcerpt } from './chat-types.ts';

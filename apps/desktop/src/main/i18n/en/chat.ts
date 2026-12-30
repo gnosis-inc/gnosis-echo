@@ -199,15 +199,8 @@ export default {
   "新しい会話": "New Chat",
   "{name} から作る": "Create from {name}",
   "会話の id が不正です": "Invalid chat id",
-  // ai/ai-agent.ts
-  "（古い画面なので省きました。いまの画面は look で見る。古い ref は使えません）": "(Old screen omitted. Look at the current screen with look. Old refs can no longer be used)",
-  "（結果なし）": "(no result)",
-  "道具を呼ばずに終わろうとしています。テストができたら finish、作れないなら give_up を呼んで終えてください。": "You are about to finish without calling a tool. If the test is done, call finish; if it cannot be built, call give_up to end.",
-  "利用者からの補足（作っている途中に会話で言われたこと。従う）:": "Additional notes from the user (said in the chat while building; follow them):",
+  // chat/chat-agent.ts
   "利用者が、あなたが返事を考えている途中に書き足したこと（これも読んで返事に反映する）:": "What the user added while you were working on your reply (read it and reflect it in your reply):",
-  "出力が上限で切れました。短く区切って、道具を呼んで進めてください。": "The output was cut off at the limit. Work in shorter pieces and proceed by calling tools. ",
-  "「{name}」という道具はありません。使える道具: {tools}": "There is no tool named \"{name}\". Available tools: {tools}",
-  "仕事はもう終わっています（この呼び出しは実行していません）": "The job has already finished (this call was not run)",
   // ai/ai-attachments.ts
   // ai/ai-chat-completions.ts
   // ai/ai-openai.ts

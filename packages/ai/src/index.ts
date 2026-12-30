@@ -8,6 +8,8 @@ export * from './ai-attachments.ts';
 export * from './ai-claude.ts';
 export * from './ai-openai.ts';
 export * from './ai-chat-completions.ts';
+export * from './ai-agent.ts';
+export * from './chatgpt-plan-protocol.ts';
 export * from './chatgpt-plan.ts';
 export * from './ai-cloud.ts';
 export * from './ai-google-aws.ts';

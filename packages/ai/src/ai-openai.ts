@@ -15,7 +15,7 @@ import { AiOutputLimitError,
   type StructuredResult,
   type UsageSink,
 } from './ai-provider.ts';
-import { CHATGPT_API } from './chatgpt-plan.ts';
+import { CHATGPT_API } from './chatgpt-plan-protocol.ts';
 import { t } from './i18n.ts';
 
 type InputItem = OpenAI.Responses.ResponseInputItem;

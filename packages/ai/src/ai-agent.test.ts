@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NUDGE, PRUNED_SCREEN, pruneScreens, runAgentLoop, type AgentTool, type TraceEntry } from './ai-agent.ts';
-import { AiError, type AgentMessage, type AgentTurnRequest, type AgentTurnResult, type AiProvider } from '@gnosis-echo/ai';
-import { toClaudeMessages } from '@gnosis-echo/ai';
-import { toOpenAiInput } from '@gnosis-echo/ai';
+import { AiError, type AgentMessage, type AgentTurnRequest, type AgentTurnResult, type AiProvider } from './ai-provider.ts';
+import { toClaudeMessages } from './ai-claude.ts';
+import { toOpenAiInput } from './ai-openai.ts';
 
 /** 決めた順に返事をする偽の AI。受け取った履歴を全部残す */
 function fakeAi(script: Array<Partial<AgentTurnResult> | Error>): AiProvider & { seen: AgentTurnRequest[] } {

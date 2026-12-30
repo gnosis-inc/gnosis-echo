@@ -1,4 +1,4 @@
-import { runAgentLoop, type AgentTool } from '../ai/ai-agent.ts';
+import { runAgentLoop, type AgentTool } from '@gnosis-echo/ai';
 import type { AiProvider } from '@gnosis-echo/ai';
 import { PAGE_ACTIONS, type PageStep, type PageActResult } from '../browser/page-steps.ts';
 

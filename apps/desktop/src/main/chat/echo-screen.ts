@@ -1,4 +1,4 @@
-import type { AgentTool } from '../ai/ai-agent.ts';
+import type { AgentTool } from '@gnosis-echo/ai';
 import policy from './echo-screen-policy.json' with { type: 'json' };
 import { currentLang } from '@gnosis-echo/core';
 import { t } from '../i18n.ts';

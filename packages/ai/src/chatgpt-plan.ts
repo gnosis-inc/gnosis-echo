@@ -4,6 +4,23 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { AiError } from './ai-provider.ts';
+import {
+  CHATGPT_API,
+  CHATGPT_ISSUER,
+  DEAD_REFRESH,
+  DYNAMIC_CLIENT,
+  PLAN_JWKS,
+  PLAN_REVOKE,
+  PLAN_SCOPE,
+  PLAN_TOKEN,
+  authorizeUrl,
+  modelsFrom,
+  planForm,
+  planScopesOf,
+  type PlanCredential,
+  type PlanModel,
+  type SignInResult,
+} from './chatgpt-plan-protocol.ts';
 import { t } from './i18n.ts';
 
 /**
@@ -18,41 +35,11 @@ import { t } from './i18n.ts';
  * electron に依存しない（node:test でそのまま走る）。
  */
 
-export const CHATGPT_ISSUER = 'https://auth.openai.com';
-export const CHATGPT_API = 'https://api.openai.com/v1';
-const AUTHORIZE = `${CHATGPT_ISSUER}/api/accounts/authorize`;
-const TOKEN = `${CHATGPT_ISSUER}/api/accounts/oauth/token`;
-const REVOKE = `${CHATGPT_ISSUER}/api/accounts/oauth/revoke`;
-const JWKS = `${CHATGPT_ISSUER}/.well-known/jwks.json`;
-/** 最初の登録の入口（保存する client_id ではない） */
-const DYNAMIC_CLIENT = 'dynamic_agent_client';
-/** ChatGPT の設定に出る名前（利用者が承認の画面で変えられる） */
-const AGENT_NAME = 'gnosis-echo';
-export const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
-const SCOPES = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`;
 const CALLBACK_PATH = '/auth/callback';
 /** 公式の例と同じ受信口。使われていれば空いている口にする（変えてよいのはポートだけ） */
 const PREFERRED_PORT = 1455;
 const PENDING_MS = 10 * 60 * 1000;
 const EXPIRY_SKEW_MS = 60 * 1000;
-
-export type PlanCredential = {
-  subject: string;
-  email?: string;
-  /** 発行された client_id（oaiapp_…） */
-  clientId: string;
-  scopes: string[];
-  /** 次のログインの id_token_hint にも使う */
-  idToken: string;
-  /** リフレッシュが断られたら消す（= ログインし直し） */
-  accessToken?: string;
-  refreshToken?: string;
-  expiresAt: number;
-};
-
-export type PlanModel = { slug: string; name: string };
-
-export type SignInResult = { credentialId: string; email?: string; planAllowed: boolean };
 
 type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown>; text: () => Promise<string> }>;
 
@@ -77,38 +64,6 @@ export class PlanSignInError extends AiError {
 export function pkcePair(): { verifier: string; challenge: string } {
   const verifier = crypto.randomBytes(32).toString('base64url');
   return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') };
-}
-
-export function authorizeUrl(p: {
-  clientId?: string;
-  hostId: string;
-  redirectUri: string;
-  state: string;
-  nonce: string;
-  challenge: string;
-  idTokenHint?: string;
-  loginHint?: string;
-  consent?: boolean;
-}): string {
-  const u = new URL(AUTHORIZE);
-  const set = (k: string, v: string | undefined) => v && u.searchParams.set(k, v);
-  set('client_id', p.clientId ?? DYNAMIC_CLIENT);
-  // 名前は最初の登録のときだけ送る
-  if (!p.clientId) set('agent_name_hint', AGENT_NAME);
-  set('ext_agent_host_id', p.hostId);
-  set('id_token_hint', p.idTokenHint);
-  set('login_hint', p.loginHint);
-  set('response_type', 'code');
-  set('redirect_uri', p.redirectUri);
-  set('scope', SCOPES);
-  set('resource', CHATGPT_API);
-  set('state', p.state);
-  set('nonce', p.nonce);
-  set('code_challenge_method', 'S256');
-  set('code_challenge', p.challenge);
-  // 一度断ったプランの利用を、設定から改めて許可するとき
-  if (p.consent) set('prompt', 'consent');
-  return u.toString();
 }
 
 type Jwk = crypto.JsonWebKey & { kid?: string };
@@ -143,26 +98,6 @@ export function verifyIdToken(token: string, keys: Jwk[], expect: { clientId: st
   if (typeof c.sub !== 'string' || !c.sub) throw new Error(t('ChatGPT の ID トークンにアカウントがありません'));
   return { sub: c.sub, ...(typeof c.email === 'string' && c.email ? { email: c.email } : {}) };
 }
-
-/** モデルの一覧（GET /v1/models）。表示用のもの（visibility: list）だけを、サーバーの並びのまま */
-export function modelsFrom(body: unknown): PlanModel[] {
-  const b = (body ?? {}) as { models?: unknown; data?: unknown };
-  const out: PlanModel[] = [];
-  if (Array.isArray(b.models)) {
-    for (const m of b.models as Array<Record<string, unknown>>) {
-      if (typeof m?.slug !== 'string' || (m.visibility !== undefined && m.visibility !== 'list')) continue;
-      out.push({ slug: m.slug, name: typeof m.display_name === 'string' && m.display_name ? m.display_name : m.slug });
-    }
-  } else if (Array.isArray(b.data)) {
-    for (const m of b.data as Array<Record<string, unknown>>) if (typeof m?.id === 'string') out.push({ slug: m.id, name: m.id });
-  }
-  return out;
-}
-
-const scopesOf = (v: unknown) => (typeof v === 'string' ? v.split(/\s+/).filter(Boolean) : []);
-const form = (o: Record<string, string>) => new URLSearchParams(o).toString();
-/** リフレッシュトークンが使えなくなった印（ログインし直し） */
-const DEAD_REFRESH = /invalid_grant|invalid_refresh_token|token_expired|refresh_token_expired|refresh_token_invalidated|refresh_token_reused/;
 
 export class ChatGptPlan {
   private readonly deps: PlanDeps;
@@ -239,7 +174,7 @@ export class ChatGptPlan {
       if (prev && cb.clientId && cb.clientId !== prev.clientId) throw new Error(t('ChatGPT のログインの戻りが、この接続の登録と違います'));
       const clientId = prev?.clientId ?? cb.clientId;
       if (!clientId || clientId === DYNAMIC_CLIENT) throw new Error(t('ChatGPT への echo の登録が終わっていません。もう一度ログインしてください'));
-      const body = (await this.post(TOKEN, {
+      const body = (await this.post(PLAN_TOKEN, {
         grant_type: 'authorization_code',
         client_id: clientId,
         code: cb.code,
@@ -254,7 +189,7 @@ export class ChatGptPlan {
         subject: who.sub,
         email: who.email ?? prev?.email,
         clientId,
-        scopes: scopesOf(body.scope),
+        scopes: planScopesOf(body.scope),
         idToken: body.id_token,
         accessToken: body.access_token,
         refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
@@ -298,7 +233,7 @@ export class ChatGptPlan {
     if (!c.refreshToken) throw new PlanSignInError(again);
     let body: Record<string, unknown>;
     try {
-      body = (await this.post(TOKEN, { grant_type: 'refresh_token', client_id: c.clientId, refresh_token: c.refreshToken, resource: CHATGPT_API })) as Record<string, unknown>;
+      body = (await this.post(PLAN_TOKEN, { grant_type: 'refresh_token', client_id: c.clientId, refresh_token: c.refreshToken, resource: CHATGPT_API })) as Record<string, unknown>;
     } catch (e) {
       // 断られた（取り消し・期限切れ）ならトークンを捨ててログインし直し。通信できないだけなら保存はそのまま
       if (e instanceof RejectedError && DEAD_REFRESH.test(e.code)) {
@@ -314,7 +249,7 @@ export class ChatGptPlan {
       accessToken: body.access_token,
       refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : c.refreshToken,
       idToken: typeof body.id_token === 'string' ? body.id_token : c.idToken,
-      scopes: typeof body.scope === 'string' ? scopesOf(body.scope) : c.scopes,
+      scopes: typeof body.scope === 'string' ? planScopesOf(body.scope) : c.scopes,
       expiresAt: this.now() + (typeof body.expires_in === 'number' ? body.expires_in : 3600) * 1000,
     };
     this.save(id, next);
@@ -336,7 +271,7 @@ export class ChatGptPlan {
     fs.rmSync(this.file(id), { force: true });
     if (!c?.refreshToken) return;
     try {
-      await this.post(REVOKE, { token: c.refreshToken, token_type_hint: 'refresh_token', client_id: c.clientId });
+      await this.post(PLAN_REVOKE, { token: c.refreshToken, token_type_hint: 'refresh_token', client_id: c.clientId });
     } catch {
       // 取り消せなくても手元からは消えている（ChatGPT の設定からも切れる）
     }
@@ -397,7 +332,7 @@ export class ChatGptPlan {
   }
 
   private async jwks(): Promise<Jwk[]> {
-    const res = await this.deps.fetch(JWKS, { headers: { accept: 'application/json' } });
+    const res = await this.deps.fetch(PLAN_JWKS, { headers: { accept: 'application/json' } });
     if (!res.ok) throw new Error(t('OpenAI の公開鍵を読めませんでした（{status}）', { status: res.status }));
     const keys = ((await res.json()) as { keys?: unknown }).keys;
     return Array.isArray(keys) ? (keys as Jwk[]) : [];
@@ -407,7 +342,7 @@ export class ChatGptPlan {
     const res = await this.deps.fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: form(body),
+      body: planForm(body),
     });
     if (res.ok) {
       const text = await res.text();

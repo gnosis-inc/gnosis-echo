@@ -145,4 +145,12 @@ export const ai = {
   "答えは文章で書かず、{tool} の道具を 1 回だけ呼んで、その引数として返してください。": "Do not write the answer as text. Call the {tool} tool exactly once and return the answer as its arguments.",
   "{where}: このワークスペースに入っていません。設定 → アカウント で確かめてください": "{where}: you are not a member of this workspace. Check Settings → Account",
   "{where}: echo のサーバーが AI を呼べませんでした（{status}）。少し待ってから試してください: {raw}": "{where}: the echo server could not call the AI ({status}). Wait a moment and try again: {raw}",
+  // ai-agent.ts
+  "（古い画面なので省きました。いまの画面は look で見る。古い ref は使えません）": "(Old screen omitted. Look at the current screen with look. Old refs can no longer be used)",
+  "（結果なし）": "(no result)",
+  "道具を呼ばずに終わろうとしています。テストができたら finish、作れないなら give_up を呼んで終えてください。": "You are about to finish without calling a tool. If the test is done, call finish; if it cannot be built, call give_up to end.",
+  "利用者からの補足（作っている途中に会話で言われたこと。従う）:": "Additional notes from the user (said in the chat while building; follow them):",
+  "出力が上限で切れました。短く区切って、道具を呼んで進めてください。": "The output was cut off at the limit. Work in shorter pieces and proceed by calling tools. ",
+  "「{name}」という道具はありません。使える道具: {tools}": "There is no tool named \"{name}\". Available tools: {tools}",
+  "仕事はもう終わっています（この呼び出しは実行していません）": "The job has already finished (this call was not run)",
 } satisfies Record<string, string>;
