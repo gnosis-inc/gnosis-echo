@@ -1939,7 +1939,7 @@ async function cmdConnect(
     for (const s of statuses) {
       out(
         s.connected
-          ? `✓ ${CONNECTION_LABELS[s.service]}  ${t('接続済み（{via}）', { via: s.via === 'gh-cli' ? 'gh CLI' : s.via === 'keychain' ? t('キーチェーン') : t('環境変数') })}`
+          ? `✓ ${CONNECTION_LABELS[s.service]}  ${t('接続済み（{via}）', { via: s.via === 'gh-cli' ? 'gh CLI' : s.via === 'glab-cli' ? 'glab CLI' : s.via === 'keychain' ? t('キーチェーン') : t('環境変数') })}`
           : `✗ ${CONNECTION_LABELS[s.service]}  ${t('未接続 — {hint}', { hint: s.hint })}`,
       );
     }

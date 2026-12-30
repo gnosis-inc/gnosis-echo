@@ -15,7 +15,7 @@ export type ConnectionStatus = {
   google?: { available: boolean; signedIn: boolean; email?: string; serviceAccount: boolean };
   github?: { available: boolean; signedIn: boolean };
   connected: boolean;
-  via: 'keychain' | 'gh-cli' | 'env' | null;
+  via: 'keychain' | 'gh-cli' | 'glab-cli' | 'env' | null;
   broken?: boolean;
   hint: string;
 };
@@ -40,8 +40,8 @@ export function ServiceConnections({
   flash: (id: string, base: string) => Record<string, string>;
   list: ConnectionStatus[];
   onChange: (list: ConnectionStatus[]) => void;
-  /** このサービスの行だけを、見出しなしで出す（リポジトリを選ぶ画面の中でつなぐとき） */
-  only?: Service;
+  /** このサービスの行だけを、見出しなしで出す（初回起動の画面・リポジトリを選ぶ画面の中でつなぐとき） */
+  only?: readonly Service[];
   /** つないだ GitHub・GitLab のリポジトリの一覧を開く */
   onRepos?: (service: 'github' | 'gitlab') => void;
 }) {
@@ -105,14 +105,14 @@ export function ServiceConnections({
     if (c.broken) return c.hint;
     if (!c.connected) return t('未接続');
     if (c.github?.signedIn || (c.google?.signedIn && !c.google.serviceAccount)) return t('ログイン済み');
-    return c.via === 'gh-cli' ? 'gh CLI' : c.via === 'env' ? t('環境変数') : t('キーチェーン');
+    return c.via === 'gh-cli' ? 'gh CLI' : c.via === 'glab-cli' ? 'glab CLI' : c.via === 'env' ? t('環境変数') : t('キーチェーン');
   };
 
   return (
     <section>
       {!only && <h3 className="set-h">{t('外部サービス')}</h3>}
       <ul className="set-list ai-conn-list">
-        {list.filter((c) => !only || c.service === only).map((c) => {
+        {list.filter((c) => !only || only.includes(c.service)).map((c) => {
           const s = c.service;
           const oauth = s === 'github' ? c.github : s === 'gdrive' ? c.google : undefined;
           const waiting = busy?.service === s && busy.what === 'signin';
