@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron, type BrowserContext, type ElectronApplication, type Page } from 'playwright';
-import { appBuildMissing, checkAppBuild, redactDiagnosticText, resolveAppCwd, resolveElectronBin, appEnv, type ProjectTarget, type WorkspaceConfig } from '@gnosis-echo/core';
+import { appBuildMissing, checkAppBuild, redactDiagnosticText, resolveAppCwd, resolveElectronBin, appEnv, appKeychainArgs, type ProjectTarget, type WorkspaceConfig } from '@gnosis-echo/core';
 import { applyEchoRoutes } from '../echo-context';
 import { CLOSE_MS, OPEN_MS, quietly, withDeadline } from './guard';
 import { appViews, type AppViews } from './app-views';
@@ -98,7 +98,7 @@ export async function openElectronApp(target: ElectronTarget, projectRoot: strin
   const executablePath = resolveElectronBin(projectRoot, cwd);
   try {
     // 使い捨ての指定は最後に置く（同じ引数が args にあっても、後ろが効く）
-    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), ...target.args, `--user-data-dir=${userData}`], env: appEnv(home), timeout: OPEN_MS * 0.4, recordVideo: video });
+    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), ...target.args, `--user-data-dir=${userData}`, ...appKeychainArgs()], env: appEnv(home), timeout: OPEN_MS * 0.4, recordVideo: video });
     if (logFile) keepAppLog(app, logFile);
     await applyEchoRoutes(app.context(), config);
     // 効いていなければ手元のデータに触れるので止める

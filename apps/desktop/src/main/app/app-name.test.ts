@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appDisplayName, configureAppName } from './app-name.ts';
+import { appDisplayName, configureAppName, needsMockKeychain } from './app-name.ts';
 
 for (const isPackaged of [true, false]) {
   test(`${isPackaged ? '配布版' : '開発版'}: 表示名を揃え、内部名と保存先を保つ`, (t) => {
@@ -53,4 +53,11 @@ test('開発版の保存先: worktree ごとに別、明示したら明示が勝
   assert.equal(a, mk('/w/a/apps/desktop'));
   assert.equal(mk('/w/a', { GNOSIS_ECHO_USER_DATA: '/x' }), '/x');
   assert.equal(mk('/w/a', { GNOSIS_ECHO_USER_DATA: '/x' }, ['--user-data-dir=/y']), shared, '--user-data-dir は Electron が既に反映済みの値を保つ');
+});
+
+test('仮のキーチェーン: 開発版の mac で HOME が差し替えられているときだけ', () => {
+  assert.equal(needsMockKeychain(false, 'darwin', '/tmp/h', '/Users/me'), true);
+  assert.equal(needsMockKeychain(false, 'darwin', '/Users/me/', '/Users/me'), false, 'ふだんの開発起動は本物のまま');
+  assert.equal(needsMockKeychain(true, 'darwin', '/tmp/h', '/Users/me'), false, '配布版は変えない');
+  assert.equal(needsMockKeychain(false, 'linux', '/tmp/h', '/home/me'), false);
 });

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { appKeychainArgs } from '@gnosis-echo/core';
 import { appEnv, appBuildMissing, checkAppBuild, appLogLine, resolveAppCwd, resolveElectronBin } from '../dist/drivers/electron.js';
 
 test('環境変数は決めたものだけ渡し、HOME 類は使い捨てに向ける', () => {
@@ -16,6 +17,12 @@ test('環境変数は決めたものだけ渡し、HOME 類は使い捨てに向
   assert.equal(env.GNOSIS_ECHO_UNDER_TEST, '1');
   assert.equal(Buffer.from(env.GNOSIS_ECHO_SESSION_KEY, 'base64').length, 32);
   for (const k of ['OPENAI_API_KEY', 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'GH_TOKEN']) assert.equal(env[k], undefined, k);
+});
+
+test('HOME を分けた mac のアプリには仮のキーチェーンを使わせる（「キーチェーンが見つかりません」の窓を出さない）', () => {
+  assert.deepEqual(appKeychainArgs('darwin'), ['--use-mock-keychain']);
+  assert.deepEqual(appKeychainArgs('win32'), []);
+  assert.deepEqual(appKeychainArgs('linux'), []);
 });
 
 test('cwd はリポジトリの中だけ', () => {
