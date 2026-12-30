@@ -8196,6 +8196,7 @@ const auth = new AuthService({
       return null;
     }
   },
+  ready: () => app.isReady(),
   openExternal: (url) => {
     // 配布版と開発版は同じ gnosis-echo:// を使う。戻りを、サインインを始めた方で受け取る
     claimAuthScheme();
@@ -8552,8 +8553,10 @@ accountSync = new AccountSync({
   },
   onChange: (status) => win?.webContents.send('sync:changed', status),
 });
-// 今のサインインの一覧を覚える（ここからの変化で、共有の持ち主が外れたかを決める）
-seenAccounts = auth.status().accounts.map((a) => a.id);
+// 今のサインインの一覧を覚える（ここからの変化で、共有の持ち主が外れたかを決める）。保存を開く鍵は ready のあとでしか使えない
+void app.whenReady().then(() => {
+  seenAccounts = auth.status().accounts.map((a) => a.id);
+});
 /** スマホとつなぐ（#1439）。サインインしたサーバーにスマホの箱を作り、認証アプリの鍵を置く。サーバーの申告は 10 分覚える */
 /**
  * スマホへの呼び出し（#1439 の ②）: いま人を待っているもの。見回りのたびに数え直す（mobile-calls.ts）。答えは PC の画面・CLI と

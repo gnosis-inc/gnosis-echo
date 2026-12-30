@@ -28,6 +28,7 @@ function setup(opts: { tokenStatus?: number; noKeychain?: boolean; config?: () =
       const s = data.toString();
       return s.startsWith('enc:') ? s.slice(4) : null;
     },
+    ready: () => true,
     openExternal: async (url) => {
       opened.push(url);
     },
@@ -120,6 +121,22 @@ test('サインインの通し: ブラウザを開く → 戻りでコードを�
   const raw = fs.readFileSync(t.deps.file, 'utf8');
   assert.ok(!raw.includes('at-1'));
   const again = new AuthService(t.deps);
+  assert.equal(again.status().user?.id, 'user_1');
+  assert.equal(await again.accessToken(), 'at-1');
+});
+
+test('鍵を使える前（app の ready より前）に聞かれても、サインアウトしたと覚えない（#1615）', async () => {
+  const t = setup();
+  const first = new AuthService(t.deps);
+  await first.signIn();
+  await first.handleCallback(`${AUTH_REDIRECT_URI}?code=c&state=${stateOf(t.opened[0]!)}`);
+  // 起動し直した直後: 鍵はまだ使えない
+  let ready = false;
+  const again = new AuthService({ ...t.deps, ready: () => ready, decrypt: (d) => (ready ? t.deps.decrypt(d) : null) });
+  assert.equal(again.status().signedIn, false);
+  assert.equal(await again.accessToken(), null);
+  assert.ok(fs.existsSync(t.deps.file));
+  ready = true;
   assert.equal(again.status().user?.id, 'user_1');
   assert.equal(await again.accessToken(), 'at-1');
 });
