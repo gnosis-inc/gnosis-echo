@@ -24,6 +24,7 @@ import { actOnProjectTask, createProjectTask, listProjectTasks, setForgeFixture 
 import { parseNewTask, parseTaskAction, taskBoardUrl, type TaskItem } from './review/tasks';
 import { reviewImpactContext, impactPath } from './review/impact';
 import { waitForLook } from './review/look-login';
+import { FocusHold } from './browser/focus-hold';
 import { isHumanOnlyTab } from './browser/human-only-tabs';
 import { reviewTestResults } from './review/test-results';
 import { parseReviewPr } from './review/github';
@@ -1992,6 +1993,8 @@ function buildMenu(): void {
             if (url) clipboard.writeText(url);
           },
         },
+        // マウスも焦点もページに置いたまま写す（重ねている間だけ出るメニューも残る。#1664）。キーは ⌘D と同じくページが先で、使わなかったときだけ受ける（browser:issue-key）。echo の画面に焦点があるときは renderer が拾う
+        { label: t('Issue を書く'), accelerator: 'Shift+CmdOrCtrl+S', registerAccelerator: false, click: () => sendMenuAction({ type: 'write-issue' }) },
         { label: t('印刷…'), accelerator: 'CmdOrCtrl+P', click: () => shownBrowser()?.print() },
         // 開け閉めの切り替え（右の欄で開発者ツールを出していれば前のタブに戻す。renderer が決める）
         {
@@ -6435,6 +6438,15 @@ function registerIpc(): void {
   ipcMain.handle('git:issue', async (_e, input: { title: string; body: string }): Promise<IssueOpened> =>
     createIssueAndOpen(needProject(), String(input?.title ?? ''), String(input?.body ?? '')),
   );
+  // 「Issue」に重ねてから写し終えるまで、焦点のあるページに焦点が外れたことを伝えない（開いていたメニューが閉じて写しに残らないため。#1664）
+  const issueHold = new FocusHold();
+  ipcMain.on('issue:hold', (_e, on: unknown) => {
+    if (on !== true) return issueHold.stop();
+    const focused = webContents.getFocusedWebContents();
+    const host = (['a', 'b'] as const).map((id) => panes.host(id)).find((h) => h?.shownBounds() && focused && h.pageContents() === focused);
+    // AI が動かしているタブは、動かす側が同じ設定を使っているので触らない
+    issueHold.start(host && !host.drivenByAi() ? focused : null);
+  });
   // 右上の「Issue」: いま見ているテスト先のページを写す（窓の写しにはページ＝native の view が写らないので、ページを別に撮る。並べ方は renderer）
   ipcMain.handle('issue:capture', async (): Promise<IssueCapture> => {
     const p = currentProject();
@@ -6583,6 +6595,11 @@ function registerIpc(): void {
     const host = panes.ownerOf(e.sender);
     const sp = host ? panes.paneOf(host) : null;
     if (sp) addShownFavorite?.(paneIdOf(sp));
+  });
+  // ページに焦点があるときの ⇧⌘S（⌘D と同じく、ページが使わなかった本物のキーだけ）。見えているタブからだけ受ける
+  ipcMain.on('browser:issue-key', (e) => {
+    const host = panes.ownerOf(e.sender);
+    if (host?.shownBounds() && host.pageContents() === e.sender) sendMenuAction({ type: 'write-issue' });
   });
   ipcMain.on('browser:login-screen', (e, shown: unknown) => {
     panes.ownerOf(e.sender)?.loginScreenFromPage(e.sender, shown);

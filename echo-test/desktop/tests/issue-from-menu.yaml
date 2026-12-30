@@ -1,0 +1,55 @@
+id: issue-from-menu
+title: メニューから Issue を書く画面を開く
+purpose: ブラウザのメニューの「Issue
+  を書く」（⇧⌘S）でも、いまのページの写しに書き込む画面が開く。マウスをページに置いたまま写せるので、重ねている間だけ出るメニューも残せる
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左上の ☰ を押す
+        role: button
+        name: メニュー
+      - action: click
+        describe: 「ブラウザ」の中身を開く
+        page: about:blank#echo-menu
+        role: menuitem
+        name: ブラウザ
+      - action: click
+        describe: 「Issue を書く」を押す
+        page: about:blank#echo-menu
+        role: menuitem
+        name: Issue を書く
+  - id: shown
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 書き込みの道具が出ている
+          role: button
+          name: ペン
+        - action: expectVisible
+          describe: 題の欄が出ている
+          role: textbox
+          name: 題
+      causedBy: open

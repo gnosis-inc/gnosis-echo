@@ -59,7 +59,14 @@ test('判定: メニューが処理するキー（⌘, ⌘N ⌘O ⇧⌘W）は r
   assert.equal(matchShortcut(key('w', { metaKey: true, shiftKey: true }), 'mac'), null);
 });
 
-test('判定: 入力欄では ⌘K・⌘/ だけ効く', () => {
+test('Issue を書く: ⇧⌘S（Windows は Ctrl+Shift+S）。入力欄でも効き、表記も同じ', () => {
+  assert.equal(matchShortcut(key('S', { metaKey: true, shiftKey: true }), 'mac', true), 'issue');
+  assert.equal(matchShortcut(key('S', { ctrlKey: true, shiftKey: true }), 'win'), 'issue');
+  assert.equal(formatShortcut('issue', 'mac'), '⇧⌘S');
+  assert.equal(formatShortcut('issue', 'win'), 'Ctrl+Shift+S');
+});
+
+test('判定: 入力欄では ⌘K・⌘/・⇧⌘S だけ効く', () => {
   assert.equal(matchShortcut(key('k', { metaKey: true }), 'mac', true), 'palette');
   assert.equal(matchShortcut(key('/', { metaKey: true }), 'mac', true), 'shortcuts');
   assert.equal(matchShortcut(key('f', { metaKey: true }), 'mac', true), null);

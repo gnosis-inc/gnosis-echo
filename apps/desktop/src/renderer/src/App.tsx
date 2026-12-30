@@ -1310,8 +1310,14 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     } catch (e) {
       setUiError(stripIpcError(e instanceof Error ? e.message : String(e)));
     } finally {
+      window.echo.issueHold(false);
       setIssueBusy(false);
     }
+  };
+  /** メニュー・ショートカットから。ボタンが出ていない・ダイアログの下にあるときは開かない */
+  const openIssueRef = useRef(() => {});
+  openIssueRef.current = () => {
+    if (document.querySelector('[data-testid=issue-open]') && !document.querySelector('.modal-back')) void openIssue();
   };
   /** テスト画面の「タスクで作る」の入力を出しているか */
   const [taskForm, setTaskForm] = useState(false);
@@ -2499,6 +2505,9 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
               return;
             case 'reveal':
               await window.echo.revealWorkspace();
+              return;
+            case 'write-issue':
+              openIssueRef.current();
               return;
             case 'open-auth':
               // ブラウザの ⋯ の「認証」（テスト先を開いていないときの入口にもなる）
@@ -4235,6 +4244,9 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       if (!project) return;
       e.preventDefault();
       switch (id) {
+        case 'issue':
+          openIssueRef.current();
+          return;
         case 'find':
           if (settingsOpen) settingsSearchRef.current?.focus();
           // ブラウザモードではページ内の検索（普通のブラウザと同じ）
@@ -4683,7 +4695,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         {project && (
           <>
             {issueDone && <span className="hd-status hd-issue-done">{issueDone}</span>}
-            <button className="hd-issue" title={t('いまの画面に書き込んで Issue を書く')} disabled={issueBusy || issueShot !== null} onClick={() => void openIssue()} data-testid="issue-open" aria-label={t('Issue を書く')}>
+            <button className="hd-issue" title={t('いまの画面に書き込んで Issue を書く')} onPointerEnter={() => window.echo.issueHold(true)} onPointerLeave={() => !issueBusy && window.echo.issueHold(false)} disabled={issueBusy || issueShot !== null} onClick={() => void openIssue()} data-testid="issue-open" aria-label={t('Issue を書く')}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <circle cx="12" cy="12" r="9" />
                 <circle cx="12" cy="12" r="1.5" fill="currentColor" />
