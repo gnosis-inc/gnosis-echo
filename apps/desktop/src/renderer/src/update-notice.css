@@ -1,8 +1,7 @@
-/* 更新のお知らせ。タイトルバーの右端の小さなボタンと、押すと開く中身（開いている間はページを隠す） */
+/* 更新のお知らせ。タイトルバーの左（テスト先・ブランチの隣）の小さなボタンと、押すと開く中身（開いている間はページを隠す） */
 .upd-wrap {
   position: relative;
   flex: 0 0 auto;
-  margin-left: auto;
   -webkit-app-region: no-drag;
 }
 .upd-pill {
@@ -23,7 +22,7 @@
 .upd {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
   max-height: calc(100vh - 60px);
   font-size: 13px;
   width: 356px;

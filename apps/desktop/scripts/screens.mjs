@@ -252,6 +252,24 @@ const BEHIND = {
 };
 const BEHIND_OVERLAP = { ...BEHIND, canFastForward: false, block: 'overlap', blockMessage: '手元の変更と重なります', overlaps: ['echo-test/project.yaml', 'echo-test/model/screens/login.yaml'] };
 const FETCH_FAILED = { ...BEHIND, behind: 0, tests: { added: [], changed: [], removed: [] }, projectYamlChanged: false, files: 0, fetchedAt: null, fetchFailure: { kind: 'network', message: 'つながらず取得できませんでした' } };
+/** 更新の知らせが届いても Issue の位置が変わらず、更新のボタンが検索より左にある（隣に出すと押し間違える #1733）。押して中身まで開く */
+const updateArrives = async (page) => {
+  const issue = page.getByTestId('issue-open');
+  const before = await issue.boundingBox();
+  await page.evaluate(() => window.__emit('onUpdateStatus', {
+    state: 'available', currentVersion: '0.2.5', mode: 'source', autoCheck: true, version: 'abc1234', behind: 2, changes: ['一覧の並びを直す', '検索を速くする'],
+  }));
+  const pill = page.locator('.upd-pill');
+  await pill.waitFor();
+  const after = await issue.boundingBox();
+  const at = await pill.boundingBox();
+  const find = await page.locator('.find-btn').boundingBox();
+  if (Math.abs(after.x - before.x) > 1) throw new Error(`Issue must not move when an update arrives: ${before.x} -> ${after.x}`);
+  if (at.x + at.width > find.x) throw new Error(`The update button must stay left of the search: ${JSON.stringify({ at, find })}`);
+  await pill.click();
+  const card = await page.locator('.upd').boundingBox();
+  if (card.x < 0 || card.x + card.width > page.viewportSize().width) throw new Error(`The update card must fit in the window: ${JSON.stringify(card)}`);
+};
 const openCatchUp = (page) => page.locator('.cu-pill').click();
 
 /** テスト先の favicon（stg と dev で同じ画像のときの見本 #1470） */
@@ -1049,6 +1067,9 @@ export const SCENES = [
     await page.locator('.hd-menu').waitFor();
     if (await page.locator('.hd-info, .hd-status').count()) throw new Error('The titlebar info is for mac only');
   } },
+  { name: 'mac-titlebar-update', os: 'mac', echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
+  { name: 'mac-760-titlebar-update', os: 'mac', width: 760, echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
+  { name: 'win-760-titlebar-update', os: 'win', width: 760, echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
   { name: 'win-1024-map', echo: TARGET, width: 1024, run: openMap },
 ];
 
