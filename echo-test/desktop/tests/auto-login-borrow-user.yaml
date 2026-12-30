@@ -108,17 +108,18 @@ nodes:
     check:
       confirms: 自動ログイン
       steps:
+        - action: expectHidden
+          describe: 「ログインしています」の帯が出て、echo がログインできたと見届けたら消える（このときメールアドレスを保存に足す）
+          timeoutMs: 30000
+          page: about:blank#echo-notice
+          text: ログインしています
+          exact: true
+          appearFirst: true
         - action: expectVisible
           describe: パスワードの画面で echo が保存したパスワードを入れて、ログインできている
           timeoutMs: 30000
           page: 127.0.0.1:4390/home
           text: tester でログインしています
-        - action: expectHidden
-          describe: echo がログインできたと見届けて「ログインしています」の帯が消える（このときメールアドレスを保存に足す）
-          timeoutMs: 30000
-          page: about:blank#echo-notice
-          text: ログインしています
-          exact: true
       causedBy: logout-to-members
   - id: logout-again
     after:

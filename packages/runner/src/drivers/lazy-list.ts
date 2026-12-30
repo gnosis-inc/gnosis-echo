@@ -106,17 +106,21 @@ export async function untilWithMore(page: Page, scope: () => Locator | null, che
 }
 
 /**
- * 「無い」ことを確かめるために、一覧を終わりまで読み込む。途中で出てきたら 'found'、
- * 終わりまで読んで無ければ 'absent'、上限までに読み終わらなければ 'unfinished'。送った位置は戻す
+ * 「無い」ことを確かめるために、一覧を終わりまで読み込む。送って出てきたら 'found'、
+ * 終わりまで読んで無ければ 'absent'、上限までに読み終わらなければ 'unfinished'。送った位置は戻す。
+ * 一度も送っていないのに出てきたら 'appeared'（一覧の続きではなく、いま出た知らせや読み込み中の印。#1720）
  */
-export async function readToEnd(page: Page, present: () => Promise<boolean>, deadline: number): Promise<'found' | 'absent' | 'unfinished'> {
+export async function readToEnd(page: Page, present: () => Promise<boolean>, deadline: number): Promise<'found' | 'appeared' | 'absent' | 'unfinished'> {
   const has = () => present().catch(() => false);
+  let sent = false;
+  const hit = () => (sent ? 'found' : 'appeared');
   try {
     while (Date.now() < deadline) {
-      if (await has()) return 'found';
-      if ((await loadMore(page, null, has, deadline)) === 'end') return (await has()) ? 'found' : 'absent';
+      if (await has()) return hit();
+      if ((await loadMore(page, null, has, deadline)) === 'end') return (await has()) ? hit() : 'absent';
+      sent = true;
     }
-    return (await has()) ? 'found' : 'unfinished';
+    return (await has()) ? hit() : 'unfinished';
   } finally {
     await restoreScroll(page);
   }
