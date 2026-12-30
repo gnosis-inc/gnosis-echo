@@ -917,12 +917,12 @@ function setConfigNow(config: unknown) {
     }
     p.writeConfig(next);
     const after = p.readConfig();
-    // 「VPN 接続」を変えたら、このテスト先の開いているセッションにもその場で効かせる（#1141）
-    if (before.net !== after.net) {
-      for (const host of panes.everyHost()) {
-        if (host.openArgs?.projectRoot !== p.root || host.openArgs.common) continue;
-        host.useNet(after.net).catch((e: unknown) => console.error('接続を切り替えられませんでした', e));
-      }
+    // 「VPN 接続」と URL を変えたら、このテスト先の開いているセッションにもその場で効かせる（#1141 #1726）
+    for (const host of panes.everyHost()) {
+      if (host.openArgs?.projectRoot !== p.root || host.openArgs.common) continue;
+      const net = before.net !== after.net ? host.useNet(after.net).catch((e: unknown) => console.error('接続を切り替えられませんでした', e)) : Promise.resolve();
+      // 新しい URL は、接続を切り替え終えてから開く
+      if (before.baseUrl !== after.baseUrl) void net.then(() => host.useBaseUrl(before.baseUrl, after.baseUrl));
     }
     // 開いているブラウザにも、計測・広告の送信の扱いをその場で効かせる
     applyTrackers();

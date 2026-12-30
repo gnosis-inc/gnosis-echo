@@ -175,6 +175,7 @@ import { SharedLogins } from './shared-logins.ts';
 import { humanLoggedOut, typedLoginGoesTo, type LoginRef } from './browser-login.ts';
 import { codeRefOfPath, resolveUploadRef } from '../code/code-runs.ts';
 import { addUnderOverViews } from '../app/over-views.ts';
+import { movesWithTarget } from './target-url.ts';
 
 /**
  * アプリの中のブラウザ（echo-browser）。対象サービスのページを echo の窓に埋めた本物の Chromium
@@ -243,6 +244,8 @@ export type BrowserState = {
   /** 見えているタブの favicon の URL（無ければ null） */
   favicon: string | null;
   loading: boolean;
+  /** 見えているタブのページを開けなかった（code は Chromium のエラー名）。その間ページは隠し、枠に理由を出す */
+  loadError?: { url: string; code: string } | null;
   canGoBack: boolean;
   canGoForward: boolean;
   /** この画面（最後の移動から）で出た console のエラー数 */
@@ -541,6 +544,8 @@ type NavHow = 'open' | 'typed' | 'back' | 'forward' | 'reload';
 type Tab = {
   id: string;
   view: WebContentsView;
+  /** 最後の移動でページを開けなかった（次にページが開けたら消す） */
+  loadError?: { url: string; code: string } | null;
   counts: { consoleErrors: number; failedRequests: number };
   /** URL 欄・戻る等、人が起こした移動の種類（did-navigate で使って消す） */
   pendingHow: NavHow | null;
@@ -860,6 +865,11 @@ export class BrowserHost {
     return tab ? this.state(tab) : null;
   }
 
+  /** 枠に出す読み込みの失敗。AI・テストが使っているタブは出さない（ページを隠すと操作と写しが止まる） */
+  private loadErrorOf(tab: Tab): { url: string; code: string } | null {
+    return tab.ai ? null : (tab.loadError ?? null);
+  }
+
   private tabOf(wc: WebContents): Tab | null {
     return this.tabs.find((t) => t.view.webContents === wc) ?? null;
   }
@@ -883,6 +893,7 @@ export class BrowserHost {
       title: wc ? wc.getTitle() : '',
       favicon: tab?.favicon ?? null,
       loading: wc ? wc.isLoading() : false,
+      loadError: tab ? this.loadErrorOf(tab) : null,
       canGoBack: wc ? wc.navigationHistory.canGoBack() : false,
       canGoForward: wc ? wc.navigationHistory.canGoForward() : false,
       consoleErrors: tab?.counts.consoleErrors ?? 0,
@@ -1198,6 +1209,21 @@ export class BrowserHost {
       await run;
     } finally {
       if (this.netPending === run) this.netPending = null;
+    }
+  }
+
+  /**
+   * テスト先の URL を変えた: 開いたまま新しい URL を対象にし、前のサイトを開いていたタブを移す（#1726）。
+   * AI・テストが使っているタブ、PR の確認のタブ、お気に入りの常駐タブは動かさない
+   */
+  useBaseUrl(from: string, to: string): void {
+    const args = this.args;
+    if (!args || args.common || args.isolated || args.baseUrl !== from || !to) return;
+    args.baseUrl = to;
+    for (const tab of this.tabs) {
+      const wc = tab.view.webContents;
+      if (tab.ai || tab.review || tab.favorite || wc.isDestroyed()) continue;
+      if (movesWithTarget(tab.loadError?.url ?? wc.getURL(), from, to)) void this.go(to, 'open', tab);
     }
   }
 
@@ -1557,6 +1583,7 @@ export class BrowserHost {
     });
     wc.on('did-navigate', (_e, navUrl) => {
       tab.usedAt = Date.now();
+      this.setLoadError(tab, null);
       tab.find = null;
       // 新しい文書: 別のサイトへ移ったら前のページのアイコンは出さない（新しいページが知らせ直す）。
       // 同じサイトの中は残す。Chromium はアイコンの候補が前と同じだと知らせ直さないので、消すと戻らない
@@ -1604,7 +1631,10 @@ export class BrowserHost {
         this.showBlocked(tab, blocked);
         return;
       }
-      if (isMainFrame && code !== -3) this.deps.log(t('ページを開けませんでした: {url}（{reason}）', { url: failedUrl, reason: desc }));
+      if (isMainFrame && code !== -3) {
+        this.deps.log(t('ページを開けませんでした: {url}（{reason}）', { url: failedUrl, reason: desc }));
+        this.setLoadError(tab, { url: failedUrl, code: desc });
+      }
       this.emit();
     });
     wc.on('console-message', (details) => {
@@ -1633,6 +1663,12 @@ export class BrowserHost {
     if (url) void this.go(url, 'open', tab);
     this.emit();
     return tab;
+  }
+
+  private setLoadError(tab: Tab, error: { url: string; code: string } | null): void {
+    if (!tab.loadError && !error) return;
+    tab.loadError = error;
+    if (tab === this.active) this.showActive();
   }
 
   /** 名乗り（UA）を CDP で当てる。端末・言語・別窓のどれも同じ命令で上書きされるので、いつもまとめて送る */
@@ -2025,7 +2061,8 @@ export class BrowserHost {
   private showActive(): void {
     const active = this.humanGone ? null : this.active;
     // パスキーの QR・パスワードの保存を聞くモーダルを出している間は、ページを隠して写しの上に重ねる（ページは DOM より上に描かれる）
-    const modal = Boolean(this.prompt) || (this.savePromptAt !== null && this.savePromptAt.tab === active);
+    // 開けなかったページは真っ白なので隠し、枠に理由を出す
+    const modal = Boolean(this.prompt) || (this.savePromptAt !== null && this.savePromptAt.tab === active) || (active !== null && this.loadErrorOf(active) !== null);
     // 未通知・畳まれた枠では、裏の操作用の大きさを保って隠す（代わりの枠で echo 全体を覆わない）。
     const visible = this.visible && this.bounds.width > 0 && this.bounds.height > 0;
     for (const t of this.tabs) {

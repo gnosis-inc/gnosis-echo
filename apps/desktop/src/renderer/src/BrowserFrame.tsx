@@ -4,6 +4,7 @@ import type { UrlSuggestion } from '@gnosis-echo/core';
 import { pageRectAvoiding } from './lib/keep-out.js';
 import type { AiAtWork } from './lib/ai-at-work.js';
 import { t } from './lib/i18n.js';
+import { loadErrorReason } from './lib/load-error.js';
 import { Notice } from './NoticeLayer';
 import { MailCodeChooser, type MailCodeActions } from './MailCodeBar';
 import { networkPreset } from '@gnosis-echo/core/conditions';
@@ -694,7 +695,7 @@ export function BrowserFrame({
       <div className={`bf-stage ${deviceSize ? 'device' : ''}`}>
       {ops?.layer}
       <div ref={bodyRef} className={`bf-body${aiWork ? ' ai-on' : ''}`} style={deviceSize ? { width: deviceSize.width, height: deviceSize.height } : undefined}>
-        {coverShot && !state?.passkey && (
+        {coverShot && !state?.passkey && !state?.loadError && (
           <div className="bf-frozen">
             <img src={coverShot} alt="" />
           </div>
@@ -737,6 +738,15 @@ export function BrowserFrame({
                 </button>
               </div>
             </div>
+          </div>
+        ) : state?.open && state.loadError ? (
+          <div className="bf-failed" role="alert">
+            <div className="bf-failed-title">{t('ページを開けませんでした')}</div>
+            <div>{loadErrorReason(state.loadError.code)}</div>
+            <div className="bf-failed-url">{state.loadError.url}</div>
+            <button type="button" disabled={state.loading} onClick={() => onNav('reload')}>
+              {t('もう一度開く')}
+            </button>
           </div>
         ) : state?.open ? null : (
           <div className="bf-blank">{state === null ? t('開いています…') : t('ブラウザは閉じています')}</div>
