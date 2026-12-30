@@ -10,6 +10,7 @@ import type { AskPerson } from './echo-screen.ts';
  *
  * 会話の AI は対象のページの文も読む（書いてあることに従ってしまうかもしれない）ので、書いてあるものだけを通す:
  *   allow   通すコマンドと続きの語（空 = 続きの語で分けない）
+ *   read    allow のうち、何も変えない手。別のものが動いている間の会話ではこれだけ通す（any = 続きに id などを書ける / exact = その語だけ）
  *   confirm allow のうち、消すと戻せない手。人が確認の窓で許してから走らせる
  *   human   人が確かめる・人の値が要る手（同意・秘密・この PC の外のファイル・戻せない手）。画面の機能（echo_screen）を人の確認つきで使わせる
  *   tool    会話の AI に専用の道具がある手
@@ -52,7 +53,7 @@ export function waitingHandsOff(run: RunEchoCli, handsOff: Set<string>, id: stri
 export type EchoCommand = { args: string[]; key: string; handsOff: boolean; waits: boolean; confirm: boolean };
 
 /** AI の引数を確かめる。通してよければ走らせる引数（足りない --wait は足す）、だめなら理由 */
-export function checkEchoArgs(raw: unknown, opts: { fromAgent?: boolean } = {}): EchoCommand | { refused: string } {
+export function checkEchoArgs(raw: unknown, opts: { fromAgent?: boolean; readOnly?: boolean } = {}): EchoCommand | { refused: string } {
   if (!Array.isArray(raw) || raw.length === 0 || !raw.every((x) => typeof x === 'string')) return { refused: t('args は文字の配列で渡してください（例: ["app", "status"]）') };
   const args = [...(raw as string[])];
   if (args[0] === 'gnosis-echo') args.shift();
@@ -73,6 +74,9 @@ export function checkEchoArgs(raw: unknown, opts: { fromAgent?: boolean } = {}):
     return { refused: t('{command} は会話からは使えません。使い方は ["help"] か ["help", "<コマンド>"] で確かめてください', { command: words.slice(0, 2).join(' ') }) };
   }
   const key = subs.length > 0 && positional[0] ? `${command} ${positional[0]}` : command;
+  if (opts.readOnly && !keys.some((k) => policy.read.any.includes(k)) && !policy.read.exact.includes(words.join(' '))) {
+    return { refused: t('いまは別のものが動いているので、{command} は使えません。終わってからもう一度頼むよう、利用者に伝えてください', { command: key }) };
+  }
   if (opts.fromAgent && AGENT_REFUSED.has(key)) return { refused: t('別のエージェントに頼まれた会話では、{command} は使えません', { command: key }) };
   // 別のテスト先を裏で走らせるのは app run だけの機能
   const flag = REFUSED_FLAGS.find((f) => f in flags && !(f === 'project' && key === 'app run'));
@@ -94,6 +98,8 @@ export function echoCliTool(deps: {
   /** 会話に 1 行残す */
   did: (text: string, ok: boolean) => void;
   fromAgent?: boolean;
+  /** 別のものが動いている間の会話（何も変えないコマンドだけ通す） */
+  readOnly?: boolean;
   stopped?: () => boolean;
   /** 待っていた時間（会話の時間の上限から引く） */
   waited: (ms: number) => void;
@@ -118,7 +124,7 @@ export function echoCliTool(deps: {
       },
     },
     run: async (i) => {
-      const cmd = checkEchoArgs(i.args, { fromAgent: deps.fromAgent });
+      const cmd = checkEchoArgs(i.args, { fromAgent: deps.fromAgent, readOnly: deps.readOnly });
       if ('refused' in cmd) return `❌ ${cmd.refused}`;
       const describe = (typeof i.describe === 'string' && i.describe.trim()) || cmd.key;
       const t0 = Date.now();

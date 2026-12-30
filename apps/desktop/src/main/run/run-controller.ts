@@ -81,6 +81,17 @@ function titleOn(title: string, device: Device | undefined): string {
   return device && device !== 'pc' ? `${title} · ${deviceLabel(device)}` : title;
 }
 
+/** テスト（か操作）の題。定義を読めなければ実行の名前 */
+function caseTitle(ws: Project, c: RunCase): string {
+  try {
+    if (!c.graph) return titleOn(ws.flattenTest(c.caseId).title, c.device);
+    const id = c.testId ?? c.caseId;
+    return titleOn((c.hand ? planHand(ws, id) : planTest(ws, id)).plan?.title ?? c.caseId, c.device);
+  } catch {
+    return c.caseId;
+  }
+}
+
 /** 借りた echo のタブ（end = 実行が済んだ。人が前に出さなかったタブは閉じる） */
 export type RunTabLease = {
   id: string;
@@ -208,6 +219,8 @@ export class RunController {
   private preparing = false;
   /** ログインの依頼で止まっている。 */
   private waitingLogin = false;
+  /** いま人に頼んでいるログイン（会話の AI が、どのアカウントを待っているかに答える） */
+  loginWanted: { account: string; label: string; reason: LoginReason; title: string } | null = null;
   /** いまの実行は echo のタブを借りない（裏の実行。人が見ている左の欄にタブを並べない） */
   private ownBrowser = false;
 
@@ -430,6 +443,7 @@ export class RunController {
       reason,
     });
     this.waitingLogin = true;
+    this.loginWanted = { account: account.id, label: account.label, reason, title: caseTitle(ws, c) };
     this.syncAwake();
     let saved = false;
     try {
@@ -438,6 +452,7 @@ export class RunController {
       this.emit({ type: 'log', message: t('ログイン用ブラウザを開けません: {error}', { error: e instanceof Error ? e.message : String(e) }) });
     } finally {
       this.waitingLogin = false;
+      this.loginWanted = null;
       this.syncAwake();
       this.emit({ type: 'await:login:end', caseId: c.caseId, saved });
     }

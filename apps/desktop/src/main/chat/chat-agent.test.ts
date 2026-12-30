@@ -554,3 +554,23 @@ test('会話: git_branch は既にあるブランチへ切り替えず、新し�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('別のものが動いている間の番では、読む道具だけを渡し、材料に事情を載せる', async () => {
+  const page: ChatPage = { read: async () => null, act: async () => ({ ok: true }) as never };
+  const ai = fakeAi([{ calls: [call('login', { reason: 'x' })] }, { text: 'echo には保存がありません' }]);
+  let asked = false;
+  const { deps, log } = harness(ai, { page, login: async () => ((asked = true), { saved: true }), echoCli: async () => ({ code: 0, stdout: '', stderr: '' }) });
+  await runChatAgent({ ...input, busy: '# 動いているもの' }, deps);
+  const names = ai.seen[0].tools.map((x) => x.name);
+  for (const n of ['browser_read', 'ref_search', 'echo', 'ask_user', 'git_status']) assert.ok(names.includes(n), n);
+  for (const n of ['browser_act', 'look_screen', 'login', 'insight_write', 'note_delete', 'git_commit', 'git_push']) assert.ok(!names.includes(n), n);
+  assert.match(JSON.stringify(ai.seen[0]), /# 動いているもの/);
+  assert.equal(asked, false, '渡していない道具を呼んでも動かない');
+  assert.deepEqual(log, ['say:echo には保存がありません']);
+});
+
+test('アカウントの材料に、ログイン状態とパスワードの保存の有無を載せる', () => {
+  const text = buildChatText({ ...input, accounts: [{ id: 'viewer', label: '閲覧者', saved: false, password: true }, { id: 'admin', label: '管理者', saved: true }] });
+  assert.match(text, /- viewer: 閲覧者（まだログインが保存されていない）（パスワードは echo に保存してある）/);
+  assert.match(text, /- admin: 管理者\n/);
+});

@@ -265,6 +265,15 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
         response.choices[0].finish_reason = response.choices[0].message.tool_calls ? 'tool_calls' : 'stop';
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
       }
+      // テストがログインを待っている間の質問（tests/run-login-wait-ask.yaml #1725）。待っているテストが材料にあり、画面を動かす道具が無いときだけ答える
+      if (asked.includes('求められているアカウントを持っていたか')) {
+        const response = fakeChat(body, port).body;
+        const waiting = asked.includes('ログインの画面で止まる') && asked.includes('のログインを利用者に頼んで待っている');
+        const moves = body.tools?.some((x) => ['browser_act', 'login', 'look_screen'].includes(x.function?.name));
+        response.choices[0].message = { role: 'assistant', content: waiting && !moves ? '「ログインの画面で止まる」が待っているログインは、echo には保存がありません' : '待っているログインが分かりません' };
+        response.choices[0].finish_reason = 'stop';
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
+      }
       if (asked.includes('書き足しの試験')) {
         const response = fakeChat(body, port).body;
         // 考えている途中の書き足しとして届いたときだけ（考え終わった後の普通の発言では答えない）

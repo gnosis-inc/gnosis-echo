@@ -476,14 +476,18 @@ test('ログインの依頼で止まっている間は眠らせない印を外�
   const { server, ws, logFile } = await setup();
   t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
   const awake: boolean[] = [];
-  const login = { start: async () => { await new Promise((r) => setTimeout(r, 200)); return { saved: false }; }, cancel: () => undefined };
-  const c = new RunController(() => undefined, login, () => 0, undefined, () => 1, { entry: () => fake, env: () => ({ FAKE_LOG: logFile }) }, {
+  let wanted: unknown;
+  const login = { start: async () => { wanted = c.loginWanted; await new Promise((r) => setTimeout(r, 200)); return { saved: false }; }, cancel: () => undefined };
+  const c: RunController = new RunController(() => undefined, login, () => 0, undefined, () => 1, { entry: () => fake, env: () => ({ FAKE_LOG: logFile }) }, {
     keepAwake: (on) => awake.push(on),
   });
   const needs: RunCase = { ...runCase('needs-login'), account: { id: 'member', label: 'メンバー' }, requiresLogin: true };
   await c.start(ws, [needs]);
   // 取る → ログインの依頼で外す → 断られて飛ばし、終わりまで子は無いので取り直してから外す
   assert.deepEqual(awake, [true, false, true, false]);
+  // 待っている間だけ、どのアカウントのログインかを言える
+  assert.deepEqual({ ...(wanted as object), title: undefined }, { account: 'member', label: 'メンバー', reason: 'missing', title: undefined });
+  assert.equal(c.loginWanted, null);
 });
 
 test('時刻のきっかけ（人がいない）では awaitUser を待たず、そのテストを失敗にして次へ進む', async (t) => {

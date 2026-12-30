@@ -1,0 +1,152 @@
+id: run-login-wait-ask
+title: テストがログインを待っている間も、AI に聞けば答えが返り、待っている案内もそのまま使える
+purpose: 特定のアカウントのログインを求めてテストが止まっているときに、そのアカウントを持っているかを会話の AI に聞ける（#1725）
+features:
+  - 実行中の会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: run
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: ログインの画面で止まる試験に絞る
+        role: textbox
+        name: テストを探す
+        value: ログインの画面で止まる
+      - action: click
+        describe: 試験のテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: waiting
+    after:
+      - run
+    check:
+      confirms: 実行中の会話
+      steps:
+        - action: expectVisible
+          describe: 対応待ちの案内でログインを頼まれている
+          timeoutMs: 60000
+          page: about:blank#echo-notice
+          role: button
+          name: ログインしない
+      causedBy: run
+  - id: ask
+    after:
+      - waiting
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 求められているアカウントを持っているか聞く
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 求められているアカウントを持っていたか確認したい
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+  - id: answered
+    after:
+      - ask
+    check:
+      confirms: 実行中の会話
+      steps:
+        - action: expectVisible
+          describe: 待っているテストを踏まえた AI の返事が出る（断られない）
+          page: about:blank#echo-chat
+          text: 「ログインの画面で止まる」が待っているログインは、echo には保存がありません
+        - action: expectVisible
+          describe: ログインを待つ案内は出たまま
+          page: about:blank#echo-notice
+          role: button
+          name: ログインしない
+      causedBy: ask
+  - id: skip
+    after:
+      - answered
+    steps:
+      - action: click
+        describe: ログインしないを押す
+        page: about:blank#echo-notice
+        role: button
+        name: ログインしない
+  - id: back
+    after:
+      - skip
+    check:
+      confirms: 実行中の会話
+      steps:
+        - action: expectVisible
+          describe: アプリの画面が残っていて、実行の終わりが出ている
+          page: about:blank#echo-notice
+          text: 失敗した 1 件を見る
+      causedBy: skip

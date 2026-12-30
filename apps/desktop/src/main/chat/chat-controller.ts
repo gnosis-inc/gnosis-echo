@@ -8,6 +8,7 @@ import { GoogleSendBlocked, guardedProvider } from '../ai/ai-send-guard';
 import { runChatAgent, type ChatAgentDeps, type ChatBrowser, type ChatPage, type ChatSink } from './chat-agent';
 import { waitingHandsOff, type RunEchoCli } from './echo-cli';
 import { screenHandsOff, type EchoScreen } from './echo-screen';
+import { busyText, type ChatBusy } from './chat-busy';
 import { seeingMaterial, type ChatSeeing } from './chat-seeing';
 import { accountToLogin, buildStart, chatStartAccount } from './build-account';
 import { NO_AI_CONNECTION } from '@gnosis-echo/ai';
@@ -77,14 +78,14 @@ export type ChatDeps = {
   session: (project: Project, nodeId: string | undefined, account: string | undefined) => { accountId: string; storageState?: string };
   account: (project: Project, accountId: string) => { label: string; note?: string };
   /** テストの中で使えるアカウント（project.yaml）とログインの保存の有無 */
-  accounts?: (project: Project) => Array<{ id: string; label: string; note?: string; saved: boolean }>;
+  accounts?: (project: Project) => Array<{ id: string; label: string; note?: string; saved: boolean; password?: boolean }>;
   /**
    * 利用者にログインを頼み、終わるまで待つ（会話の AI が login の道具で呼ぶ）。renderer にログインの画面を出させる。
    * saved = ログイン状態を保存できた
    */
   login: (project: Project, accountId: string, reason: string) => Promise<{ saved: boolean }>;
-  /** 実行・記録・ログイン中なら、その理由（会話の AI 操作を止める）。空いていれば null */
-  otherBusy: () => string | null;
+  /** 実行・AI の確認・ログインが動いていれば、その中身（会話は読んで答えるだけになる）。空いていれば null */
+  otherBusy: () => ChatBusy | null;
   /**
    * 利用者が見ている echo-browser のタブ（会話の AI が読む・操作する）。end = 返事が終わった（AI の欄を外す）。
    * stopped = この返事を止める依頼が来たか。見えているタブが別のテスト先に替わっていたら、読む・操作する口は断る
@@ -457,7 +458,8 @@ export class ChatController {
       return this.persist(chat);
     }
     const other = this.deps.otherBusy();
-    if (other) throw new Error(other);
+    // CLI のタスクは操作の依頼なので断る。人の質問には、読む道具だけで答える（#1725）
+    if (other && chat.via === 'cli') throw new Error(other.reason);
     if (this.thinking.has(chat.id)) throw new Error(t('AI が返事を考えています。少し待ってください'));
     // CLI からのタスクは同時に 1 つ（画面から答えて再開しても、人の見ているタブを取り合わせない）
     if (chat.via === 'cli' && this.agentBusy) {
@@ -468,6 +470,8 @@ export class ChatController {
     setPhase(chat, 'thinking');
     chat.workingOn = { root: project.root, name: config0.name };
     this.thinking.set(chat.id, { chat, root: project.root });
+    // 答えるだけの番は画面に触らないので、実行やログインを始める前の確認で考え中に数えない
+    if (other) this.handsOff.add(chat.id);
     this.stopping.delete(chat.id);
     this.persist(chat);
     const stopped = () => this.stopping.has(chat.id);
@@ -506,6 +510,7 @@ export class ChatController {
           ...(seen ? { seeing: seen.text } : {}),
           transcript: transcriptOf(chat, this.deps.jobs.forChat(chat.id)),
           ...(chat.via === 'cli' ? { fromAgent: true } : {}),
+          ...(other ? { busy: busyText(other) } : {}),
           currentPlan: plan
             ? {
                 tests: plan.tests.map((t) => ({ no: t.no, title: t.title, selected: t.selected })),
@@ -560,8 +565,10 @@ export class ChatController {
       if (e instanceof GoogleSendBlocked) say({ role: 'ai', text: e.message });
       else say({ role: 'ai', text: t('うまくいきませんでした: {error}。もう一度話しかけるか、言い方を変えてみてください。', { error: e instanceof Error ? e.message : String(e) }) });
     } finally {
-      page?.end();
+      // 答えるだけの番は帯を出していない。出ているのは動いている別の AI のものなので消さない
+      if (!other) page?.end();
       this.thinking.delete(chat.id);
+      this.handsOff.delete(chat.id);
       this.stopping.delete(chat.id);
       delete chat.workingOn;
       delete chat.waitingLogin;
