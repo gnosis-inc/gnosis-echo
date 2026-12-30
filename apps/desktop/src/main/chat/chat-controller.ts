@@ -84,7 +84,7 @@ export type ChatDeps = {
    * saved = ログイン状態を保存できた
    */
   login: (project: Project, accountId: string, reason: string) => Promise<{ saved: boolean }>;
-  /** 実行・AI の確認・ログインが動いていれば、その中身（会話は読んで答えるだけになる）。空いていれば null */
+  /** 人のログインを待っていれば、その中身（会話は読んで答えるだけになる）。待っていなければ null（テストの実行中・変更の確認中も null #1734） */
   otherBusy: () => ChatBusy | null;
   /**
    * 利用者が見ている echo-browser のタブ（会話の AI が読む・操作する）。end = 返事が終わった（AI の欄を外す）。

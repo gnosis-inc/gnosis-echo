@@ -1,9 +1,9 @@
 import { t } from '../i18n.ts';
 
 /**
- * 別のもの（テスト・AI の確認・人のログイン）が動いている間の会話（#1725）。
+ * 人のログインを待っている間の会話（#1725）。テストの実行中・変更の確認中は断らず、いつもどおり動く（#1734）。
  *
- * 同じブラウザを取り合うので画面を動かす手は出せないが、質問には答えられる。テストがログインを待って止まっている間に
+ * 人がログインしているブラウザを取り合うので画面を動かす手は出せないが、質問には答えられる。テストがログインを待って止まっている間に
  * 「そのアカウントを持っていたか」を聞けないと、待っている方も終わらない。そこで会話ごと断らず、読む道具だけを渡して答えさせる。
  * electron に依存しない（node:test で確かめる）
  */
@@ -28,13 +28,13 @@ export const ANSWER_TOOLS: ReadonlySet<string> = new Set([
 // 名前はテスト先のファイルの文。改行で材料の見出しを差し込ませない
 const line = (s: string) => s.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').slice(0, 300);
 
-/** いま動いているものを 1 つ選んで言葉にする。無ければ null（会話は全部の道具を使える） */
-export function chatBusy(s: { login: LoginWanted | null; reviewing: boolean; loggingIn: boolean; running: boolean }): ChatBusy | null {
-  const reason = s.reviewing ? t('別の AI 操作またはテストが実行中です') : s.loggingIn ? t('ログイン中は AI と話せません') : s.running ? t('実行中は AI と話せません') : null;
+/** ログインを待っていれば言葉にする。無ければ null（会話は全部の道具を使える） */
+export function chatBusy(s: { login: LoginWanted | null; loggingIn: boolean }): ChatBusy | null {
+  const reason = t('ログイン中は AI と話せません');
   if (s.login) {
     const at = { title: line(s.login.title), label: line(s.login.label), id: line(s.login.account) };
     return {
-      reason: reason ?? t('実行中は AI と話せません'),
+      reason,
       detail:
         s.login.reason === 'expired'
           ? t('テスト「{title}」が、アカウント「{label}」（id: {id}）のログインを利用者に頼んで待っている（echo に保存したログイン状態が切れていた）', at)
@@ -42,9 +42,7 @@ export function chatBusy(s: { login: LoginWanted | null; reviewing: boolean; log
       login: true,
     };
   }
-  if (!reason) return null;
-  if (s.loggingIn) return { reason, detail: t('利用者が、echo の中のブラウザでログインしているところ') };
-  return { reason, detail: s.reviewing ? t('変更（PR など）の AI の確認が動いている') : t('テストが走っている') };
+  return s.loggingIn ? { reason, detail: t('利用者が、echo の中のブラウザでログインしているところ') } : null;
 }
 
 const LOGIN_HELP = () => t(`ログインを待っているアカウントを持っているか・どこにあるかを聞かれたら:

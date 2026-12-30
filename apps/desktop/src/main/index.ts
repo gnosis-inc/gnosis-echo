@@ -364,6 +364,7 @@ import { installNetProxyLogin, netRelay } from './browser/net-relays';
 import type { ReviewEnvironment, ReviewMarkPr, ReviewRun } from './review/types';
 import type { ActionTarget, DriveStep, PageView } from './browser/page-driver';
 import { pageStepsProblem, runPageSteps, type PageActResult, type PageStep, type PageStepResult } from './browser/page-steps';
+import { tabTaken } from './browser/tab-taken';
 import { BrowserPanes, type PaneId } from './browser/browser-panes';
 import { launchRestore } from './browser/launch-restore';
 import { DevToolsDock } from './browser/devtools-dock';
@@ -3841,6 +3842,21 @@ async function startLoginFor(project: Project, accountId: string, opts: { then?:
   return result;
 }
 
+/** 変更の確認が自分のタブを開いている間（見えているタブが一瞬そのタブに替わりうる）。ほかの操作は、開き終わって元のタブに戻るまで待つ */
+let reviewTabOpening: Promise<unknown> | null = null;
+
+/** 変更の確認が使っているタブなら、断る理由（tabId が無ければ見えているタブ） */
+function reviewHolds(tabId?: string): string | null {
+  const id = tabId ?? (browserHost.isOpen ? browserHost.activeTabId : null);
+  return tabTaken({ review: Boolean(id && observeReviewStep?.holdsTab(id)), run: false });
+}
+
+/** 会話の AI が見えているタブを操作してよいか。流れているテストのタブも断る（人の手を待って止まっている間はよい） */
+function chatTabTaken(): string | null {
+  const active = browserHost.isOpen ? browserHost.state().tabs.find((x) => x.active) : undefined;
+  return tabTaken({ review: false, run: Boolean(active?.ai && controller.busy && !controller.waiting) });
+}
+
 /**
  * 人の見ているタブ（ペイン A）を読む・操作する口。会話の AI（browser_read / browser_act）と、CLI を使うエージェント
  * （`gnosis-echo browser`。動いているアプリへの口 app-control）が同じものを使う。
@@ -3859,8 +3875,12 @@ const pageDrive = (() => {
     setPageAiBusy(view !== null);
     win?.webContents.send('browser:ai', view);
   };
-  const actNow = async (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null): Promise<PageActResult> => {
-    if (by !== 'PR review' && observeReviewStep?.busy()) return { ok: false, reason: t('別の AI 操作またはテストが実行中です') };
+  const actNow = async (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null, blocked?: () => string | null): Promise<PageActResult> => {
+    if (by !== 'PR review') {
+      await reviewTabOpening;
+      const taken = reviewHolds(tabId) ?? blocked?.();
+      if (taken) return { ok: false, reason: taken };
+    }
     if (stopped()) return { ok: false, reason: t('自動確認を停止しました') };
     show({ now: step.describe, running: true, by, doing: 'act', ...(tabId ? { tabId } : {}) });
     // タブを指した操作は、人が別のタブを見ていてもそのタブに効く（閉じていたらやめる）
@@ -3894,7 +3914,8 @@ const pageDrive = (() => {
      * （読むだけの番では帯を出さない。ブラウザへ画面を切り替えるのは手を起こすときだけ）
      */
     readShown: async () => {
-      const was = last;
+      // 並んで動く確認のタブの表示は、ほかのタブを読んでも書き換えない
+      const was = last?.tabId ? null : last;
       if (was) show({ ...was, doing: 'read' });
       try {
         return (await browserHost.host?.aiRead()) ?? null;
@@ -3904,18 +3925,22 @@ const pageDrive = (() => {
     },
     /** tabId を指せばそのタブ（見えていなくてもよい。閉じていれば null） */
     read: async (tabId?: string) => (await (tabId ? browserHost.hostOfTab(tabId) : browserHost.host)?.aiRead(tabId)) ?? null,
-    /** tabId を指せばそのタブ（見えていなくてもよい）。指さなければ見えているタブ */
-    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null): Promise<PageActResult> => {
-      const run = chain.then(() => actNow(step, by, stopped, tabId, hold));
+    /** tabId を指せばそのタブ（見えていなくてもよい）。指さなければ見えているタブ。blocked = 順番が来て触る直前に、断る理由を返す */
+    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null, blocked?: () => string | null): Promise<PageActResult> => {
+      const run = chain.then(() => actNow(step, by, stopped, tabId, hold, blocked));
       chain = run.catch(() => undefined);
       return run;
     },
     /** tabId を指せば、そのタブの手を出しているときだけ外す（並んで動くほかの確認の表示を消さない） */
     end: (tabId?: string) => { if (!tabId || !last?.tabId || last.tabId === tabId) show(null); },
+    /** 見えているタブの操作が終わった。タブを指して動いている確認の表示は消さない */
+    endShown: () => { if (!last?.tabId) show(null); },
     /** 共通のタブに保存したログインを入れる（手と同じ順番待ち・AI の欄に出す。stopped が立てば次の手の前でやめる） */
-    login: (by: string, stopped: () => boolean) => {
+    login: (by: string, stopped: () => boolean, blocked?: () => string | null) => {
       const run = chain.then(async () => {
-        if (observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        await reviewTabOpening;
+        const taken = reviewHolds() ?? blocked?.();
+        if (taken) throw new Error(taken);
         show({ now: t('保存したログインを入れる'), running: true, by });
         return browserHost.fillSavedLoginFor(by, stopped);
       });
@@ -3926,9 +3951,11 @@ const pageDrive = (() => {
      * 見えているタブのコードの欄に、認証アプリの鍵でコードを打つ（AI・CLI。人がメニューから押すのと同じ。コードも鍵も返さない）。
      * key = 使う鍵。サイトに鍵が複数あって、このブラウザで選んでいなければ choose で鍵の名前を返す（頼んだ側が選んで頼み直す）
      */
-    totp: (by: string, stopped: () => boolean, key?: string) => {
+    totp: (by: string, stopped: () => boolean, key?: string, blocked?: () => string | null) => {
       const run = chain.then(async (): Promise<{ result: ControlTotpResult; page: PageView | null }> => {
-        if (observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        await reviewTabOpening;
+        const taken = reviewHolds() ?? blocked?.();
+        if (taken) throw new Error(taken);
         // 順番待ちの間に止められたら打たない
         if (stopped()) return { result: { kind: 'failed', reason: t('止めました') }, page: null };
         const host = browserHost.host;
@@ -5112,7 +5139,9 @@ const chats = new ChatController({
     return done;
   },
   otherBusy: () =>
-    chatBusy({ login: controller.loginWanted, reviewing: Boolean(observeReviewStep?.busy()), loggingIn: browserHost.waitingLogin, running: controller.busy }),
+    // テストの実行中・変更の確認中は、いつもどおり頼める（#1734）。取り合うのは同じタブだけなので、操作の口（page・pageDrive）がタブごとに断る。
+    // 人のログインを待っている間だけは、読んで答えるだけにする（#1725）
+    chatBusy({ login: controller.loginWanted, loggingIn: browserHost.waitingLogin }),
   // 会話には遷移図の索引だけを渡す（全文を毎ターン送らない。画面の中身は AI が map_screen で開く）
   siteMap: (project, accountId) => maps.index(project, accountId),
   // 会話の AI がコードを動かしてファイル（テストデータ）を作る。箱は別スレッドの QuickJS、置き場は userData/code-runs（24 時間で消す）
@@ -5148,18 +5177,18 @@ const chats = new ChatController({
       },
       act: async (step) =>
         shown()
-          ? pageDrive.act(step, tc('ai-kind', '操作'), stopped)
+          ? pageDrive.act(step, tc('ai-kind', '操作'), stopped, undefined, undefined, chatTabTaken)
           : { ok: false, reason: notShownTarget(project.root) },
       login: async () => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        return pageDrive.login(tc('ai-kind', '操作'), stopped);
+        return pageDrive.login(tc('ai-kind', '操作'), stopped, chatTabTaken);
       },
       savedLogin: async () => (shown() ? browserHost.savedLoginHere() : null),
       totp: async (key?: string) => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        return pageDrive.totp(tc('ai-kind', '操作'), stopped, key);
+        return pageDrive.totp(tc('ai-kind', '操作'), stopped, key, chatTabTaken);
       },
-      end: () => pageDrive.end(),
+      end: () => pageDrive.endShown(),
     };
   },
   agent: agentDepsFor,
@@ -5228,6 +5257,33 @@ function visibleReviewAccount(): string {
 
 function registerIpc(): void {
   const reviewSessions = new Map<string, number>();
+  /** AI の確認のタブを開く（#758）。順番待ち（ReviewTurns）が会話の終わりを待った後に呼ばれる。その後に始まった会話では断らない（#1734） */
+  const openChangeTab = async (pr: ReviewMarkPr, run?: string, given?: string): Promise<string> => {
+    if ((controller.busy && !reviewTestsRunning) || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
+    const epoch = reviewProjectEpoch;
+    const p = currentProject();
+    if (!p) throw new Error(t('テスト先を開いていません'));
+    const base = p.readConfig().baseUrl;
+    requireConfirmedOrigin(base);
+    const account = given ?? visibleReviewAccount();
+    const mark = reviewMark(p.root, pr, '', account, undefined, run);
+    panes.setSync(false);
+    // 人のブラウザ・ほかの変更の調査と条件が混ざらないように、同じログイン情報の新しいブラウザで調べる（#1705）。
+    // ログインし直せないアカウントは、今までどおりアカウントのブラウザにタブを足す
+    const own = browserHost.reviewTab(mark.key) ? null : borrowedLogin(p, { url: base, account, device: 'pc' });
+    const alone = own ? await openBorrowed(own) : null;
+    if (epoch !== reviewProjectEpoch) {
+      if (alone) browserHost.closeTab(alone.tabId);
+      throw new Error(t('テスト先が変更されました'));
+    }
+    if (alone) browserHost.markTab(alone.tabId, mark);
+    else await browserHost.openReviewTab(browserArgs(p, { url: base, account, device: 'pc' }), mark);
+    if (epoch !== reviewProjectEpoch) throw new Error(t('テスト先が変更されました'));
+    const id = browserHost.reviewTab(mark.key);
+    const opened = id ? browserHost.tabState(id)?.tabs.find((tab) => tab.id === id) : undefined;
+    if (!id || !opened || opened.account !== account || (opened.fresh && !opened.login) || opened.common) throw new Error(t('対象画面を開けませんでした'));
+    return id;
+  };
   observeReviewStep = registerReviewIpc({
     preview: {
       interaction: () => browserHost.host?.reviewInteraction ?? 0,
@@ -5312,7 +5368,8 @@ function registerIpc(): void {
         return { ...reviewContext(p.root, account ?? (browserHost.state().account || DEFAULT_ACCOUNT)), baseUrl: base };
       },
       // 確認が流したテストは、ほかの確認にとって「別の AI・テスト」ではない（並ぶかどうかはデータの番が決める）
-      busy: () => (controller.busy && !reviewTestsRunning) || chats.acting || jobs.busy || browserHost.waitingLogin,
+      busy: () => (controller.busy && !reviewTestsRunning) || jobs.busy || browserHost.waitingLogin,
+      chatting: () => chats.acting,
       read: (tabId) => pageDrive.read(tabId),
       act: (step, stopped, tabId, hold) => pageDrive.act(step, 'PR review', stopped, tabId, hold),
       endPage: (tabId) => pageDrive.end(tabId),
@@ -5426,31 +5483,11 @@ function registerIpc(): void {
         }
       },
       quitting: () => quitting,
-      openTab: async (pr, run, given) => {
-        if ((controller.busy && !reviewTestsRunning) || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
-        const epoch = reviewProjectEpoch;
-        const p = currentProject();
-        if (!p) throw new Error(t('テスト先を開いていません'));
-        const base = p.readConfig().baseUrl;
-        requireConfirmedOrigin(base);
-        const account = given ?? visibleReviewAccount();
-        const mark = reviewMark(p.root, pr, '', account, undefined, run);
-        panes.setSync(false);
-        // 人のブラウザ・ほかの変更の調査と条件が混ざらないように、同じログイン情報の新しいブラウザで調べる（#1705）。
-        // ログインし直せないアカウントは、今までどおりアカウントのブラウザにタブを足す
-        const own = browserHost.reviewTab(mark.key) ? null : borrowedLogin(p, { url: base, account, device: 'pc' });
-        const alone = own ? await openBorrowed(own) : null;
-        if (epoch !== reviewProjectEpoch) {
-          if (alone) browserHost.closeTab(alone.tabId);
-          throw new Error(t('テスト先が変更されました'));
-        }
-        if (alone) browserHost.markTab(alone.tabId, mark);
-        else await browserHost.openReviewTab(browserArgs(p, { url: base, account, device: 'pc' }), mark);
-        if (epoch !== reviewProjectEpoch) throw new Error(t('テスト先が変更されました'));
-        const id = browserHost.reviewTab(mark.key);
-        const opened = id ? browserHost.tabState(id)?.tabs.find((tab) => tab.id === id) : undefined;
-        if (!id || !opened || opened.account !== account || (opened.fresh && !opened.login) || opened.common) throw new Error(t('対象画面を開けませんでした'));
-        return id;
+      openTab: (pr, run, given) => {
+        const opening = openChangeTab(pr, run, given);
+        const settled = opening.then(() => undefined, () => undefined).finally(() => { if (reviewTabOpening === settled) reviewTabOpening = null; });
+        reviewTabOpening = settled;
+        return opening;
       },
       lookTab: async (run, target) => {
         if (controller.busy || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));

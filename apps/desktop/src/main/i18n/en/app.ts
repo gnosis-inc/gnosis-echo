@@ -1,5 +1,7 @@
 // main の英語（見出しは日本語そのもの）
 export default {
+  "このタブは変更の確認が使っています。ほかのタブなら操作できます": "A change review is using this tab. You can work in any other tab",
+  "このタブは実行中のテストが使っています。ほかのタブなら操作できます": "A running test is using this tab. You can work in any other tab",
   "タグを指定してください": "Specify a tag",
   '時刻のきっかけの設定や記録を読み書きできませんでした': 'Could not read or write the time trigger settings or records',
   "サインインの応答にトークンがありません": "The sign-in response has no token",
@@ -349,7 +351,6 @@ export default {
   "テスト先がアプリなので、ブラウザでは開けません": "The project target is an app, so it cannot be opened in the browser",
   "知らない頼みです": "Unknown request",
   "ログイン中は AI と話せません": "Can't chat with the AI while logging in",
-  "実行中は AI と話せません": "Can't chat with the AI while running",
   "1〜8 の数を入れてください": "Enter a number from 1 to 8",
   "時間の値が違います": "Invalid number of hours",
   "保存上限は 0 以上の数で指定してください": "The storage limit must be a number 0 or greater",
