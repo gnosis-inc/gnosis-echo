@@ -3,12 +3,14 @@
  * 写しは押したときに映していたページ（テスト先の画面）だけ。echo の窓は写さない（ページを映していないときだけ窓）。
  * ペン・四角・矢印・文字・隠す（黒塗り）で書き込み、「送る」でテスト先の push 先のリポジトリに、書き込んだ写しつきの Issue を作る。
  * 本文の後ろには、そのページの URL・直前の操作（開いた URL・押したところ）・直近の console のエラー・警告・失敗した通信を足す（操作とログは外せる）。
+ * リモートの無いテスト先では、出す先のリポジトリをこの画面で選ぶ（選ぶ間も書きかけは残す。#1769）
  * モーダルにしない（外を触っても閉じない）。閉じるのはボタンだけ。閉じたら書きかけは捨てる（次に開くと空から。#1591）
  */
 import { useEffect, useRef, useState } from 'react';
 import type { IssueCapture, IssueOpened } from '../../preload/index.ts';
 import { issueBodies } from '@gnosis-echo/core/report';
 import type { IssueFields, IssueOptions } from '@gnosis-echo/core';
+import { RepoImportScreen } from './AddTarget';
 import { IssueFieldsForm } from './IssueFieldsForm';
 import { t } from './lib/i18n';
 import { keepKnown } from './lib/issue-choices';
@@ -43,6 +45,8 @@ export function IssueScreen(p: {
   const logCount = p.capture.console.length + p.capture.requests.length;
   const [withLogs, setWithLogs] = useState(true);
   const [withSteps, setWithSteps] = useState(true);
+  const [repo, setRepo] = useState(p.capture.repo);
+  const [choosingRepo, setChoosingRepo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IssueOpened | null>(null);
@@ -56,6 +60,9 @@ export function IssueScreen(p: {
   // 候補は画面を出してから読む（読めなくても、題と本文だけで出せる）
   useEffect(() => {
     let live = true;
+    setOptions(null);
+    setOptionsError(null);
+    if (!repo) return;
     window.echo.issueOptions().then(
       (o) => live && setOptions(o),
       (e) => live && setOptionsError(ipcMessage(e)),
@@ -63,7 +70,7 @@ export function IssueScreen(p: {
     return () => {
       live = false;
     };
-  }, []);
+  }, [repo]);
 
   // 見えているページの写しを 1 枚にする
   useEffect(() => {
@@ -264,7 +271,14 @@ export function IssueScreen(p: {
         <aside className="is-form">
           <div className="is-dest">
             <span className="is-label">{t('出す先')}</span>
-            <span className="is-repo">{p.capture.repo ?? t('リモートがありません')}</span>
+            {repo && <span className="is-repo">{repo}</span>}
+            {p.capture.canChooseRepo ? (
+              <button className={repo ? 'link' : ''} disabled={busy} onClick={() => setChoosingRepo(true)} data-testid="issue-choose-repo">
+                {repo ? t('別のリポジトリを選ぶ') : t('リポジトリを選ぶ')}
+              </button>
+            ) : (
+              !repo && <span className="is-repo">{t('リモートがありません')}</span>
+            )}
           </div>
           <input
             ref={titleRef}
@@ -313,11 +327,26 @@ export function IssueScreen(p: {
               {bodyCopied ? t('コピーしました') : t('本文の全文をコピー')}
             </button>
           )}
-          <button className="primary is-send" disabled={busy || !p.capture.repo || !p.draft.title.trim()} onClick={() => void send()}>
+          <button className="primary is-send" disabled={busy || !repo || !p.draft.title.trim()} onClick={() => void send()}>
             {busy ? t('送っています…') : t('Issue を出す')}
           </button>
         </aside>
       </div>
+      {choosingRepo && (
+        <div className="is-choose">
+          <RepoImportScreen
+            choose
+            title={t('Issue を出すリポジトリ')}
+            onTake={async (url) => {
+              setRepo(await window.echo.setIssueRepo(url));
+              setError(null);
+              setResult(null);
+              setChoosingRepo(false);
+            }}
+            onCancel={() => setChoosingRepo(false)}
+          />
+        </div>
+      )}
     </div>
   );
 }

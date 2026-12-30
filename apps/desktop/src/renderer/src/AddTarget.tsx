@@ -10,6 +10,7 @@ import './onboarding.css';
  * - url: 「＋ 新しいテスト先」。URL を入れるだけ（フォルダはアプリのデータに main が作る）。見ていたタブの URL を最初から入れておく。
  *   Electron のアプリは URL が無いので、この PC のフォルダ（そのアプリのリポジトリ）から作る
  * - repo: 「リポジトリから取り込む」。GitHub・GitLab の接続で一覧して clone（つないでいなければ、この画面でつなぐ）、URL を貼って clone、この PC のフォルダから
+ * - Issue の出す先（IssueScreen）: 同じ画面で選ぶだけ（choose。clone しない #1769）
  * - attach: 「リポジトリの紐付け」。同じ画面で選んだリポジトリに echo-test/ があればそれを開き、無ければ URL だけで始めたテスト先を移して作る（#1570 #1600）
  */
 
@@ -84,13 +85,17 @@ export function RepoImportScreen({
   onTake,
   onCancel,
   onPickFolder,
+  choose = false,
 }: {
   title?: string;
   initialService?: 'github' | 'gitlab';
   /** 選んだリポジトリ（clone の URL）を取り込む。投げたら理由をこの画面に出す */
   onTake: (cloneUrl: string) => Promise<void>;
   onCancel: () => void;
-  onPickFolder: () => void | Promise<void>;
+  /** 無ければ「この PC のフォルダから…」を出さない */
+  onPickFolder?: () => void | Promise<void>;
+  /** clone せず、リポジトリを選ぶだけ（Issue の出す先） */
+  choose?: boolean;
 }) {
   const [service, setService] = useState<'github' | 'gitlab'>(initialService);
   /** 接続の状態。つないでいない・一覧を読めない（期限切れなど）ときに、この画面でつなぐ行を出す */
@@ -174,7 +179,7 @@ export function RepoImportScreen({
                   <span className="add-repo-name">{r.fullName}</span>
                   {manyHosts && <span className="add-repo-host">{r.host}</span>}
                   {r.private && <span className="pill">{t('非公開')}</span>}
-                  {busy === r.cloneUrl && <span className="add-wait">{t('取り込み中…')}</span>}
+                  {busy === r.cloneUrl && <span className="add-wait">{choose ? t('読み込み中…') : t('取り込み中…')}</span>}
                 </button>
               ))}
               {shown.length === 0 && <div className="empty">{t('見つかりません')}</div>}
@@ -186,7 +191,7 @@ export function RepoImportScreen({
         <div className="add-row">
           <input className="add-url" value={url} placeholder="https://github.com/owner/repo.git" spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
           <button disabled={busy !== null || !url.trim()} onClick={() => take(url.trim())}>
-            {busy === url.trim() ? t('取り込み中…') : t('取り込む')}
+            {choose ? t('選ぶ') : busy === url.trim() ? t('取り込み中…') : t('取り込む')}
           </button>
         </div>
         {error && <div className="uierror">{error}</div>}
@@ -195,9 +200,11 @@ export function RepoImportScreen({
             {t('やめる')}
           </button>
           <span className="onb-grow" />
-          <button className="link" disabled={busy !== null} onClick={() => run('folder', onPickFolder)}>
-            {t('この PC のフォルダから…')}
-          </button>
+          {onPickFolder && (
+            <button className="link" disabled={busy !== null} onClick={() => run('folder', onPickFolder)}>
+              {t('この PC のフォルダから…')}
+            </button>
+          )}
         </div>
       </div>
     </div>

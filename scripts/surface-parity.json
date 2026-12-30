@@ -179,6 +179,7 @@
     "gitIssue": { "ai": "git_issue" },
     "issueCapture": { "screen": "人が書き込むための、いま見ている画面の写し（書き込む画面へ渡すだけ）" },
     "issueHold": { "screen": "「Issue」のボタンに重ねた・離れたの知らせ（人の画面の部品）" },
+    "setIssueRepo": { "cli": "git issue" },
     "issueOptions": { "cli": "git issue", "ai": "git_issue" },
     "issueSubmit": { "cli": "git issue", "ai": "git_issue" },
     "getConfig": { "cli": "app config show" },

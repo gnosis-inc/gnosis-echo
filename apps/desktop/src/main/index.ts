@@ -363,7 +363,7 @@ import { HistoryReflector } from './map/map-reflect';
 import { NetInsightWriter, type NetObservation } from './map/net-insights';
 import { NetRuleBook } from './browser/net-rule-book';
 import { appBuildMissing, callerLabel, cleanCaller, resolveAppCwd, useMemoryKeyring } from '@gnosis-echo/core';
-import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TestBrowser, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, gitCreateIssue, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
+import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TestBrowser, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, canChooseIssueRepo, chooseIssueRepo, gitCreateIssue, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
 import { readOtherTargetLayouts, writeOtherTargetLayouts } from '@gnosis-echo/core';
 import { Updater } from './app/updater';
 import { restorableState, type WindowState } from './app/window-state';
@@ -6564,8 +6564,11 @@ function registerIpc(): void {
       console: logs.filter((l) => l.kind === 'console' && origins.has(originOf(l.url))).slice(-ISSUE_LOG_MAX),
       requests: logs.filter((l) => l.kind === 'request').slice(-ISSUE_LOG_MAX).map((l) => (l.url ? { ...l, url: redactNetUrl(l.url) } : l)),
       repo: remote ? (remoteWebUrl(remote) ?? remote) : null,
+      canChooseRepo: await canChooseIssueRepo(p.root).catch(() => false),
     };
   });
+  // リモートの無いテスト先で、Issue を出すリポジトリを選ぶ（#1769）
+  ipcMain.handle('issue:repo:set', (_e, url: unknown): Promise<string> => chooseIssueRepo(needProject(), String(url ?? '')));
   ipcMain.handle('issue:options', async () => {
     const o = await gitIssueOptions(needProject(), undefined, forgeNetFor);
     return o && { ...o, assignees: await withAvatarData(o.assignees) };
@@ -8958,6 +8961,8 @@ type IssueCapture = {
   console: BrowserLog[];
   requests: BrowserLog[];
   repo: string | null;
+  /** 出す先を人が選べる（テスト先にリモートが無い） */
+  canChooseRepo: boolean;
 };
 /** Issue に添える console・通信の失敗をさかのぼる長さと、種類ごとの上限 */
 const ISSUE_LOG_MS = 15 * 60_000;

@@ -66,6 +66,8 @@ export type IssueCapture = {
   console: BrowserLog[];
   requests: BrowserLog[];
   repo: string | null;
+  /** 出す先を人が選べる（テスト先にリモートが無い） */
+  canChooseRepo: boolean;
 };
 /** 設定 → プロンプト の中身と、登録済みの接続のモデル名 */
 export type PromptsListView = PromptsView & { models: string[] };
@@ -443,6 +445,8 @@ const api = {
   issueCapture: (): Promise<IssueCapture> => ipcRenderer.invoke('issue:capture'),
   /** 「Issue」のボタンに重ねた・離れた。重ねてから写し終えるまで、ページに焦点が外れたことを伝えない（開いていたメニューが閉じないように） */
   issueHold: (on: boolean) => ipcRenderer.send('issue:hold', on),
+  /** リモートの無いテスト先で、Issue を出すリポジトリを選ぶ（この PC に覚える）。選んだリポジトリの URL を返す */
+  setIssueRepo: (url: string): Promise<string> => ipcRenderer.invoke('issue:repo:set', url),
   /** 出す先のリポジトリで選べる担当者・ラベルなど（ログインが無いなど、選べないときは null） */
   issueOptions: (): Promise<IssueOptions | null> => ipcRenderer.invoke('issue:options'),
   /** 書き込んだ写し（PNG の data URL）つきで Issue を作って開く（作れなければ写しをクリップボードに入れて書く画面を開く） */
