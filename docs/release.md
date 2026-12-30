@@ -1,5 +1,6 @@
 # リリース運用（自動更新・署名・公証）
 
+全体の流れの図は [README の「自動デプロイの流れ」](../README.md#自動デプロイの流れ)。流れを変えたら図も直す。
 ここにはリポジトリ側の仕組みと手順だけを書く。OSS 公開の当日（public 化・Ruleset・Discussions・問い合わせ先）は [oss-publish.md](oss-publish.md)。
 
 ## 仕組み

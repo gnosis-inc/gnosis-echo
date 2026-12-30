@@ -118,6 +118,41 @@ packages/code-review  このリポジトリの PR レビューと相談（npm ru
 echo-test/            echo 自身を対象にした echo のテスト（desktop・site・mobile）
 ```
 
+## 自動デプロイの流れ
+
+`main` に入った変更は、サイトなら数分で、アプリなら開発版 → 先行版 → 正式版の順に利用者へ届きます。
+
+```mermaid
+flowchart TD
+    pr["変更を PR で出す"] --> check["CI と AI の確認"]
+    check -->|"リスク 0〜2 はそのまま<br>リスク 3 は承認する人がマージ"| main(["main に入る"])
+
+    main -->|"サイトの変更なら、すぐ"| site["テストして公開"]
+    main -->|"アプリの変更なら、毎晩 3:07"| dev["開発版を作る<br>テスト・署名"]
+    main -->|"アプリの変更なら、毎日 13:07<br>（main の CI が成功なら）"| rc["先行版を作る<br>テスト・署名"]
+    rc -->|"20 時間以上たった次の回に<br>作り直さず、同じものを"| stable["正式版に上げる"]
+
+    site --> web["gnosis-echo.com"]
+    dev --> devUser["開発版の利用者に<br>自動更新で届く"]
+    rc --> rcUser["先行版の利用者に<br>自動更新で届く"]
+    stable --> user["正式版の利用者に<br>自動更新で届く<br>配布サイトも更新"]
+
+    classDef hub fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef goal fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class main hub
+    class web,devUser,rcUser,user goal
+```
+
+開発版と先行版は、アプリのメニュー「受け取る版」で選べます。時刻は日本時間の予定で、遅れて動くことがあります。前の版からアプリの中身が変わっていなければ、新しい版は作りません。
+
+| 動くもの | 止める・手で動かす |
+| :--- | :--- |
+| サイトの公開（[site.yml](.github/workflows/site.yml)） | Actions の「Site」を手で実行すると、公開し直せます |
+| 開発版（[dev-build.yml](.github/workflows/dev-build.yml)） | Actions の「Dev Build」を `force` 付きで手で実行すると、すぐ作れます |
+| 先行版と正式版（[release-cut.yml](.github/workflows/release-cut.yml)） | リポジトリ変数 `ECHO_AUTO_RELEASE` が `on` の間だけ両方動きます。`rc` は先行版だけ、`off` と未設定は停止です |
+
+不具合が出たときに前の版へ戻す方法、署名、手で出す方法は[配布・更新](docs/release.md)にあります。
+
 ## 開発資料
 
 | 資料 | 内容 |
