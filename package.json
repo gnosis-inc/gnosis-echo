@@ -22,6 +22,7 @@
     "ci": "node scripts/ci.mjs run",
     "echo-test": "node scripts/ci.mjs echo-test",
     "review": "node scripts/review.mjs",
+    "edition": "node scripts/edition.mjs",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {

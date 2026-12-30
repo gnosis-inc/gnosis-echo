@@ -104,7 +104,7 @@ export function plistXml(p: AgentPlan): string {
 
 const PROXY_VARS = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy'];
 /** デスクトップに同梱した CLI（Electron を node として動かす）を launchd から同じように呼ぶための変数 */
-const CLI_VARS = ['ELECTRON_RUN_AS_NODE', 'GNOSIS_ECHO_PLAIN_NODE', 'GNOSIS_ECHO_USER_DATA'];
+const CLI_VARS = ['ELECTRON_RUN_AS_NODE', 'GNOSIS_ECHO_PLAIN_NODE', 'GNOSIS_ECHO_USER_DATA', 'GNOSIS_ECHO_EDITION'];
 
 /**
  * launchd のエージェントに渡す環境変数。launchd の PATH は /usr/bin:/bin などだけなので、今の PATH に Homebrew の

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { editionHome } from './edition';
 import { Project } from './workspace';
 import { t, tc } from './i18n';
 import { Reference } from './schema';
@@ -52,6 +53,7 @@ const SECRET_DIRS = new Set([
   'Keychains',
   '.password-store',
   '.gnosis-echo',
+  '.gnosis-echo-dev',
 ]);
 const SECRET_FILES = new Set(['.netrc', '.npmrc', '.pypirc', '.git-credentials', '.pgpass']);
 const SECRET_EXT = /\.(?:pem|key|p12|pfx|p8)$/i;
@@ -77,7 +79,7 @@ function secretSegment(rel: string): string | null {
  * テスト先のフォルダ（project.yaml・_local）には置かない — 受け取ったテスト先が自分で自分を許可できないように（#1368）
  */
 export function refAllowFile(): string {
-  return path.join(os.homedir(), '.gnosis-echo', 'ref-allowed.json');
+  return path.join(editionHome(), 'ref-allowed.json');
 }
 
 /** ホーム・ディスクの全体（とその上）を指すか */

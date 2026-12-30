@@ -9,6 +9,8 @@ import {
   RecordStore,
   actorOf,
   appUserDataDir,
+  currentEdition,
+  editionUserData,
   createLineSplitter,
   definitionSnapshotSync,
   evidenceLocation,
@@ -154,19 +156,12 @@ export async function openRunNet(project: Project): Promise<NetRelay | undefined
 
 /**
  * デスクトップアプリが保存したログイン状態の置き場。アプリ（Electron）の userData と
- * 同じ規則で解決する: sessions/<プロジェクト絶対パスの sha1 先頭16桁>/<accountId>.json。
+ * 同じ規則で、使っている版（配布版・開発版）のものに解決する: sessions/<プロジェクト絶対パスの sha1 先頭16桁>/<accountId>.json。
  * GNOSIS_ECHO_SESSIONS_DIR で明示もできる（別マシンからコピーして使う等）。
  */
 export function appSessionsDir(): string {
   if (process.env.GNOSIS_ECHO_SESSIONS_DIR) return process.env.GNOSIS_ECHO_SESSIONS_DIR;
-  const home = process.env.HOME ?? process.env.USERPROFILE ?? '';
-  const base =
-    process.platform === 'darwin'
-      ? path.join(home, 'Library', 'Application Support')
-      : process.platform === 'win32'
-        ? process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming')
-        : process.env.XDG_CONFIG_HOME ?? path.join(home, '.config');
-  return path.join(base, '@gnosis-echo', 'desktop', 'sessions');
+  return path.join(editionUserData(currentEdition()), 'sessions');
 }
 
 export function sessionPathFor(project: Project, accountId: string): string {

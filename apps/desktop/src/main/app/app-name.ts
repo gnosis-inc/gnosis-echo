@@ -1,9 +1,19 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { App } from 'electron';
+import { DEV_PACKAGE_NAME } from '@gnosis-echo/core';
+
+/**
+ * 入れて使う開発版（gnosis-echo-dev.app）か。`package:local -- --edition dev` が package.json の name を変えて作る（core の edition.ts）。
+ * npm run dev は false（isPackaged でない）
+ */
+export function isDevEdition(app: Pick<App, 'isPackaged' | 'getName'>): boolean {
+  return app.isPackaged && app.getName() === DEV_PACKAGE_NAME;
+}
 
 /** 配布版の内部名は保存先・暗号鍵の識別に使うため変えず、表示だけ製品名にする。 */
 export function appDisplayName(app: Pick<App, 'isPackaged' | 'getName'>): string {
+  if (isDevEdition(app)) return 'gnosis-echo-dev';
   return app.isPackaged ? 'gnosis-echo' : app.getName();
 }
 

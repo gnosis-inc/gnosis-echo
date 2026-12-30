@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { app } from 'electron';
-import { prepareSessionKey, setKeyringFrom } from '@gnosis-echo/core';
+import { currentEdition, EDITION_ENV, prepareSessionKey, setKeyringFrom } from '@gnosis-echo/core';
+import { isDevEdition } from './app-name.ts';
+
+// 版（配布版 / 開発版）を決めて、子のランナー・CLI にも同じ置き場とキーチェーンを使わせる（core の edition.ts）。
+// 入れたアプリは自分の名前だけで決める（ほかの echo から起動されて受け継いだ値は使わない）
+process.env[EDITION_ENV] = app.isPackaged ? (isDevEdition(app) ? 'dev' : 'release') : currentEdition();
 
 // 配布版の本体（app.asar）には node_modules が無く、キーチェーンの部品はランナーの隣にある
 if (app.isPackaged) setKeyringFrom(path.join(process.resourcesPath, 'runner', 'cli.cjs'));

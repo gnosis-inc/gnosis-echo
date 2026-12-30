@@ -118,6 +118,35 @@ npm run package:local -w @gnosis-echo/desktop -- --seed-from /Applications/gnosi
 # Windows → apps\desktop\release\win-unpacked（フォルダごとリポジトリの外に移して gnosis-echo.exe を起動する）
 ```
 
+#### 開発版と配布版を分ける
+
+普段使う echo を **開発版**（`gnosis-echo-dev`。白黒のアイコン）として入れると、**配布版**（`gnosis-echo`）と並べて使え、
+配布版のデータを何度でも空にして初回のインストールから確かめられる。2 つはアプリの ID・データ・保存した秘密・キーチェーンの鍵が別
+（`packages/core/src/edition.ts`）。サインインの戻り（`gnosis-echo://`）は共通で、サインインを始めた方が受け取る。
+
+```bash
+# 最初に 1 回（mac）。作る間は echo を開いたままでよい。写すときは両方の echo を終了しておく
+npm run edition -- install dev        # この checkout から作って /Applications/gnosis-echo-dev.app に入れる
+npm run edition -- copy-data          # 今の echo のデータを開発版へ写す（元は変えない。鍵の確認が 2 回出る）
+npm run edition -- install release    # 配布中の正式版に入れ替える（--channel rc / dev、--from <.app> も）
+
+# 初回の確認をするたびに
+npm run edition -- reset release --open   # 空にして開く。前のデータは隣のフォルダに残る
+npm run edition -- restore release        # 残したデータに戻す
+npm run edition -- status                 # 両方の状態
+```
+
+- `copy-data` のあと、配布版を空にするまでは両方を同時に開かない。同じサインインと定期実行を 2 つのアプリが持つので、定期実行が 2 回走り、片方のサインアウトがもう片方にも効くことがある
+- 前の版の形でキーチェーンに 1 件ずつ残っている秘密（一度も使っていないもの）は `copy-data` で写らず、`reset --full` でも消えない。残っていれば件数を知らせる
+- `reset release --full` はキーチェーンの鍵と mac の許可（通知・Bluetooth など）も初回と同じにする。鍵は別の名前で残し、`restore` でデータと一緒に戻る（許可は次に使うときに mac が聞き直す）
+- まだ出していない変更を配布版として確かめるときは、`npm run package:local -w @gnosis-echo/desktop -- --edition release` で作り、
+  出てきた `.app` を `npm run edition -- install release --from <.app>` で入れる
+- 開発版も「ソースから更新」で新しくなる（開発版のまま）。分けていない今までの版は、更新しても今までの名前とデータのまま
+- `npm run dev` とリポジトリの CLI（`npm run cli`）は、開発版のデータがある PC ではその秘密とデータを使う。配布版の方を使うときは `GNOSIS_ECHO_EDITION=release`
+- 端末の `gnosis-echo` がどちらを指すかは、使う方のアプリの設定 →「コマンドライン」で入れ直して決める
+- Windows は `package:local ... --edition dev` で作れる（`npm run edition` は使えない）。データは `%APPDATA%\@gnosis-echo\desktop-dev`
+- 毎晩の開発版（「受け取る版」→ 開発版（毎晩））は配布版の先の版で、ID もデータも配布版のもの。ここでいう開発版とは別
+
 手元で配る版を作るなら `make` が早い（CI が止まっていても作れる。**Windows 版・Linux 版は mac からも作れる**）。
 対象 OS 用の同梱ブラウザ（`vendor/ms-playwright-<対象>-<CPU>`）と keyring の `.node` の用意まで自分でやる。
 

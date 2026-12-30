@@ -15,6 +15,7 @@
 //                        Windows の署名（Azure の Artifact Signing。scripts/sign-win.cjs）。秘密ではない。
 //                        ECHO_WIN_PUBLISHER は証明書の CN そのもの（自動更新がインストーラーの発行元と照合する）。
 //                        Actions では Environment「release」の変数から渡る（.github/workflows/package.yml）
+//   ECHO_EDITION=dev     開発版（gnosis-echo-dev）として作る。配布版と並べて入れられる（build-local.mjs の --edition dev）
 //   ECHO_RELEASE=1       正式リリースの経路。配信先と、作る OS の署名（mac は公証も）が揃っていなければ失敗させる
 //   ECHO_WIN_ALLOW_UNSIGNED=1  正式リリースでも Windows だけは未署名を許す（署名の審査が通るまでの逃げ道。0.1.0 はこれで出した。
 //                        2026-12-18 から Actions で署名するので、リポジトリ変数からは消した。署名が止まったときの非常用）。
@@ -31,6 +32,21 @@ const env = process.env;
 const has = (...keys) => keys.every((k) => typeof env[k] === 'string' && env[k].trim() !== '');
 
 const config = YAML.parse(fs.readFileSync(path.join(__dirname, 'electron-builder.yml'), 'utf8'));
+
+// ---- 開発版（配布版と並べて入れる。packages/core/src/edition.ts） ----
+// package.json の name は、Electron が userData の場所と safeStorage の鍵の名前を決めるもと。core の DEV_PACKAGE_NAME と揃える。
+// 実行ファイルの名前は変えない（同梱のランチャーと「ソースから更新」が gnosis-echo で探す）
+if (has('ECHO_EDITION') && env.ECHO_EDITION !== 'dev' && env.ECHO_EDITION !== 'release') throw new Error(`ECHO_EDITION は dev か release にしてください: ${env.ECHO_EDITION}`);
+if (env.ECHO_EDITION === 'dev') {
+  if (env.ECHO_RELEASE === '1' || has('ECHO_UPDATE_URL')) throw new Error('開発版（ECHO_EDITION=dev）は配れません。ECHO_RELEASE・ECHO_UPDATE_URL を外してください');
+  config.appId = 'jp.gnosis.echo.dev';
+  config.productName = 'gnosis-echo-dev';
+  config.extraMetadata = { ...(config.extraMetadata ?? {}), name: '@gnosis-echo/desktop-dev' };
+  config.executableName = 'gnosis-echo';
+  config.mac.icon = 'build/dev/icon-mac.png';
+  config.win.icon = 'build/dev/icon.png';
+  config.extraResources.push({ from: 'resources/edition-dev', to: 'edition-dev' });
+}
 
 // ---- 別の OS 向けのビルド（scripts/package-for.mjs） ----
 // 同梱ブラウザを vendor/ms-playwright 以外（対象 OS ごとの置き場）から取る
