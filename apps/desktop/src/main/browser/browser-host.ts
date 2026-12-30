@@ -2224,6 +2224,13 @@ export class BrowserHost {
 
   // ---- ログイン待ち ----
 
+  /** 見えているタブがログイン画面か（読み込み中・分からないときは違うとみなす） */
+  async showsLogin(): Promise<boolean> {
+    const wc = this.active?.view.webContents;
+    if (!this.args || !wc || wc.isDestroyed() || wc.isLoading()) return false;
+    return (await this.onLoginScreen(wc, this.args.baseUrl)) === true;
+  }
+
   /**
    * 人がこのブラウザでログインするのを待つ。ログイン画面（URL の語・パスワード欄）でなくなり、
    * 対象宛ての Cookie が付いた時点で保存して saved=true。閉じた・やめたら saved=false。

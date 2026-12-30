@@ -1,0 +1,262 @@
+id: chat-build-account
+title: アカウントを選ばずに会話を始めても、テストは項目のアカウントで自動ログインして作り始める
+purpose: 会話のアカウントと違うアカウントを使うテストを作り始めたとき、使わないアカウントのログインを頼まれず、項目で決めたアカウントの保存したログインで入れる（#1674）
+features:
+  - 会話からのテスト作り
+  - 自動ログイン
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: fill
+        describe: ログインの要る会員の画面をテスト先にする
+        selector: .add-url
+        value: http://127.0.0.1:4390/members/home
+      - action: click
+        describe: テスト先を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: connect
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-presence
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: accounts
+    after:
+      - connect
+    steps:
+      - action: click
+        describe: ブラウザの下の列の「認証」を押す
+        role: button
+        name: 認証
+        exact: true
+      - action: click
+        describe: 社員のアカウントを足す
+        page: about:blank#echo-tools
+        role: button
+        name: ＋ 追加
+      - action: fill
+        describe: 表示名を入れる
+        role: textbox
+        name: 表示名
+        value: 社員
+      - action: fill
+        describe: id を入れる
+        role: textbox
+        name: id（空なら自動）
+        value: member
+      - action: click
+        describe: アカウントを保存する
+        selector: .modal button.primary:text-is("保存")
+      - action: click
+        describe: 管理者のアカウントを足す
+        page: about:blank#echo-tools
+        role: button
+        name: ＋ 追加
+      - action: fill
+        describe: 表示名を入れる
+        role: textbox
+        name: 表示名
+        value: 管理者
+      - action: fill
+        describe: id を入れる
+        role: textbox
+        name: id（空なら自動）
+        value: admin
+      - action: click
+        describe: アカウントを保存する
+        selector: .modal button.primary:text-is("保存")
+  - id: first-login
+    after:
+      - accounts
+    steps:
+      - action: click
+        describe: 最初に開いた既定のタブを閉じる（同じログイン画面が 2 つ並ばないように）
+        selector: .bside-tab.on .bside-tab-close
+      - action: click
+        describe: 管理者で先にログインする
+        page: about:blank#echo-tools
+        selector: .accounts .acc:has(.acc-label:text-is("管理者")) button:text-is("先にログイン…")
+      - action: fill
+        describe: メールアドレスを入れる
+        page: 127.0.0.1:4390/members
+        role: textbox
+        name: メールアドレス
+        value: tester
+      - action: click
+        describe: 続けるを押す
+        page: 127.0.0.1:4390/members
+        role: button
+        name: 続ける
+        exact: true
+      - action: fill
+        describe: パスワードを入れる
+        page: 127.0.0.1:4390/members/step2
+        selector: input[type=password]
+        value: kiwi-7351-tree
+      - action: click
+        describe: ログインを押す
+        page: 127.0.0.1:4390/members/step2
+        role: button
+        name: ログイン
+        exact: true
+  - id: saved
+    after:
+      - first-login
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 管理者のログインが保存された
+          timeoutMs: 30000
+          page: about:blank#echo-tools
+          selector: .accounts .acc:has(.acc-label:text-is("管理者")) .pill:text-is("ログイン済み")
+      causedBy: first-login
+  - id: expire
+    after:
+      - saved
+    steps:
+      - action: click
+        describe: 管理者のタブを閉じる
+        selector: .bside-tab.on .bside-tab-close
+      - action: click
+        describe: 保存したログイン状態を破棄する（自動ログインの値は残る）
+        page: about:blank#echo-tools
+        selector: .accounts .acc:has(.acc-label:text-is("管理者")) button:text-is("破棄")
+      - action: expectVisible
+        describe: 管理者はログインし直しが要る状態になった
+        page: about:blank#echo-tools
+        selector: .accounts .acc:has(.acc-label:text-is("管理者")) button:text-is("先にログイン…")
+  - id: ask
+    after:
+      - expire
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: アカウントを選ばずに、管理者のテストを頼む
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 管理者のテストを計画して
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+  - id: chat-as
+    after:
+      - ask
+    check:
+      confirms: 会話からのテスト作り
+      steps:
+        - action: expectVisible
+          describe: 会話は、テスト先の最初のアカウント（社員）で始まっている
+          timeoutMs: 30000
+          page: about:blank#echo-chat
+          selector: span.chat-as:text-is("社員")
+      causedBy: ask
+  - id: start
+    after:
+      - chat-as
+    steps:
+      - action: click
+        describe: テストを作り始める
+        page: about:blank#echo-chat
+        role: button
+        name: 1 件をまとめて作り始める
+  - id: auto-in
+    after:
+      - start
+    check:
+      confirms: 自動ログイン
+      steps:
+        - action: expectVisible
+          describe: 仕事が始まり、AI の応答を待っている（ログインで止まっていない）
+          timeoutMs: 60000
+          page: about:blank#echo-chat
+          selector: .job-presence
+          text: AI の応答待ち
+        - action: expectVisible
+          describe: 仕事のブラウザは、何も入れなくても管理者でログインできている
+          page: 127.0.0.1:4390/members/home
+          text: tester でログインしています
+        - action: expectVisible
+          describe: ログインは管理者に保存された
+          page: about:blank#echo-tools
+          selector: .accounts .acc:has(.acc-label:text-is("管理者")) .pill:text-is("ログイン済み")
+        - action: expectVisible
+          describe: 社員のログインは頼まれていない
+          page: about:blank#echo-tools
+          selector: .accounts .acc:has(.acc-label:text-is("社員")) button:text-is("先にログイン…")
+      causedBy: start

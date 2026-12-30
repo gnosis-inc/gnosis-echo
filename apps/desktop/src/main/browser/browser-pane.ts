@@ -334,6 +334,20 @@ export class SessionPane {
     return this.state();
   }
 
+  /**
+   * アカウントのブラウザを、ログインしてもらうために開く。
+   * もう開いていて、見えているタブがログイン画面でなければ、最初の URL を新しいタブで開く。切れる前に開いたページのままだと
+   * ログイン画面が出ず、自動ログインも始まらない。見ていたタブは書きかけがあるかもしれないので移さない
+   */
+  async openForLogin(args: BrowserOpenArgs): Promise<void> {
+    const gen = this.gen;
+    const existed = this.hosts.get(identityKey(args))?.isOpen ?? false;
+    await this.open(args);
+    if (!existed || gen !== this.gen) return;
+    const host = this.host;
+    if (host && !(await host.showsLogin()) && gen === this.gen && this.host === host) host.newTab();
+  }
+
   /** そのアカウント×端末で新しいタブ（セッションが無ければ作る = 最初のタブ） */
   async openTab(args: BrowserOpenArgs, group?: string): Promise<boolean> {
     // url があればその新しいタブで開く（ヘルプ → echo を試す）。無ければセッションの最初の URL

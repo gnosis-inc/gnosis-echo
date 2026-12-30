@@ -85,6 +85,9 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
       deps.emitState(state());
     },
     state,
+    async showsLogin() {
+      return (tabs.find((t) => t.active)?.url ?? '').includes('/login');
+    },
     newTab(url?: string, group?: string) {
       const id = `t${++seq}`;
       tabs.push({ id, active: false, url: url ?? args?.baseUrl ?? '', ...(group ? { group } : {}) });
@@ -263,6 +266,20 @@ test('タブはドラッグ＆ドロップで同じセッションの中だけ�
   // 節の最後へ
   assert.equal(pane.moveTab(a2, null), true);
   assert.deepEqual(pane.state().tabs.map((t) => t.id), [a1, a2, m1]);
+});
+
+test('ログインを頼むとき、開いたままのブラウザがログイン画面でなければ、最初の URL を新しいタブで開く（#1674）', async () => {
+  const { pane, args } = setup();
+  // 開いていなければ、開くだけ
+  await pane.openForLogin(args('admin'));
+  assert.equal(pane.state().tabs.length, 1);
+  // ログインが切れる前のページが見えている: そのタブは残し、新しいタブで開く
+  await pane.openForLogin(args('admin'));
+  assert.deepEqual(pane.state().tabs.map((t) => [t.url, t.active]), [['http://x', false], ['http://x', true]]);
+  // もうログイン画面が見えている: 足さない
+  pane.host!.newTab('http://x/login');
+  await pane.openForLogin(args('admin'));
+  assert.equal(pane.state().tabs.length, 3);
 });
 
 test('ブラウザ（節）ごと並べ替える。共通のブラウザは動かさず先頭のまま', async () => {
