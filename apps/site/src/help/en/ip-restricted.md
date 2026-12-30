@@ -62,7 +62,7 @@ When the target only opens from a fixed IP, you can send just the target through
 - Names are resolved on the bastion side. If the bastion drops, traffic to the target fails. echo never switches to connecting directly from your PC (it restarts the command once the next time it is used).
 - Only the hosts in `direct` connect directly from your PC, and only for HTTPS (port 443, exact host name match). Use it for things like sign-in APIs that the bastion side rejects. IPs are not allowed.
 - Internal IPs such as `169.254.169.254` (metadata), `10.x`, `192.168.x` and `100.64.x`, names without a dot such as `localhost`, and `*.internal` and `*.local`, are never sent through the bastion. Names that resolve to internal IPs on the bastion side cannot be stopped this way, so use a bastion meant for testing.
-- If the command does not open SOCKS within `readyTimeoutSeconds` (60 by default), or exits first, echo stops with the last few lines of the command's errors.
+- If the command does not open SOCKS within `readyTimeoutSeconds` (60 by default), or exits first, echo stops with the last few lines of the command's errors. If the command reports progress on standard error (for example, while signing in again), echo keeps waiting past that limit for up to 90 seconds after the last output, and 3 minutes in total.
 - echo runs `command` on this PC as it is. Read a config you received from someone before importing it.
 - The imported content is stored encrypted. Lists, screens and records show only the command name (for example `zsh → gcloud`) and `direct` (when it cannot connect, the last few lines of the command's errors too).
 - When there is no traffic for 15 minutes, or you remove the connection, the command is stopped too.

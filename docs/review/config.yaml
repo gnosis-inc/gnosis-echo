@@ -1,6 +1,8 @@
 # gnosis-echo 自身のコードレビューの設定（書ける項目は docs/review/gitlab.md の「設定」）。省略した項目は既定のまま
 # マージの前に、見た版で CI の result が成功していること（Ruleset の bypass があっても入れない。docs/oss-publish.md）
 requiredChecks: [result]
+# エージェントが PR を出す GitHub App。この App の PR は外の人扱いにせず、リスク 0〜2 は承認する人のアカウントで回せば入る
+agentApps: [gnosis-snail]
 # レビューの結果を refs/echo/reviews に push して、別の PC・チームの echo の「変更を開く」画面でも読めるようにする
 shareResults: true
 # PR にはコメントとラベルを書かず、echo/review の status だけを付ける。判断の記録と返事は refs/echo/reviews から読む

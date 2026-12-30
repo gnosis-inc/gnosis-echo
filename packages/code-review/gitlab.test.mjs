@@ -147,7 +147,7 @@ test('saved host credentials, proxy and redirect denial; no secrets in errors', 
 });
 
 test('config rejects unknown or unsafe values and malformed trusted users', () => {
-  for (const text of ['maxDiff: -1', 'targetBranch: ../escape', 'allowedAI: []', 'migrationDirs: [../escape/]', 'typo: true', 'pipelinePollMs: 0', 'trustedSource: ../owners', 'shareResults: yes please']) assert.throws(() => parseConfig(text));
+  for (const text of ['maxDiff: -1', 'targetBranch: ../escape', 'allowedAI: []', 'migrationDirs: [../escape/]', 'typo: true', 'pipelinePollMs: 0', 'trustedSource: ../owners', 'shareResults: yes please', 'agentApps: helper', 'agentApps: [app/helper]']) assert.throws(() => parseConfig(text));
   assert.equal(parseConfig().shareResults, false, '既定は手元だけ');
   assert.equal(parseConfig('shareResults: true').shareResults, true);
   assert.deepEqual(parseTrusted('alice\nbob # comment\n', 'trusted.txt'), ['alice', 'bob']);
