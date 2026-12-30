@@ -206,8 +206,9 @@ function sameForm(kind: string | undefined, endpoint: string | undefined): strin
   }
 }
 
-/** 会話の履歴の形。同じ種類でも Vertex AI の Claude と Gemini は形が違い、前の返事を渡し合えない（ai-fallback.ts） */
-export function historyFormat(conn: Pick<AiConnection, 'kind' | 'model'>): string {
+/** 会話の履歴の形。同じ種類でも Vertex AI と echo の AI は、モデル（Claude か Gemini か）で形が違う（ai-history.ts） */
+export function historyFormat(conn: Pick<AiConnection, 'kind' | 'model' | 'models'>): string {
+  if (conn.kind === 'echo') return `echo-${echoModelApi(conn)}`;
   return conn.kind === 'vertex' ? `vertex-${vertexFamily(conn.model)}` : conn.kind;
 }
 

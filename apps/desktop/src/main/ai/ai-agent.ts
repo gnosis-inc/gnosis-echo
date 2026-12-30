@@ -213,7 +213,7 @@ export async function runAgentLoop<C>(opts: AgentLoopOptions<C>): Promise<AgentL
     const t0 = Date.now();
     const res = await callWithRetry(opts.ai, { system: opts.system, tools: defs, messages: pruneScreens(messages), maxTokens: opts.maxTokens, cacheKey }, trace);
     const aiMs = Date.now() - t0;
-    messages.push({ role: 'assistant', text: res.text, calls: res.calls, raw: res.raw });
+    messages.push({ role: 'assistant', text: res.text, calls: res.calls, raw: res.raw, ...(res.from ? { from: res.from } : {}) });
     opts.onTurn?.(n, res.text, res.calls);
 
     if (res.stop === 'refusal') {

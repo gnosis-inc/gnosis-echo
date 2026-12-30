@@ -1003,7 +1003,7 @@ function withFallback(s: Settings, conn: AiConnection, deps: Parameters<typeof c
   const first = createProvider(conn, deps);
   const allows = allowsGoogleData(conn);
   const rest = s.aiFallback !== true ? [] : connectionOrder(s, conn.id).slice(1).filter((c) => !allows || allowsGoogleData(c));
-  if (rest.length === 0) return first;
+  // 切り替え先が無くても通す（返事に接続の印が付き、控えから別の接続で再開しても履歴を直せる）
   return new FallbackProvider([{ id: conn.id, kind: conn.kind, format: historyFormat(conn), make: () => first }, ...rest.map((c) => ({ id: c.id, kind: c.kind, format: historyFormat(c), make: () => createProvider(c, deps) }))], first);
 }
 
