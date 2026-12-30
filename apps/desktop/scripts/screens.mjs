@@ -17,7 +17,6 @@ import { verifyChatRest } from './chat-rest-flow.mjs';
 import { verifyReviewFlow } from './review-flow.mjs';
 import { verifyRemoveTarget } from './remove-target-flow.mjs';
 import { verifyTargetIcons } from './target-icons-flow.mjs';
-import { openMap } from './open-map.mjs';
 import { verifyUiLanguage } from './ui-language.mjs';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
@@ -150,38 +149,6 @@ const SCHEDULES = [
   { id: 's-2', project: 'k', cron: '0 9 * * 1-5', tests: ['login', 'create-item'], by: 'tests', count: 2, held: [], login: [], enabled: true, since: AT, next: '2026-11-05T09:00:00+09:00' },
   { id: 's-3', project: 'k', cron: '0 */6 * * *', tags: ['weekly'], by: 'tags', count: 0, held: [], login: [], enabled: false, since: AT, next: null, error: 'タグ「weekly」に合うテストがありません' },
 ];
-const hand = (id, title, to, kind = 'move') => ({ id, kind, title, to, steps: [{ type: 'click', selector: `text=${title}` }] });
-const screen = (id, title, path, hands, extra = {}) => ({ id, title, path, hands, ...extra });
-const MODEL = {
-  screens: [
-    screen('home', 'トップ', '/', [hand('h-login', 'ログインへ', 'login'), hand('h-help', 'ヘルプを開く', 'help')], { start: true }),
-    screen('login', 'ログイン', '/login', [hand('h-submit', 'ID とパスワードでログイン', 'list', 'op'), hand('h-forgot', 'パスワードを忘れた', 'forgot')]),
-    screen('list', '案件の一覧', '/items', [hand('h-new', '新しい案件を作る', 'new', 'op'), hand('h-settings', '設定を開く', 'settings'), hand('h-detail', '案件を開く', 'detail'), hand('h-filter', '絞り込む', 'list')]),
-    screen('new', '新しい案件', '/items/new', [hand('h-save', '保存する', 'detail', 'op')], { kind: 'dialog' }),
-    screen('detail', '案件の詳しく', '/items/1', [hand('h-edit', '編集する', 'edit'), hand('h-delete', '消す', 'list', 'op')]),
-    screen('edit', '案件の編集', '/items/1/edit', [hand('h-save2', '保存する', 'detail', 'op')]),
-    screen('settings', '設定', '/settings', [hand('h-invite', 'メンバーを招待する', 'settings', 'op'), hand('h-profile', 'プロフィール', 'profile')]),
-    screen('profile', 'プロフィール', '/settings/profile', []),
-    screen('help', 'ヘルプ', '/help', [hand('h-faq', 'よくある質問', 'help')], { kind: 'menu' }),
-    screen('forgot', 'パスワードの再設定', '/forgot', []),
-  ],
-};
-const DEPTHS = Object.fromEntries(MODEL.screens.map((s, i) => [s.id, i === 0 ? 0 : i < 3 ? 1 : 2]));
-const MAP_VIEW = {
-  model: MODEL,
-  problems: [],
-  local: {
-    version: 1,
-    accountId: 'admin',
-    explored: { at: AT, durationMs: 42000, partial: false },
-    screens: Object.fromEntries(MODEL.screens.map((s) => [s.id, { url: PROJECT.baseUrl + s.path, depth: DEPTHS[s.id], ariaExcerpt: `heading "${s.title}"`, storage: { cookies: [], localStorage: {}, sessionStorage: {} }, seenAt: AT }])),
-    hands: {},
-    skipped: [],
-  },
-  accountId: 'admin',
-  depths: DEPTHS,
-  shots: {},
-};
 const CHAT = {
   id: 'c1', title: 'ログインのテストを作る', createdAt: AT, updatedAt: AT, accountId: 'admin', phase: 'idle',
   messages: [
@@ -292,7 +259,6 @@ const TARGET = {
   ],
   browserState: BROWSER, browserOpen: BROWSER, browserTab: BROWSER, browserVisible: true,
   browserHistory: [], browserAudit: null, browserStorage: null, browserTimings: null, netRules: [], netSpeed: null,
-  mapGet: MAP_VIEW, mapStatus: null,
   chatList: [{ id: CHAT.id, title: CHAT.title, createdAt: AT, updatedAt: AT, phase: 'idle', messageCount: CHAT.messages.length, asking: false }],
   chatOpen: CHAT, chatGet: CHAT,
   gitStatus: GIT, gitFetch: GIT,
@@ -911,15 +877,12 @@ export const SCENES = [
     if (await page.locator('.inbox-form input').count() !== 1) throw new Error('echo-mail must show only the ID (workspace is chosen by name)');
   } },
   { name: 'target-tab-git', echo: TARGET, run: tab('git') },
-  // 遷移図（画面を 1 つ選んだ詳しい情報も）・本文のテスト・アカウント
-  { name: 'target-map', echo: TARGET, run: openMap },
-  // 枠の ⋯（OS のメニュー）でブラウザを閉じた合図: 遷移図でなくテストの一覧が出る（#1544）
+  // 本文のテスト・アカウント
+  // 枠の ⋯（OS のメニュー）でブラウザを閉じた合図: テストの一覧が出る（#1544）
   { name: 'target-browser-closed', echo: TARGET, run: async (page) => {
     await page.evaluate(() => window.__emit('onBrowserMode', 'tests'));
     await page.locator('[data-nav=tests][aria-current=page]').waitFor();
-    if (await page.locator('main.stage-map').count()) throw new Error('Closing the browser must not show the transition map');
   } },
-  { name: 'target-map-screen', echo: TARGET, run: seq(openMap, async (page) => page.locator('.mp-node').first().click()) },
   { name: 'target-tests', echo: TARGET, run: nav('tests') },
   // ほかのブランチで足されたテストを一覧の下に薄く出す（#1468）
   { name: 'target-tests-other-branches', echo: { ...TARGET, testsOtherBranches: [{ id: 'try-export', title: 'CSV の書き出しを試す', purpose: '一覧を CSV で書き出せる', branches: ['origin/feature/export'] }, { id: 'try-filter', title: '絞り込みを保存する', purpose: '', branches: ['feature/filter', 'origin/feature/filter-2'] }] }, run: nav('tests') },
@@ -988,8 +951,8 @@ export const SCENES = [
     }
   }) },
   // テスト先を開いた直後（テストも遷移図もまだ無い。最初の 1 本を作るまでに迷わないか）
-  { name: 'target-empty', echo: { ...TARGET, testsList: [], listRuns: [], mapGet: null, chatList: [], gitStatus: null, gitFetch: null, filesList: { files: [], received: [], missing: [] }, secretsStatus: { keyring: true, secrets: [] } } },
-  { name: 'target-empty-tests', echo: { ...TARGET, testsList: [], listRuns: [], mapGet: null, chatList: [], gitStatus: null, gitFetch: null }, run: nav('tests') },
+  { name: 'target-empty', echo: { ...TARGET, testsList: [], listRuns: [], chatList: [], gitStatus: null, gitFetch: null, filesList: { files: [], received: [], missing: [] }, secretsStatus: { keyring: true, secrets: [] } } },
+  { name: 'target-empty-tests', echo: { ...TARGET, testsList: [], listRuns: [], chatList: [], gitStatus: null, gitFetch: null }, run: nav('tests') },
   // 狭い右の欄（300 / 420。会話の入力欄は #314 で崩れたので必ず）と小さい窓（1024）
   { name: 'side-300-chat', echo: TARGET, side: 300 },
   { name: 'side-420-chat', echo: TARGET, side: 420 },
@@ -1070,7 +1033,6 @@ export const SCENES = [
   { name: 'mac-titlebar-update', os: 'mac', echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
   { name: 'mac-760-titlebar-update', os: 'mac', width: 760, echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
   { name: 'win-760-titlebar-update', os: 'win', width: 760, echo: { ...TARGET, gitCatchUpState: BEHIND }, run: updateArrives },
-  { name: 'win-1024-map', echo: TARGET, width: 1024, run: openMap },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
@@ -1180,7 +1142,6 @@ async function main() {
     }
     // 比較用の古い renderer には新しい動作を要求しない。
     if (!process.argv.includes('--renderer')) {
-      execFileSync(process.execPath, [path.join(here, 'map-panel-flow.mjs'), path.join(out, 'map')], { stdio: 'inherit' });
       for (const lang of ['ja', 'en']) {
         const page = await newPage({ viewport: { width: 1280, height: 800 } });
         page.on('pageerror', (e) => errors.push(`target-icons/${lang}: ${e.message}`));

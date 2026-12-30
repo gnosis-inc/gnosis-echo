@@ -45,11 +45,6 @@ test('言いかえ語で当たる: 「アドレス」「ドメイン」→ URL�
   assert.equal(searchSettings('てれめとり').hits[0].item.id, 'privacy.telemetry');
 });
 
-test('「遷移図」「地図」で対象サービスの遷移図の行に当たる（#1544）', () => {
-  assert.equal(searchSettings('遷移図').hits[0].item.id, 'service.map');
-  assert.equal(searchSettings('地図').hits[0].item.id, 'service.map');
-});
-
 test('分類名で当たると、その分類の項目がすべて出る', () => {
   const r = searchSettings('接続');
   const conn = SETTINGS_ITEMS.filter((i) => i.tab === 'connections').length;

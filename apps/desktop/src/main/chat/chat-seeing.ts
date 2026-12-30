@@ -14,7 +14,6 @@ import { t } from '../i18n.ts';
 export type ChatSeeing =
   | { kind: 'result'; runId: string; caseId: string }
   | { kind: 'browser' }
-  | { kind: 'map' }
   | { kind: 'tests' }
   | { kind: 'git'; file?: string; commit?: string }
   | { kind: 'change'; changeId: string }
@@ -38,7 +37,6 @@ export function parseSeeing(raw: unknown): ChatSeeing | null {
       return runId && caseId ? { kind: 'result', runId, caseId } : null;
     }
     case 'browser':
-    case 'map':
     case 'tests':
     case 'review':
     case 'app':
@@ -126,8 +124,6 @@ export function seeingMaterial(project: Project, seeing: ChatSeeing | null | und
       return resultSeeing(project, seeing.runId, seeing.caseId);
     case 'browser':
       return plain(t('アプリの中のブラウザ（見えているタブは browser_read で読める）'));
-    case 'map':
-      return plain(t('遷移図（画面と手の一覧は map_screen で読める）'));
     case 'tests':
       return plain(t('テストの一覧'));
     case 'git':

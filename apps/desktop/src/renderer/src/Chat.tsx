@@ -6,7 +6,6 @@ import type { ChatCard, ChatMessage, ChatSummary, ChatView, ToolExcerpt } from '
 import { HOLD_CHOICE, isActive, type Consultation, type JobStatus, type JobView } from '../../main/jobs/job-types';
 import { jobPresence } from './lib/job-presence';
 import { JobTrace } from './JobTrace';
-import { type MapPick, pickKey, pickPreface } from './lib/map-picks';
 import './chat.css';
 import './consult-screen.css';
 import { t } from './lib/i18n';
@@ -14,7 +13,7 @@ import { focusAnyWindow } from './PopoutWindow';
 import { SLEPT_MS, newsCame, restDue, touched } from './lib/chat-rest';
 
 /**
- * 会話（AI と話しながら確認項目を作る）。遷移図の上に浮かぶ: 下の真ん中に入力欄、その上に開け閉めできるカード。
+ * 会話（AI と話しながら確認項目を作る）。本文の上に浮かぶ: 下の真ん中に入力欄、その上に開け閉めできるカード。
  * カードは見出しをつかんで動かし、右上の角で大きさを変える。見出しのダブルクリックで元の位置と大きさに戻る（この PC で覚える）。
  *
  * 状態は main が持ち、写し（ChatView と JobView[]）が onChatUpdate / onJobsUpdate で届く。ここは描いて、操作を main に送るだけ。
@@ -53,9 +52,6 @@ export type ChatPanelProps = {
   /** 外から入力欄に文を入れる（バグ報告の「会話に」）。key が変わるたびに入れ直す */
   seed?: { key: number; text: string; append?: boolean } | null;
   onSeedApplied?: () => void;
-  /** 遷移図で選んでいる画面・操作。入力欄に添えて、送る文の頭に付ける */
-  context: MapPick[];
-  onClearContext: (pick: MapPick) => void;
   onNew: () => void;
   /** 新しい会話から戻る先（離れたばかりの会話。無ければ一番新しい会話） */
   previous: ChatSummary | null;
@@ -266,7 +262,7 @@ export function ChatPanel(props: ChatPanelProps) {
       p.onSend(body, { jobId: target.job.id, consultationId: target.c.id });
       setReplyTo(null);
     } else {
-      p.onSend(pickPreface(p.context) + body);
+      p.onSend(body);
     }
     setText('');
   };
@@ -403,20 +399,6 @@ export function ChatPanel(props: ChatPanelProps) {
                     ✕
                   </button>
                 </div>
-              </div>
-            )}
-            {!target && p.context.length > 0 && (
-              <div className="chat-contexts">
-                {p.context.map((x) => (
-                  <div key={pickKey(x)} className="chat-context">
-                    <span>
-                      {x.kind === 'screen' ? t('画面') : t('操作')}: {x.title}
-                    </span>
-                    <button className="drawer-close" title={t('外す')} aria-label={t('外す')} onClick={() => p.onClearContext(x)}>
-                      ✕
-                    </button>
-                  </div>
-                ))}
               </div>
             )}
             {p.error && <div className="uierror">{p.error}</div>}

@@ -118,13 +118,6 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     keywords: ['analytics', 'ga', 'gtm', 'tag', 'pixel', 'ads', 'tracking', '計測', '解析', 'アナリティクス', '広告', 'タグ', 'コンバージョン', 'advertising', 'internal', '内部トラフィック', 'フィルタ'],
   },
   {
-    id: 'service.map',
-    tab: 'service',
-    title: t('遷移図'),
-    description: t('対象サービスの画面と、画面のあいだの手の図を開く'),
-    keywords: ['map', 'model', '地図', '画面', '遷移', '探検', 'transition', 'screen', 'explore'],
-  },
-  {
     id: 'refs.list',
     tab: 'refs',
     title: t('参照'),

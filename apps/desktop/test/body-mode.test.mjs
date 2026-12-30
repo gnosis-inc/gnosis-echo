@@ -12,7 +12,7 @@ test('結果・差分を閉じると、開く前に見ていた画面に戻る�
 });
 
 test('遷移図から開いた結果を閉じると、遷移図に戻る', () => {
-  assert.equal(shownMode(openDetailFrom(bodyAt('map')), false), 'map');
+  assert.equal(shownMode(openDetailFrom(bodyAt('change')), false), 'change');
 });
 
 test('続けて別のものを開いても、戻り先は最初に見ていた画面', () => {

@@ -1,8 +1,8 @@
 /**
  * 本文に何を出すか（#1544）。結果・git の差分・テストは、見ていた画面（back）の上に detail として開き、
- * どれも閉じたら back に戻る。遷移図は人が開いたときだけ出し、閉じたあとの下地にはしない。
+ * どれも閉じたら back に戻る。
  */
-export type BodyMode = 'map' | 'browser' | 'review' | 'change' | 'tasks';
+export type BodyMode = 'browser' | 'review' | 'change' | 'tasks';
 export type BodyState = { at: BodyMode | 'detail'; back: BodyMode };
 
 export const bodyAt = (m: BodyMode): BodyState => ({ at: m, back: m });

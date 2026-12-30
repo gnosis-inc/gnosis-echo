@@ -58,8 +58,7 @@ const project = () => {
   fs.writeFileSync(path.join(root, 'project.yaml'), 'name: t\nbaseUrl: http://127.0.0.1:1\n');
   return new Project(root);
 };
-type P = { status: string; message?: string; states: number };
-const make = () => { const seen: P[] = []; return { seen, maps: new MapController({ emit: (p: P) => seen.push(p) }) }; };
+const make = () => ({ maps: new MapController() });
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 const state = { id: 'a', url: 'http://127.0.0.1:1/', path: '/', title: 'トップ', depth: 0, fingerprint: 'a', signature: '/\n- heading "トップ"', ariaExcerpt: '- heading "トップ"', controls: [], via: [], storage: { cookies: [], localStorage: {}, sessionStorage: {} } };
 
@@ -100,7 +99,7 @@ test('起動の支度中に「止める」を押したら、ランナーを起�
 
 test('上限を過ぎても終わらず、止める合図も聞かないランナーは強制で落とし、見つけた画面は遷移図に残す', async (c) => {
   c.mock.timers.enable({ apis: ['setTimeout'] });
-  const { maps, seen } = make();
+  const { maps } = make();
   const a = project();
   maps.exploreIfMissing(a, 'default', undefined);
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -117,7 +116,6 @@ test('上限を過ぎても終わらず、止める合図も聞かないラン�
   assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
   for (let i = 0; i < 20; i++) await Promise.resolve();
   assert.equal(maps.busy, false);
-  assert.equal(seen.at(-1)?.status, 'done');
   // 探検した記録が付くので、次に開いたときに初めから繰り返さない
   assert.equal(maps.load(a, 'default').local.explored.partial, true);
   assert.equal(maps.load(a, 'default').model.screens.length, 1);
@@ -125,7 +123,7 @@ test('上限を過ぎても終わらず、止める合図も聞かないラン�
 
 test('強制で落としても終わりの知らせが来なければ、終わったことにして次を始められる', async (c) => {
   c.mock.timers.enable({ apis: ['setTimeout'] });
-  const { maps, seen } = make();
+  const { maps } = make();
   maps.exploreIfMissing(project(), 'default', undefined);
   for (let i = 0; i < 20; i++) await Promise.resolve();
   children[0].kill = () => true;
@@ -133,7 +131,6 @@ test('強制で落としても終わりの知らせが来なければ、終わ�
   c.mock.timers.tick(10_000);
   c.mock.timers.tick(5_000);
   assert.equal(maps.busy, false);
-  assert.equal(seen.at(-1)?.status, 'stopped');
 });
 
 test('開いたテスト先に譲ったら、そのテスト先の探検だけが続く', async () => {
