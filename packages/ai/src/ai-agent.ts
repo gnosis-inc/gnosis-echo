@@ -7,8 +7,8 @@ import {
   type AgentUsage,
   type AiProvider,
   type AiTool,
-} from '@gnosis-echo/ai';
-import { t } from '../i18n.ts';
+} from './ai-provider.ts';
+import { t } from './i18n.ts';
 
 /**
  * エージェントのループ（1 本の履歴で AI と道具を往復する）。
@@ -23,7 +23,7 @@ import { t } from '../i18n.ts';
  * - 道具を呼ばずに文だけで返したら、1 回だけ「finish か give_up で終える」と返して続けさせる
  *
  * 道具を往復する 1 本のループ・古い出力の置き換え・途中の補足の差し込みという作りを、Claude と OpenAI の両方で
- * 同じに動くよう自前の小さなループにしている（設計: Notion「「AI で作成」をエージェントループにする設計」）。
+ * 同じに動くよう自前の小さなループにしている。
  * electron に依存しない（node:test で AI と道具を偽物にして走らせられる）。
  */
 
@@ -80,7 +80,7 @@ export type AgentLoopOptions<C> = {
   steering?: () => string[];
   /** 補足の頭に付ける文（既定は仕事向け「作っている途中に会話で言われたこと」） */
   steeringHeader?: string;
-  /** 記録（9 章）。失敗しても仕事は止めない */
+  /** 記録。失敗しても仕事は止めない */
   trace?: (entry: TraceEntry) => void;
   /** ターンごとに呼ぶ（進み具合の表示用） */
   onTurn?: (n: number, text: string, calls: AgentToolCall[]) => void;

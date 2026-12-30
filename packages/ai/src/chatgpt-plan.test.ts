@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHATGPT_API, ChatGptPlan, PLAN_SCOPE, PlanSignInError, authorizeUrl, modelsFrom, verifyIdToken, type PlanDeps } from './chatgpt-plan.ts';
+import { CHATGPT_API, PLAN_SCOPE, authorizeUrl, modelsFrom } from './chatgpt-plan-protocol.ts';
+import { ChatGptPlan, PlanSignInError, verifyIdToken, type PlanDeps } from './chatgpt-plan.ts';
 import { OpenAiProvider } from './ai-openai.ts';
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

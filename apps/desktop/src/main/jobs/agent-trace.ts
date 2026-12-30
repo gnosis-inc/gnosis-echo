@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentMessage, AgentPart } from '@gnosis-echo/ai';
-import type { TraceEntry } from '../ai/ai-agent.ts';
+import type { TraceEntry } from '@gnosis-echo/ai';
 import { t } from '../i18n.ts';
 import { ensurePrivateDir, PRIVATE_FILE } from '../chat/private-files.ts';
 

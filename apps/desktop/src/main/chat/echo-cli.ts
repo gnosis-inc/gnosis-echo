@@ -1,5 +1,5 @@
 import { parseArgv } from '@gnosis-echo/core';
-import type { AgentTool } from '../ai/ai-agent.ts';
+import type { AgentTool } from '@gnosis-echo/ai';
 import policy from './echo-cli-policy.json' with { type: 'json' };
 import { t } from '../i18n.ts';
 import type { AskPerson } from './echo-screen.ts';

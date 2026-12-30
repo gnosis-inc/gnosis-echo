@@ -60,7 +60,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describeStart, runResearchTool, RESEARCH_TOOLS } from '../ai/ai';
 import { systemPrompt } from '@gnosis-echo/ai';
-import { pruneScreens, runAgentLoop, type AgentTool, type ToolOutput } from '../ai/ai-agent';
+import { pruneScreens, runAgentLoop, type AgentTool, type ToolOutput } from '@gnosis-echo/ai';
 import type { AiAttachment } from '@gnosis-echo/ai';
 import type { AgentMessage, AgentPart, AiProvider } from '@gnosis-echo/ai';
 import { boxOfRef, clipAria, controlsOf, describeView, elementLine, findElements, screenTitle, similarElements } from './agent-screen';
