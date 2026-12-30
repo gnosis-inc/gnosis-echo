@@ -1,5 +1,5 @@
 import { parse, code } from './otp.mjs';
-import { openVault, saved } from './vault.mjs';
+import { openVault, openVaultBio, saved, hasBio, NoBio } from './vault.mjs';
 import { parseLink, newPhoneKeys, openGrant, read, readRaw, write, remove as removeBlob, clear, list, Gone } from './box.mjs';
 import { SERVERS } from './config.mjs';
 
@@ -21,13 +21,15 @@ function show(id) {
   if (id === 'home') {
     el('empty').hidden = vault.items.length + vault.pcs.length > 0;
     el('search').value = '';
+    el('bio-setup').hidden = !window.PublicKeyCredential;
+    el('bio-setup').textContent = vault.bio ? '生体認証で開くのをやめる' : '生体認証で開けるようにする';
     updates = vault.items.map(item => card(item, el('list')));
     filter();
     timer = setInterval(() => updates.forEach(update => update()), 500);
     const current = generation;
     refreshPcs(current);
     // PC の呼び出しに早く気づけるよう、開いている間は 5 秒ごと（閉じたり隠したりするとロックして止まる）
-    pcTimer = setInterval(() => refreshPcs(current), 5000);
+    pcTimer = setInterval(() => { if (!document.hidden) refreshPcs(current); }, 5000);
   }
 }
 
@@ -208,13 +210,46 @@ function lock() {
   el('unlock').reset();
   const exists = !!saved();
   el('again').hidden = el('warning').hidden = exists;
-  el('intro').textContent = exists ? '合言葉でロックを解除' : 'この端末で始める';
+  el('intro').textContent = !exists ? 'この端末で始める' : hasBio() ? 'ロックを解除' : '合言葉でロックを解除';
   el('enter').textContent = exists ? '開く' : '始める';
+  el('bio').hidden = !hasBio();
+  el('enter').classList.toggle('primary', !hasBio());
 }
 el('lock').onclick = lock;
+// ほかの認証アプリと同じく、コードを貼りに別のアプリへ行って戻るくらいではロックしない。離れて 1 分でロックする（#1439 の B）
+const GRACE = 60000;
+let hiddenAt = 0, hiddenTimer;
 window.addEventListener('pagehide', lock);
-document.addEventListener('visibilitychange', () => { if (document.hidden) lock(); });
+// 開いている途中（合言葉・生体認証の待ち）に離れても同じく測る。開き終えたのが離れて 1 分を過ぎた後なら、開かずにロックする
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hiddenTimer);
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    hiddenTimer = setTimeout(lock, GRACE);
+  } else if (Date.now() - hiddenAt >= GRACE && hiddenAt) {
+    // 隠れている間はタイマーが止まる端末があるので、戻ったときにも測る
+    lock();
+  }
+  if (!document.hidden) hiddenAt = 0;
+});
 window.addEventListener('storage', lock);
+function opened(result) {
+  if (document.hidden && Date.now() - hiddenAt >= GRACE) return lock();
+  vault = result;
+  el('unlock').reset();
+  show('home');
+}
+el('bio').onclick = async () => {
+  const current = generation;
+  el('bio').disabled = true;
+  try {
+    const result = await openVaultBio();
+    if (generation !== current) return;
+    opened(result);
+  } catch (e) {
+    if (generation === current) say(e instanceof NoBio ? 'この端末では生体認証で開けません。合言葉で開いてください。' : '生体認証で開けませんでした。もう一度押すか、合言葉で開いてください。');
+  } finally { el('bio').disabled = false; }
+};
 el('unlock').onsubmit = async e => {
   e.preventDefault();
   const password = el('password').value;
@@ -224,9 +259,7 @@ el('unlock').onsubmit = async e => {
   try {
     const result = await openVault(password);
     if (generation !== current) return;
-    vault = result;
-    el('unlock').reset();
-    show('home');
+    opened(result);
   } catch { say('開けません。合言葉と端末の保存設定を確認してください。'); }
   finally { el('enter').disabled = false; }
 };
@@ -353,6 +386,22 @@ function filter() {
 }
 el('search').oninput = filter;
 
+el('bio-setup').onclick = async () => {
+  const active = vault;
+  const current = generation;
+  el('home').inert = true;
+  try {
+    if (active.bio) {
+      await active.disableBio();
+      if (current === generation) { show('home'); say('生体認証で開くのをやめました。次からは合言葉で開きます。'); }
+    } else {
+      await active.enableBio();
+      if (current === generation) { show('home'); say('次からは生体認証で開けます。合言葉も今までどおり使えます。'); }
+    }
+  } catch (e) {
+    if (current === generation) say(e instanceof NoBio ? 'この端末やブラウザでは生体認証で開けません。合言葉で開いてください。' : '生体認証を設定できませんでした。');
+  } finally { if (vault === active) el('home').inert = false; }
+};
 el('add').onclick = () => show('register');
 el('cancel').onclick = () => show('home');
 el('pair').onclick = () => {
