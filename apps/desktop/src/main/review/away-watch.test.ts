@@ -89,6 +89,33 @@ test('手元のコミットも拾う。既定でないブランチは一番新�
   assert.equal(awayCount(r.mine), 1 + AWAY_LIMIT);
 });
 
+test('既定でないブランチに入った PR / MR は、新しいふつうのコミットが来ても 1 件ずつ残す（#1683）', async (t) => {
+  const r = setup(t);
+  const read = async (root: string, sha: string) => {
+    const pr = await readCommitReview(root, sha);
+    const merge = /^Merge MR(\d+)$/.exec(pr.title);
+    // 手元の bare リポジトリでは GitLab と分からないので、番号と比べる相手だけ本物の読み方（commit-source.test.ts）に合わせる
+    return merge ? { ...pr, ancestor: r.git(root, 'rev-parse', `${sha}^1`), change: { ...pr.change!, ref: `!${merge[1]}` } } : pr;
+  };
+  const watch = r.make({ read });
+  const merge = (n: number) => {
+    r.git(r.mine, 'checkout', '-q', '-b', `mr${n}`);
+    r.commit(r.mine, `file${n}`);
+    r.git(r.mine, 'checkout', '-q', 'develop');
+    r.git(r.mine, 'merge', '-q', '--no-ff', '-m', `Merge MR${n}`, `mr${n}`);
+  };
+  r.git(r.mine, 'checkout', '-q', '-b', 'develop');
+  r.commit(r.mine, 'start');
+  await watch.check();
+  merge(1);
+  await watch.check();
+  merge(2);
+  r.commit(r.mine, 'plain-a');
+  r.commit(r.mine, 'plain-b');
+  await watch.check();
+  assert.deepEqual(titles(r.mine), ['Merge MR1', 'Merge MR2', 'plain-b']);
+});
+
 test('開いているテスト先には足さず取得もしない（CommitWatch と RemoteWatch が見る）。git でない・読めないテスト先は飛ばす', async (t) => {
   const r = setup(t);
   const plain = path.join(r.base, 'plain');

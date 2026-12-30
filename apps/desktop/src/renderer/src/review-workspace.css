@@ -206,6 +206,7 @@
 .review-summary .review-status-dot { width: 8px; height: 8px; }
 .review-status-dot.running { animation: review-pulse 1.2s ease-in-out infinite; }
 @keyframes review-pulse { 50% { opacity: .35; } }
+.review-progress { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .review-counts { display: flex; flex-wrap: wrap; gap: 4px; }
 .review-count { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--panel2); color: var(--muted); }
 .review-count.is-expected { color: var(--ok); }

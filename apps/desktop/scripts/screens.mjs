@@ -300,14 +300,20 @@ const VPNS = [
 ];
 const listRow = (n, extra) => ({ id: `1b4f2c7e-0000-4000-8000-00000000010${n}`, at: new Date(Date.now() - (n + 1) * 86400_000 - n * 3600_000).toISOString(), url: 'echo-change:' + String(n).repeat(40), head: String(n).repeat(40), label: String(n).repeat(7), branch: '', root: PROJECT.path, baseUrl: PROJECT.baseUrl, trigger: 'ui', state: 'idle', message: 'まだ確かめていません', current: true, ...extra });
 /** 「変更」の一覧の場面: 中断・人の対応待ち・確認済み・未確認、マージコミットの題（本文を読む前の古い行も） */
-const CHANGE_LIST_TARGET = { ...TARGET, changeList: { auto: false, changes: [
+const CHANGE_LIST_TARGET = { ...TARGET, changeList: { auto: false, old: 23, changes: [
   listRow(1, { title: '本番リリースの手順を直す (#95)', run: '1b4f2c7e-0000-4000-8000-000000000111', state: 'stopped', message: '自動確認が中断されました。続きから再開できます · AI が画面と変更内容を確認中', summary: { ai: 3, human: 9, judgement: 83, tests: 0, testsPassed: 0 } }),
   listRow(2, { url: 'https://github.com/example/app/pull/73', label: '#73', title: '募集の日程に日付以外も入れられるように・一覧に担当を出す', run: '1b4f2c7e-0000-4000-8000-000000000112', state: 'waiting', message: '人の対応が必要な項目があります', summary: { ai: 2, human: 5, judgement: 6, tests: 4, testsPassed: 3 } }),
   listRow(3, { title: '通知設定の保存を変える (#63)', run: '1b4f2c7e-0000-4000-8000-000000000113', state: 'done', message: '確認が終わりました', summary: { ai: 4, human: 0, judgement: 1, tests: 6, testsPassed: 6 } }),
   listRow(4, { title: '一覧の並び順を覚える', branch: 'feat/order', state: 'queued', message: 'ほかの AI の操作かテストが終わったら、自動で始めます' }),
   listRow(5, { title: '手元でまだ push していないコミット', branch: 'feat/local' }),
   listRow(6, { title: '空の記録で承認を止める (#10)', branch: 'fix/approval-block', root: '/tmp/echo-demo/other', current: false }),
+  listRow(7, { title: '月別カードの金額をそろえる (#61)', run: '1b4f2c7e-0000-4000-8000-000000000117', state: 'done', message: '確認が終わりました', batch: ['#61', '#60', '#59'], summary: { ai: 5, human: 0, judgement: 0, tests: 3, testsPassed: 3 } }),
 ] },
+  // 新しい版に置き換わった変更（一覧の下の「前の版」に畳む。#1701）
+  changeOld: { total: 23, changes: [
+    listRow(8, { title: '通知設定の保存を変える', branch: 'feat/notify-save', superseded: { head: 'c'.repeat(40), at: AT }, state: 'skipped', message: '新しい版 ccccccc に替わったので、確認していません' }),
+    listRow(9, { title: '通知設定の保存の途中', branch: 'feat/notify-save', superseded: { head: 'c'.repeat(40), at: AT }, run: '1b4f2c7e-0000-4000-8000-000000000119', state: 'waiting', message: '人の対応が必要な項目があります', summary: { ai: 2, human: 1, judgement: 0, tests: 2, testsPassed: 2 } }),
+  ] },
   // GitHub の最近の PR（開いているもの・マージされたもの）。#73 は行が既にあるので 1 行にまとまる
   changeRemote: { items: [
     { url: 'https://github.com/example/app/pull/101', number: 101, title: '月別カードの金額を W/P だけで足す', state: 'merged', draft: false, source: 'fix/monthly-card', target: 'staging', updatedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), mergedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), author: 'dev-a' },
@@ -979,6 +985,8 @@ export const SCENES = [
   { name: 'target-flow', echo: FLOW_TARGET, run: nav('change') },
   // 「変更」の一覧（GitHub の PR 一覧の形）: 状態の印・題・番号/sha/ブランチ/いつ・右に数とボタン
   { name: 'target-change-list', echo: CHANGE_LIST_TARGET, run: nav('change') },
+  { name: 'target-change-list-batch', echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.getByText(/^(マージ済み|Merged) \d+$/).first().click(); await page.locator('.chs-row').last().scrollIntoViewIfNeeded(); } },
+  ...[1280, 900].map((width) => ({ name: `target-change-list-old-${width}`, width, echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.locator('.chs-old button').first().click(); await page.locator('.chs-row.skipped').scrollIntoViewIfNeeded(); await page.locator('.chs-old').evaluate((el) => el.scrollIntoView({ block: 'center' })); } })),
   // 変更を開く画面 ①: 左の変更を押すと本文に何が変わったか・変わった画面・テスト
   // AI が確認項目を作っている間: 変わったファイルをすぐ出し、経過を出す
   { name: 'target-change-planning', echo: { ...TARGET, changeFiles: { body: '', files: ['src/members/bulk.tsx', 'src/members/bulk-row.tsx', 'src/settings/notify.tsx', 'src/api/notify.ts', 'jobs/notify-mail.ts', 'README.md'].map((path) => ({ path, status: 'modified' })) }, changeList: { auto: true, changes: [{ ...TARGET.changeList.changes[0], run: undefined, title: '通知設定の保存を変える', state: 'planning', message: '差分・遷移図・探索の記録から確認項目を作成中', planningSince: new Date(Date.now() - 95_000).toISOString(), summary: undefined }] } }, run: async (page) => openFirstChange(page) },

@@ -6,6 +6,11 @@ import { forgeNetFor } from '../git-net.ts';
 import type { BrowserState } from '../browser/browser-host.ts';
 import type { AiProvider } from '@gnosis-echo/ai';
 import { AutomaticReview, type AutoDeps } from './automatic.ts';
+import { mayChangeData } from './action-policy.ts';
+import { DataGate } from './data-gate.ts';
+import type { ActionTarget } from '../browser/page-driver.ts';
+import type { PageActResult } from '../browser/page-steps.ts';
+import { continuesCommit } from './commit-source.ts';
 import type { ImpactContext } from './impact.ts';
 import { ChangeHighlights } from './highlights.ts';
 import { decideRelated, relatedRows, screensFromImpact, screensFromRun, type RelatedSource } from './related.ts';
@@ -13,7 +18,7 @@ import { ReviewGuides } from './guide.ts';
 import type { HighlightPage } from '../browser/change-highlights.ts';
 import { generateHypotheses } from './hypotheses.ts';
 import { boundTabProblem } from './tab-binding.ts';
-import { ReviewTurns, TurnCancelled } from './turns.ts';
+import { REVIEW_LANES, ReviewTurns, TurnCancelled } from './turns.ts';
 import { unresolvedReviewCount } from './state.ts';
 import { fetchChangeSource, fetchReviewSource, listRecentChanges, listReviewCandidates } from './source.ts';
 import { t } from '../i18n.ts';
@@ -41,10 +46,15 @@ export type PhoneReview = {
 };
 
 export function registerReviewIpc(deps: {
-  /** read / act はタブの id を指す（人が別のタブを見ていても、PR の確認のタブだけを読む・操作する #733） */
-  automatic: Pick<AutoDeps, 'context' | 'busy' | 'endPage' | 'tests' | 'testResults' | 'cancelTests'> & {
+  /**
+   * read / act はタブの id を指す（人が別のタブを見ていても、PR の確認のタブだけを読む・操作する #733）。
+   * hold = 触る直前の本物の部品を見て、いま起こさない理由を返す（起こしてよければ null）。
+   * busy = 確認のほかの AI・テストが動いている（確認が流したテストは含まない）
+   */
+  automatic: Pick<AutoDeps, 'context' | 'busy' | 'tests' | 'testResults' | 'cancelTests'> & {
+    endPage: (tabId?: string) => void;
     read: (tabId: string) => ReturnType<AutoDeps['read']>;
-    act: (step: Parameters<AutoDeps['act']>[0], stopped: () => boolean, tabId: string) => ReturnType<AutoDeps['act']>;
+    act: (step: Parameters<AutoDeps['act']>[0], stopped: () => boolean, tabId: string, hold: (target: ActionTarget | null) => string | null) => Promise<PageActResult>;
   };
   authorized: (event: IpcMainInvokeEvent) => boolean;
   epoch: () => number;
@@ -71,16 +81,19 @@ export function registerReviewIpc(deps: {
   flowChanged: () => void;
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
-  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: () => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void };
+  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void; quitting: () => boolean };
 }): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow; phone: PhoneReview } {
   const handle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
     if (!deps.authorized(event)) throw new Error(t('この画面からレビューを操作できません'));
-    if (automatic.busy && ['review:open', 'review:start', 'review:latest', 'review:capture', 'review:result', 'review:hypotheses', 'review:hypothesisResult', 'review:end', 'review:trash'].includes(name)) throw new Error(t('別の AI 操作またはテストが実行中です'));
+    // ブラウザを使うものは、AI の確認の間は断る。記録を書くだけのものは、AI がいま書いている確認だけを断る（確認が続く日でも、終わった分は人が見られる #1701）
+    if (automatic.busy && ['review:open', 'review:start', 'review:capture'].includes(name)) throw new Error(t('別の AI 操作またはテストが実行中です'));
+    if (['review:latest', 'review:result', 'review:hypotheses', 'review:hypothesisResult', 'review:end', 'review:trash'].includes(name) && automatic.owns(String(args[0]))) throw new Error(t('AI がこの確認を進めています。先に止めてください'));
     return listener(event, ...args);
   });
-  let opening = false;
   type Binding = { root: string; epoch: number; run: string; target: string; tab: string; account: string; fresh?: number; history: Array<{ action: string; describe: string }> };
-  let active: Binding | null = null;
+  /** 確認が使っているタブ。人の分と、並んで動く AI の確認ごとに 1 つずつ持つ（互いのタブを取り違えない #1701） */
+  type Seat = { active: Binding | null; opening: boolean };
+  const human: Seat = { active: null, opening: false };
   const targetOf = (run: ReviewRun, id: string) => {
     const target = run.targets.find((x) => x.id === id);
     if (!target) throw new Error(t('確認対象が見つかりません'));
@@ -227,28 +240,28 @@ export function registerReviewIpc(deps: {
     markReviewVersions(root, latest);
     return latest.head !== run.pr.head || latest.base !== run.pr.base;
   });
-  const open = async (id: string, targetId: string, tabId?: string) => {
-    if (opening) throw new Error(t('対象画面を準備中です'));
+  const open = async (seat: Seat, id: string, targetId: string, tabId?: string) => {
+    if (seat.opening) throw new Error(t('対象画面を準備中です'));
     const root = deps.root(), epoch = deps.epoch(), run = readReview(root, id);
     writable(run);
-    active = null;
-    opening = true;
+    seat.active = null;
+    seat.opening = true;
     try {
       const state = await deps.open(run, targetOf(run, targetId), tabId);
       if (root !== deps.root() || epoch !== deps.epoch()) throw new Error(t('テスト先が変更されました'));
       const tab = state.tabs.find((x) => x.active)?.id;
       if (!tab) throw new Error(t('対象画面を開けませんでした'));
-      active = { root, epoch, run: id, target: targetId, tab, account: state.account, fresh: state.tabs.find((x) => x.active)?.fresh, history: [] };
+      seat.active = { root, epoch, run: id, target: targetId, tab, account: state.account, fresh: state.tabs.find((x) => x.active)?.fresh, history: [] };
       return state;
-    } finally { opening = false; }
+    } finally { seat.opening = false; }
   };
-  handle('review:open', (_e, id: string, targetId: string) => open(id, targetId));
+  handle('review:open', (_e, id: string, targetId: string) => open(human, id, targetId));
   // auto = AI の確認が撮る。縛ったタブを id で撮る（人が別のタブを見ていてもよい）。人の撮影は見えているタブだけ
-  const capture = async (id: string, targetId: string, ready: boolean, auto = false) => {
-    const root = deps.root(), epoch = deps.epoch(), binding = active;
+  const capture = async (seat: Seat, id: string, targetId: string, ready: boolean, auto = false) => {
+    const root = deps.root(), epoch = deps.epoch(), binding = seat.active;
     const check = () => {
       const state = (auto && binding ? deps.tabState(binding.tab) : null) ?? deps.state();
-      if (epoch !== deps.epoch() || root !== deps.root() || active !== binding || !binding || binding.epoch !== epoch || binding.root !== root || binding.run !== id || binding.target !== targetId || !state.tabs.some((x) => (auto || x.active) && x.id === binding.tab && x.account === binding.account && x.fresh === binding.fresh)) {
+      if (epoch !== deps.epoch() || root !== deps.root() || seat.active !== binding || !binding || binding.epoch !== epoch || binding.root !== root || binding.run !== id || binding.target !== targetId || !state.tabs.some((x) => (auto || x.active) && x.id === binding.tab && x.account === binding.account && x.fresh === binding.fresh)) {
         throw new Error(t('対象画面を開き直してから撮影してください'));
       }
       if (state.loading || state.autoLogin || state.passkey || !ready) throw new Error(t('ログイン・データ・画面の準備を確認してください'));
@@ -269,63 +282,107 @@ export function registerReviewIpc(deps: {
     targetOf(current, targetId).evidence.push({ id: randomUUID(), side: 'after', at: new Date().toISOString(), url: state.url, sha, versionSource: sha ? 'user' : 'unknown', image, ...size, conditions: JSON.stringify({ role: run.settings.role, data: run.settings.data, browser: state.conditions, device: state.device, zoom: state.zoom }), history: binding?.history.slice() ?? [] });
     return saveReview(root, current);
   };
-  handle('review:capture', (_e, id: string, targetId: string, ready: boolean) => capture(id, targetId, ready).then(shown));
-  let autoBinding: Binding | null = null;
-  let planningTab: string | undefined;
-  // 変更の流れ（#758）が開いた AI のタブ。次の context() でこのタブに縛る（見えているタブではなく）
-  let requestedTab: string | undefined;
-  // AI の確認は押したときのタブ（#732 の PR 用のタブ）に縛る。人が別のタブを見ていても続け、そのタブが閉じたら止める（#733）
-  const bound = () => {
-    if (!active || active !== autoBinding || active.root !== deps.root() || active.epoch !== deps.epoch()) throw new Error(t('操作するタブが変わりました。自動確認を再開してください'));
-    const problem = boundTabProblem(active, deps.tabState(active.tab), readReview(active.root, active.run), deps.baseUrl());
-    if (problem) throw new Error(problem);
-    return active.tab;
+  handle('review:capture', (_e, id: string, targetId: string, ready: boolean) => capture(human, id, targetId, ready).then(shown));
+  // 並んで動く確認どうしの、データの番（data-gate.ts）
+  const gate = new DataGate();
+  /** AI の確認 1 件ぶんの持ち場。AI の確認は同時に REVIEW_LANES 件まで、それぞれ別のタブで動く */
+  const createLane = () => {
+    const seat: Seat = { active: null, opening: false };
+    let autoBinding: Binding | null = null;
+    let planningTab: string | undefined;
+    // 変更の流れ（#758）が開いた AI のタブ。次の context() でこのタブに縛る（見えているタブではなく）
+    let requestedTab: string | undefined;
+    // AI の確認は押したときのタブ（#732 の PR 用のタブ）に縛る。人が別のタブを見ていても続け、そのタブが閉じたら止める（#733）
+    const bound = () => {
+      const active = seat.active;
+      if (!active || active !== autoBinding || active.root !== deps.root() || active.epoch !== deps.epoch()) throw new Error(t('操作するタブが変わりました。自動確認を再開してください'));
+      const problem = boundTabProblem(active, deps.tabState(active.tab), readReview(active.root, active.run), deps.baseUrl());
+      if (problem) throw new Error(problem);
+      return active.tab;
+    };
+    const review = new AutomaticReview({ ...deps.automatic, gate, endPage: () => { if (planningTab) deps.automatic.endPage(planningTab); }, progress: () => deps.changes.changed(), ended: (id, at) => changes.ended(id, at), context: (baseUrl, account) => {
+      autoBinding = null;
+      const pinned = requestedTab ? deps.tabState(requestedTab) : null;
+      if (requestedTab && !pinned) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
+      planningTab = requestedTab ?? deps.state().tabs.find((tab) => tab.active)?.id;
+      requestedTab = undefined;
+      return deps.automatic.context(baseUrl, account ?? (pinned ? pinned.account || DEFAULT_ACCOUNT : undefined));
+    }, root: deps.root, epoch: deps.epoch, ai: deps.ai, lang: deps.lang,
+      read: async () => { const tab = bound(); const page = await deps.automatic.read(tab); bound(); return page; },
+      act: async (step, stopped, changing) => {
+        const tab = bound();
+        if (stopped()) return { ok: false, reason: t('自動確認を停止しました') };
+        let needsTurn = false;
+        const result = await deps.automatic.act(step, () => { try { bound(); return stopped(); } catch { return true; } }, tab, (target) => {
+          needsTurn = !changing && mayChangeData(step, target);
+          return needsTurn ? t('ほかの確認が同じデータを使っているので、終わるのを待っています') : null;
+        });
+        bound();
+        return needsTurn ? { ...result, needsTurn } : result;
+      },
+      screenshot: async () => { const tab = bound(); const image = await deps.screenshot(tab); bound(); return image; },
+      open: async (run, target) => {
+        // 前の対象で縛ったタブ、まだなら押したときのタブを使う。見えていなくてもよい
+        const prior = autoBinding, tabId = prior?.tab ?? planningTab;
+        const tab = tabId ? deps.tabState(tabId) : null;
+        if (tabId && !tab) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
+        if (run.automation?.mode === 'inputs' && (((tab ?? deps.state()).account || DEFAULT_ACCOUNT) !== run.settings.role || new URL(deps.baseUrl()).origin !== new URL(run.settings.after).origin)) throw new Error(t('異常値を試す環境とアカウントを確認してください'));
+        await open(seat, run.id, target.id, tabId);
+        // 2 つ目からの対象は同じタブのまま（最初は、見えているタブで開いた新しいセッションのタブに移ってよい）
+        if (prior && seat.active?.tab !== tabId) { seat.active = null; throw new Error(t('操作するタブが変わりました。自動確認を再開してください')); }
+        autoBinding = seat.active; planningTab = seat.active?.tab;
+      }, capture: (id, targetId) => capture(seat, id, targetId, true, true) });
+    const lane = {
+      review, seat,
+      /** 縛ったタブと、確認項目を作っている最中の autoStart の鍵（画面が渡す PR の URL）。確認の id がまだ無い間に止めるために */
+      tab: undefined as string | undefined, starting: undefined as string | undefined,
+      /** tab に縛って work（始める・続きから）を呼ぶ */
+      on: async <T>(tab: string | undefined, work: () => Promise<T>): Promise<T> => {
+        requestedTab = tab;
+        lane.tab = tab;
+        try { return await work(); } finally { requestedTab = undefined; }
+      },
+    };
+    return lane;
   };
-  const automatic = new AutomaticReview({ ...deps.automatic, progress: () => deps.changes.changed(), ended: (id) => changes.ended(id), context: (baseUrl, account) => {
-    autoBinding = null;
-    const pinned = requestedTab ? deps.tabState(requestedTab) : null;
-    if (requestedTab && !pinned) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
-    planningTab = requestedTab ?? deps.state().tabs.find((tab) => tab.active)?.id;
-    requestedTab = undefined;
-    return deps.automatic.context(baseUrl, account ?? (pinned ? pinned.account || DEFAULT_ACCOUNT : undefined));
-  }, root: deps.root, epoch: deps.epoch, ai: deps.ai, lang: deps.lang,
-    read: async () => { const tab = bound(); const page = await deps.automatic.read(tab); bound(); return page; },
-    act: async (step, stopped) => { const tab = bound(); if (stopped()) return { ok: false, reason: t('自動確認を停止しました') }; const result = await deps.automatic.act(step, () => { try { bound(); return stopped(); } catch { return true; } }, tab); bound(); return result; },
-    screenshot: async () => { const tab = bound(); const image = await deps.screenshot(tab); bound(); return image; },
-    open: async (run, target) => {
-      // 前の対象で縛ったタブ、まだなら押したときのタブを使う。見えていなくてもよい
-      const prior = autoBinding, tabId = prior?.tab ?? planningTab;
-      const tab = tabId ? deps.tabState(tabId) : null;
-      if (tabId && !tab) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
-      if (run.automation?.mode === 'inputs' && (((tab ?? deps.state()).account || DEFAULT_ACCOUNT) !== run.settings.role || new URL(deps.baseUrl()).origin !== new URL(run.settings.after).origin)) throw new Error(t('異常値を試す環境とアカウントを確認してください'));
-      await open(run.id, target.id, tabId);
-      // 2 つ目からの対象は同じタブのまま（最初は、見えているタブで開いた新しいセッションのタブに移ってよい）
-      if (prior && active?.tab !== tabId) { active = null; throw new Error(t('操作するタブが変わりました。自動確認を再開してください')); }
-      autoBinding = active; planningTab = active?.tab;
-    }, capture: (id, targetId) => capture(id, targetId, true, true) });
+  const lanes = Array.from({ length: REVIEW_LANES }, createLane);
+  const freeLane = () => {
+    const lane = lanes.find((x) => !x.review.busy);
+    if (!lane) throw new Error(t('別の AI 操作またはテストが実行中です'));
+    return lane;
+  };
+  const automatic = {
+    get busy() { return lanes.some((x) => x.review.busy); },
+    owns: (id: string) => lanes.some((x) => x.review.owns(id)),
+    /** key = 確認の id・縛ったタブの id・始めている最中の PR の URL。無ければ全部止める */
+    stop: (key?: string, reason?: string) => {
+      for (const x of lanes) if (key === undefined || x.review.owns(key) || (x.review.busy && (x.tab === key || x.starting === key))) x.review.stop(reason);
+    },
+  };
   // 押した PR 用のタブに結果を付ける（対象 0 件で画面を開かなかったときも、右の欄の「PR」に出す）。縛るタブはこの瞬間の見えているタブ
   const autoStart = async (url: string, options?: ReviewAutoOptions, allowOpen = false, tabId?: string, source?: Parameters<AutomaticReview['start']>[3]) => {
+    const lane = freeLane();
     highlights.clear();
     const tab = tabId ?? deps.state().tabs.find((x) => x.active)?.id;
-    requestedTab = tabId;
-    try { const run = await automatic.start(url, options, allowOpen, source); deps.tabRun(run, tab); return run; }
-    finally { requestedTab = undefined; }
+    lane.starting = url;
+    try { const run = await lane.on(tabId, () => lane.review.start(url, options, allowOpen, source)); deps.tabRun(run, tab); return run; }
+    finally { lane.starting = undefined; }
   };
-  // 動いている間に頼まれた確認は断らずに並べ、前が終わったら始める（#1559）。確かめるタブは頼まれたときのもの
-  const turns = new ReviewTurns(() => automatic.busy || deps.automatic.busy());
+  const autoResume = async (id: string, tabId?: string) => {
+    const lane = freeLane();
+    return lane.on(tabId, () => lane.review.resume(id));
+  };
+  // 上限まで動いている間に頼まれた確認は断らずに並べ、空いたら始める（#1559 #1701）。確かめるタブは頼まれたときのもの。
+  // 確認が既存のテストを流している間は、新しいタブを開かない（テストの画面の前後に割り込まない）
+  const turns = new ReviewTurns(() => deps.automatic.busy() || lanes.some((x) => x.review.testing), REVIEW_LANES, () => lanes.filter((x) => x.review.busy).length);
   const visibleTab = () => deps.state().tabs.find((x) => x.active)?.id;
   const sameTarget = () => {
     const root = deps.root(), epoch = deps.epoch();
     return () => { if (root !== deps.root() || epoch !== deps.epoch()) throw new Error(t('テスト先が変更されました')); };
   };
-  /** 順番待ちか準備中の autoStart の鍵（画面が渡す PR の URL）。準備中のものだけを止められるように */
-  let starting: string | undefined;
   handle('review:autoStart', (_e, url: string, options?: ReviewAutoOptions) => {
     const tab = visibleTab();
-    return turns.take(url, async () => {
-      starting = url;
-      try { return await autoStart(url, options, false, tab); } finally { starting = undefined; }
-    }, sameTarget());
+    return turns.take(url, (claimed) => { const work = autoStart(url, options, false, tab); claimed(); return work; }, sameTarget());
   });
   handle('review:autoWaiting', (_e, key: string) => turns.waiting(key));
   // 変更の流れ（#758）: コミット・PR を変更にして AI を流す。CLI（changes start）と左の欄の両方から
@@ -336,9 +393,9 @@ export function registerReviewIpc(deps: {
     openTab: deps.changes.openTab, lookTab: deps.changes.lookTab, showTab: deps.changes.showTab, activateTab: deps.changes.activateTab,
     tabIds: () => deps.state().tabs.map((x) => x.id), beginAutoTab: deps.changes.beginAutoTab, endAutoTab: deps.changes.endAutoTab,
     activeTab: () => deps.state().tabs.find((x) => x.active)?.id ?? null,
-    autoStart: (url, tabId, source) => autoStart(url, undefined, true, tabId, source),
+    autoStart: (url, tabId, source) => autoStart(url, undefined, true, tabId, source), autoResume,
     auto: deps.changes.auto, setAuto: deps.changes.setAuto,
-    owns: (id) => automatic.owns(id), busy: () => automatic.busy || deps.automatic.busy(), stop: () => automatic.stop(),
+    owns: (id) => automatic.owns(id), busy: () => automatic.busy || deps.automatic.busy(), stop: (key, reason) => automatic.stop(key, reason), quitting: deps.changes.quitting, continues: continuesCommit,
     readRun: (root, id) => { try { return readReview(root, id); } catch { return null; } },
     changed: deps.changes.changed,
     // まだ push していない手元のコミットだけ（push 済み・マージ済みのものは PR / MR として change:remote から出る）
@@ -397,9 +454,12 @@ export function registerReviewIpc(deps: {
     const { change } = await changes.start(parsed, 'ui', { flow: false, keepOthers: true, background: true });
     return change.id;
   });
-  handle('change:list', () => ({ auto: changes.settings().auto, changes: changes.list() }));
+  handle('change:list', () => ({ auto: changes.settings().auto, changes: changes.list(), old: changes.old(0).total }));
+  // 前の版（置き換わった変更）。畳みを開いたときに読む
+  handle('change:old', (_e, limit?: number, skip?: number) => changes.old(Math.min(500, Number(limit) || 20), Math.max(0, Number(skip) || 0)));
+  handle('change:get', (_e, id: string) => changes.get(String(id ?? '')) ?? null);
   handle('change:start', (_e, ref?: string, trigger: ChangeTrigger = 'ui') => changes.start(typeof ref === 'string' && ref ? ref : 'HEAD', trigger, { flow: true, background: true }));
-  handle('change:flow', (_e, id: string) => { const change = changes.list().find((c) => c.id === id); if (!change) throw new Error(t('変更が見つかりません')); return changes.start(change.url, 'ui', { flow: true, background: true }); });
+  handle('change:flow', (_e, id: string) => { const change = changes.get(id); if (!change) throw new Error(t('変更が見つかりません')); return changes.start(change.url, 'ui', { flow: true, background: true }); });
   handle('change:open', (_e, id: string) => changes.open(id));
   handle('change:stop', (_e, id: string) => changes.stop(id));
   handle('change:intervene', (_e, id: string) => changes.intervene(id));
@@ -435,7 +495,7 @@ export function registerReviewIpc(deps: {
   // デグレの疑いを Issue か PR / MR のコメントにする（#1497）。題・本文は人が画面で読み直したもの、写しは確認の記録から main が読む。
   // 作れないときは本文をクリップボードに入れ、Issue の作成画面か PR / MR を開く
   handle('change:report', async (_e, id: string, input: { to?: string; title?: string; body?: string; shots?: unknown }) => {
-    const change = changes.list().find((c) => c.id === id);
+    const change = changes.get(id);
     if (!change) throw new Error(t('変更が見つかりません'));
     const root = deps.root();
     const to = input?.to === 'comment' ? 'comment' : 'issue';
@@ -463,10 +523,7 @@ export function registerReviewIpc(deps: {
   handle('change:auto', (_e, on?: boolean) => (typeof on === 'boolean' ? changes.setAuto(on) : changes.settings()));
   handle('review:autoResume', (_e, id: string) => {
     const root = deps.root(), tab = visibleTab(), run = readReview(root, id);
-    const work = turns.take(id, async () => {
-      requestedTab = tab;
-      try { return await automatic.resume(id); } finally { requestedTab = undefined; deps.changes.changed(); }
-    }, sameTarget());
+    const work = turns.take(id, (claimed) => { const started = autoResume(id, tab).finally(() => deps.changes.changed()); claimed(); return started; }, sameTarget());
     if (!turns.waiting(id)) return work;
     // 待つときはすぐ返す。始められなかった理由は、待っている人がもう見ていないので確認に残す（止めたときは前のまま）
     work.catch((e: unknown) => {
@@ -484,7 +541,7 @@ export function registerReviewIpc(deps: {
   // key = 止める確認（確認の id、始めている最中なら PR の URL）。並んでいるだけなら列から外し、動いている別の確認は止めない
   handle('review:autoStop', (_e, key?: string) => {
     if (key && turns.cancel(key)) return;
-    if (!key || automatic.owns(key) || starting === key) automatic.stop();
+    automatic.stop(key);
   });
   handle('review:result', (_e, id: string, targetId: string, input: Pick<ReviewResult, 'state' | 'actual'>) => {
     const root = deps.root();
@@ -556,8 +613,10 @@ export function registerReviewIpc(deps: {
   };
   // tabId = 手が起きたタブ。AI の確認中は見えていない PR の確認のタブの手も、人がそのタブで挟んだ手も記録に入れる
   return Object.assign((step: Step, state: BrowserState, tabId?: string) => {
-    if (active && active.epoch === deps.epoch() && active.root === deps.root() && (tabId ? tabId === active.tab : state.tabs.some((tab) => tab.active && tab.id === active?.tab)) && active.history.length < 1000) {
-      active.history.push({ action: step.action, describe: step.describe.slice(0, 4000) });
+    for (const { active } of [human, ...lanes.map((x) => x.seat)]) {
+      if (active && active.epoch === deps.epoch() && active.root === deps.root() && (tabId ? tabId === active.tab : state.tabs.some((tab) => tab.active && tab.id === active.tab)) && active.history.length < 1000) {
+        active.history.push({ action: step.action, describe: step.describe.slice(0, 4000) });
+      }
     }
   }, { busy: () => automatic.busy, stop: () => automatic.stop(), guide: guides.external.bind(guides), changes, phone });
 }

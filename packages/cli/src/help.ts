@@ -255,7 +255,7 @@ const HELP_PARTS = [
       flow select <id> / flow clear = リリース候補を選ぶ・外す（id は --json の candidates。画面と同じ保存処理を通り、画面もすぐ読み直す）。
       テストがまだ無ければ rows は null で、要確認は数えられない（0 件と区別する）。状態はこの PC に保存した PR 確認（その変更の版を確かめたもの）だけから。`),
   t(`  changes start [--change <sha|PR / MR の URL>] [--url <実行先>] [--auto] [--json]
-  changes list  |  changes stop <id>  |  changes takeover <id>  |  changes rm <id>  |  changes auto [on|off]  |  changes hook [show|install|rm]  |  changes seen <id> [<screen>] [--off]
+  changes list [--old [<件数>]]  |  changes stop <id>  |  changes takeover <id>  |  changes rm <id>  |  changes auto [on|off]  |  changes hook [show|install|rm]  |  changes seen <id> [<screen>] [--off]
       **開発中の自動起動**: コミット（省けば HEAD）か PR / MR を「変更」にして、動いているアプリで PR 確認と同じ AI の確認を流す。
       アプリは AI のタブを開き、影響する画面を順に確かめる。左の欄「変更」に行が増え、流した・人が触る・判定だけの数が出る。
       review checks（PR / MR の確認項目の読み書き）とは別物。
@@ -265,6 +265,7 @@ const HELP_PARTS = [
       きっかけ「手元のコミット」（changes auto on。既定 off）のときだけ AI を流す。off なら行を足すだけ。
       stop = AI を止める。takeover = AI を止めて、そのタブを人が引き取る（画面の「止めて自分で触る」と同じ）。rm = 変更の行を消す（流している最中は消せない）。
       seen = 変わった画面（AI の確認の対象）と「見た」の印を出す。画面の id を渡すと「見た」にし、--off で外す（画面の「見た」と同じ）。
+      list --old = 前の版（新しい版に置き換わった変更）を新しい方から出す（省くと 20 件）。結果か、確認しなかった・始められなかった理由が付く。
       hook install = 本人の ~/.claude/settings.json に PostToolUse の hook を足す（プロジェクトの .claude には書かない）。`),
   t(`  browser smoke <計画.yaml> --base <URL> [--label <名前>] [--version <版>] [--only <確認の名前>] [--out <フォルダ>] [--app <pid|名前>] [--json]
       **同じ確認の計画を、実行先（ローカル・ステージングなど）ごとに流す軽い確認（スモーク）。** PR のマージ前に、変えた画面をローカルとサーバーで見る。

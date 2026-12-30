@@ -51,6 +51,14 @@ nodes:
           describe: 続きから確認させるボタンが一番上にある
           selector: "[data-review-summary] button:has-text('AI に続きから確認させる')"
           page: about:blank#echo-tools
+        - action: expectVisible
+          describe: 何画面のうち何画面を確認したかが出ている
+          page: about:blank#echo-tools
+          selector: "[data-review-summary]:has-text('確認した画面 2 / 3')"
+        - action: expectVisible
+          describe: 未解決の内訳（画面・既存テスト）が出ている
+          page: about:blank#echo-tools
+          selector: "[data-review-summary]:has-text('画面 3 · 既存テスト 1')"
         - action: expectCount
           describe: 確かめる画面 3 つが一覧に並んでいる
           selector: .review-target-list button

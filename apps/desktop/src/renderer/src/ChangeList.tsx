@@ -43,9 +43,15 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   const [merge, setMergeState] = useState<MergeFilter>(() => readMerge());
   const setMerge = (m: MergeFilter) => { setMergeState(m); try { localStorage.setItem(MERGE_KEY, m); } catch { /* 保存できなくても絞り込みは効く */ } };
   const [groups, setGroups] = useState<ReadonlySet<string>>(new Set());
+  /** 前の版（新しい版に置き換わった変更）。数だけ先に出し、開いたときに 20 件ずつ読む */
+  const [oldTotal, setOldTotal] = useState(0);
+  const [oldLimit, setOldLimit] = useState(0);
+  const [old, setOld] = useState<ReviewChangeView[]>([]);
+  /** 読んだ分と、そのときの全体の数（「さらに読み込む」では続きだけ読む。数が変わったら並びがずれるので読み直す） */
+  const oldRead = useRef<{ total: number; rows: ReviewChangeView[] }>({ total: 0, rows: [] });
   useEffect(() => {
     let alive = true;
-    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setTriggers(v.auto ? 1 : 0); } }).catch(() => undefined);
+    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setTriggers(v.auto ? 1 : 0); setOldTotal(v.old ?? 0); } }).catch(() => undefined);
     load();
     const failed = (error: string) => { if (alive) setRemote((prev) => ({ ...prev, error, loading: false })); };
     void window.echo.changeRemote((items) => {
@@ -62,6 +68,23 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
     });
     return () => { alive = false; off(); if (timer.current) clearTimeout(timer.current); };
   }, []);
+  useEffect(() => {
+    if (!oldLimit) { oldRead.current = { total: 0, rows: [] }; setOld([]); return; }
+    let alive = true;
+    const load = async () => {
+      let rows = oldRead.current.total === oldTotal ? oldRead.current.rows : [];
+      while (rows.length < oldLimit) {
+        const page = (await window.echo.changeOld(20, rows.length)).changes;
+        if (!alive) return;
+        rows = [...rows, ...page];
+        oldRead.current = { total: oldTotal, rows };
+        setOld(rows);
+        if (page.length < 20) break;
+      }
+    };
+    void load().catch((e) => { if (alive) onError(ipcErrorMessage(e)); });
+    return () => { alive = false; };
+  }, [oldLimit, oldTotal]);
   const act = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id);
     try { await work(); } catch (e) { onError(ipcErrorMessage(e)); } finally { setBusy(null); }
@@ -77,6 +100,52 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   const filtered = query.trim() !== '' || groups.size > 0;
   /** まだ行にしていない PR / MR を変更の行にする（AI は流さない）。作った行の id */
   const addPr = (url: string) => window.echo.changeAdd(url);
+  const rowView = (row: (typeof all)[number]) => {
+    const c = row.change, pr = row.pr;
+    const state = stateOf(row);
+    const live = state === 'running' || state === 'planning' || state === 'queued';
+    const split = splitTitle(c?.title ?? pr!.title);
+    // PR / MR の行は label が番号（#12・!12）
+    const number = pr ? `${pr.url.includes('/-/merge_requests/') ? '!' : '#'}${pr.number}` : split.number ?? (c && /^[#!]\d+$/.test(c.label) ? c.label : null);
+    const sha = c && !pr ? c.head.slice(0, 7) : null;
+    const screens = c?.summary ? c.summary.ai + c.summary.human : 0;
+    const needsReview = !live && c?.summary?.needsReview || 0;
+    const current = c ? c.current : true;
+    const id = c?.id ?? row.key;
+    return (
+      <li key={row.key} className={`chs-row ${state} ${current ? '' : 'elsewhere'} ${c && selected === c.id ? 'on' : ''}`}>
+        <span className={needsReview ? "chs-icon attention" : "chs-icon"} title={stateLabel(state)}><StateIcon state={state} /></span>
+        <div className="chs-body">
+          <button type="button" className="chs-rowtitle" title={c?.title ?? pr!.title} disabled={busy === id} aria-current={c && selected === c.id ? 'page' : undefined} onClick={() => c ? onSelect(c.id) : void act(id, async () => onSelect(await addPr(pr!.url)))}>{split.title}</button>
+          <div className="chs-meta">
+            {number && <span>{number}</span>}
+            {pr && <span className={`chs-pr ${pr.draft && pr.state === 'open' ? 'draft' : pr.state}`}>{pr.state === 'merged' ? t('マージ済み → {branch}', { branch: pr.target }) : pr.draft ? t('下書き → {branch}', { branch: pr.target }) : t('オープン → {branch}', { branch: pr.target })}</span>}
+            {sha && <code>{sha}</code>}
+            {c?.batch && <span title={c.batch.join(', ')}>{t('{n} 件まとめて確認', { n: c.batch.length })}</span>}
+            {c?.branch && !pr && <span className="chs-branch">{c.branch}</span>}
+            {pr?.author && <span>{pr.author}</span>}
+            <span>{ago(row.at)}</span>
+            {c && state !== 'idle' && <span className={`chs-msg ${state}`} title={c.message}>{c.message}</span>}
+          </div>
+        </div>
+        <div className="chs-side">
+          {screens > 0 && <span className="chs-stat" title={t('変わった画面')}>{t('画面 {n}', { n: screens })}</span>}
+          {needsReview > 0 && <span className="chs-stat ng">{t('要確認 {n} 画面', { n: needsReview })}</span>}
+          {c?.summary && c.summary.tests > 0 && <span className={`chs-stat ${c.summary.testsPassed < c.summary.tests ? 'ng' : 'ok'}`}>{t('テスト {passed}/{total}', { passed: c.summary.testsPassed, total: c.summary.tests })}</span>}
+          {c && !c.current && <span className="chs-stat">{t('別のブランチ')}</span>}
+          {c?.current && state === 'queued' && <button type="button" disabled={busy === id} onClick={() => void act(id, () => window.echo.changeStop(c.id))}>{t('順番待ちをやめる')}</button>}
+          {c?.current && live && state !== 'queued' && <button type="button" disabled={busy === id} onClick={() => void act(id, async () => { await window.echo.changeIntervene(c.id); onOpened(); })}>{t('止めて自分で触る')}</button>}
+          {current && !live && state !== 'done' && !c?.superseded && <button type="button" disabled={busy === id} onClick={() => void act(id, async () => { const result = await window.echo.changeFlow(c ? c.id : await addPr(pr!.url)); onSelect(result.change.id); })}>{busy === id ? t('確認を準備中…') : t('AI で確かめる')}</button>}
+          {c && state !== 'idle' && state !== 'skipped' && <button type="button" onClick={() => onSelect(c.id)}>{live ? t('進み具合を見る') : state === 'failed' ? t('開始できなかった理由を見る') : t('変更の確認結果を見る')}</button>}
+          {c && !live && (
+            <button type="button" className="chs-remove" aria-label={t('変更を消す')} title={t('変更を消す')} disabled={busy === id} onClick={() => void act(id, () => window.echo.changeRemove(c.id))}>
+              <svg width="10" height="10" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" /></svg>
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  };
   return (
     <section className="chs-root" aria-label={t('変更')}>
       <header className="chs-head">
@@ -117,53 +186,16 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
         )}
         {rows.length > 0 && (
           <ul className="chs-list">
-            {rows.slice(0, limit).map((row) => {
-              const c = row.change, pr = row.pr;
-              const state = stateOf(row);
-              const live = state === 'running' || state === 'planning' || state === 'queued';
-              const split = splitTitle(c?.title ?? pr!.title);
-              // PR / MR の行は label が番号（#12・!12）
-              const number = pr ? `${pr.url.includes('/-/merge_requests/') ? '!' : '#'}${pr.number}` : split.number ?? (c && /^[#!]\d+$/.test(c.label) ? c.label : null);
-              const sha = c && !pr ? c.head.slice(0, 7) : null;
-              const screens = c?.summary ? c.summary.ai + c.summary.human : 0;
-              const needsReview = !live && c?.summary?.needsReview || 0;
-              const current = c ? c.current : true;
-              const id = c?.id ?? row.key;
-              return (
-                <li key={row.key} className={`chs-row ${state} ${current ? '' : 'elsewhere'} ${c && selected === c.id ? 'on' : ''}`}>
-                  <span className={needsReview ? "chs-icon attention" : "chs-icon"} title={stateLabel(state)}><StateIcon state={state} /></span>
-                  <div className="chs-body">
-                    <button type="button" className="chs-rowtitle" title={c?.title ?? pr!.title} disabled={busy === id} aria-current={c && selected === c.id ? 'page' : undefined} onClick={() => c ? onSelect(c.id) : void act(id, async () => onSelect(await addPr(pr!.url)))}>{split.title}</button>
-                    <div className="chs-meta">
-                      {number && <span>{number}</span>}
-                      {pr && <span className={`chs-pr ${pr.draft && pr.state === 'open' ? 'draft' : pr.state}`}>{pr.state === 'merged' ? t('マージ済み → {branch}', { branch: pr.target }) : pr.draft ? t('下書き → {branch}', { branch: pr.target }) : t('オープン → {branch}', { branch: pr.target })}</span>}
-                      {sha && <code>{sha}</code>}
-                      {c?.branch && !pr && <span className="chs-branch">{c.branch}</span>}
-                      {pr?.author && <span>{pr.author}</span>}
-                      <span>{ago(row.at)}</span>
-                      {c && state !== 'idle' && <span className={`chs-msg ${state}`} title={c.message}>{c.message}</span>}
-                    </div>
-                  </div>
-                  <div className="chs-side">
-                    {screens > 0 && <span className="chs-stat" title={t('変わった画面')}>{t('画面 {n}', { n: screens })}</span>}
-                    {needsReview > 0 && <span className="chs-stat ng">{t('要確認 {n} 画面', { n: needsReview })}</span>}
-                    {c?.summary && c.summary.tests > 0 && <span className={`chs-stat ${c.summary.testsPassed < c.summary.tests ? 'ng' : 'ok'}`}>{t('テスト {passed}/{total}', { passed: c.summary.testsPassed, total: c.summary.tests })}</span>}
-                    {c && !c.current && <span className="chs-stat">{t('別のブランチ')}</span>}
-                    {c?.current && state === 'queued' && <button type="button" disabled={busy === id} onClick={() => void act(id, () => window.echo.changeStop(c.id))}>{t('順番待ちをやめる')}</button>}
-                    {c?.current && live && state !== 'queued' && <button type="button" disabled={busy === id} onClick={() => void act(id, async () => { await window.echo.changeIntervene(c.id); onOpened(); })}>{t('止めて自分で触る')}</button>}
-                    {current && !live && state !== 'done' && <button type="button" disabled={busy === id} onClick={() => void act(id, async () => { const result = await window.echo.changeFlow(c ? c.id : await addPr(pr!.url)); onSelect(result.change.id); })}>{busy === id ? t('確認を準備中…') : t('AI で確かめる')}</button>}
-                    {c && state !== 'idle' && <button type="button" onClick={() => onSelect(c.id)}>{live ? t('進み具合を見る') : state === 'failed' ? t('開始できなかった理由を見る') : t('変更の確認結果を見る')}</button>}
-                    {c && !live && (
-                      <button type="button" className="chs-remove" aria-label={t('変更を消す')} title={t('変更を消す')} disabled={busy === id} onClick={() => void act(id, () => window.echo.changeRemove(c.id))}>
-                        <svg width="10" height="10" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" /></svg>
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+            {rows.slice(0, limit).map(rowView)}
           </ul>
         )}
+        {oldTotal > 0 && (
+          <div className="chs-pages chs-old">
+            <button type="button" aria-expanded={oldLimit > 0} onClick={() => setOldLimit(oldLimit ? 0 : 20)}>{t('前の版 {n}', { n: oldTotal })}</button>
+            {oldLimit > 0 && oldTotal > oldLimit && <button type="button" onClick={() => setOldLimit(oldLimit + 20)}>{t('さらに読み込む')}</button>}
+          </div>
+        )}
+        {old.length > 0 && <ul className="chs-list" aria-label={t('前の版')}>{old.map((c) => rowView({ key: c.id, at: c.at, change: c }))}</ul>}
       </div>
     </section>
   );
@@ -189,6 +221,7 @@ const STATE_GROUPS: Array<{ key: string; states: ChangeState[]; label: () => str
   { key: 'waiting', states: ['waiting'], label: () => t('人の対応待ち') },
   { key: 'failed', states: ['failed'], label: () => t('始められませんでした') },
   { key: 'stopped', states: ['stopped'], label: () => t('止めました') },
+  { key: 'skipped', states: ['skipped'], label: () => t('確認していません') },
   { key: 'idle', states: ['idle'], label: () => t('未確認') },
   { key: 'done', states: ['done'], label: () => t('確認済み') },
 ];
@@ -203,7 +236,7 @@ function StateIcon({ state }: { state: ChangeState }) {
         : state === 'waiting' ? <><circle cx="8" cy="8" r="6.5" /><path d="M8 4.5 V8.8 M8 11 V11.3" /></>
         : state === 'stopped' ? <><circle cx="8" cy="8" r="6.5" /><path d="M6.3 5.5 V10.5 M9.7 5.5 V10.5" /></>
         : state === 'queued' ? <><circle cx="8" cy="8" r="6.5" /><path d="M8 4.5 V8 L10.5 9.5" /></>
-        : state === 'idle' ? <circle cx="8" cy="8" r="6.5" />
+        : state === 'idle' || state === 'skipped' ? <circle cx="8" cy="8" r="6.5" />
         : <><circle cx="8" cy="8" r="6.5" /><circle cx="8" cy="8" r="2.5" className="fill" /></>}
     </svg>
   );

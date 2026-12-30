@@ -97,11 +97,13 @@ export class AwayWatch {
   }
 
   private async add(root: string, baseUrl: string, from: string, to: string, branch: string, known?: string): Promise<number> {
-    let n = 0;
+    let n = 0, covered = false;
     for (const [i, commit] of (await this.deps.commits(root, from, to, AWAY_LIMIT, known)).entries()) {
       const pr = await this.deps.read(root, commit.sha);
       // 既定のブランチのコミットは親との差（取り込み 1 つ分）。それ以外は分かれた所からの差なので、一番新しい 1 つに全部入っている
       const whole = pr.ancestor !== commit.parent;
+      // 取り込んだ PR / MR は、既定でないブランチ（develop など）でもそれぞれ別の変更。新しいコミットに含まれていても 1 件ずつ残す（#1683）
+      if (covered && (whole || !pr.change?.ref)) continue;
       const rows = listChanges(root);
       if (!hasPicked(root, commit.sha) && !rows.some((c) => c.url === changeUrl(commit.sha))) {
         const change = newChange(pr, root, baseUrl, 'watch');
@@ -113,14 +115,14 @@ export class AwayWatch {
         if (whole && change.branch) {
           // 前に見つけて、まだ誰も触っていない途中の版は置き換える
           for (const old of rows) {
-            if (old.away && !old.run && !old.superseded && old.branch === change.branch) saveChange(root, { ...old, superseded: { head: change.head, at: change.at } });
+            if (old.away && !old.run && !old.superseded && old.branch === change.branch && !/^[#!]/.test(old.label)) saveChange(root, { ...old, superseded: { head: change.head, at: change.at } });
           }
         }
         saveChange(root, change);
         addPicked(root, commit.sha);
         n++;
       }
-      if (whole) break;
+      if (whole) covered = true;
     }
     return n;
   }

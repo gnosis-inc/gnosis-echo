@@ -75,6 +75,8 @@
 .chs-box { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .chs-box:has(.chs-pages) { overflow: clip; }
 .chs-pages { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; }
+.chs-pages.chs-old { position: static; border-top: 1px solid var(--line); border-bottom: 0; }
+.chs-old + .chs-list { border-top: 1px solid var(--line); }
 .chs-pages button { padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--accent); }
 .chs-pages button:hover { background: var(--runbg); }
 .chs-boxhead { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 16px; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -98,7 +100,7 @@
 .chs-state .fill { fill: currentColor; stroke: none; }
 .chs-state.idle { color: var(--muted); }
 .chs-state.planning, .chs-state.running { color: var(--run); }
-.chs-state.queued { color: var(--muted); }
+.chs-state.queued, .chs-state.skipped { color: var(--muted); }
 .chs-state.waiting { color: var(--warn); }
 .chs-state.failed { color: var(--ng); }
 .chs-state.stopped { color: var(--muted); }

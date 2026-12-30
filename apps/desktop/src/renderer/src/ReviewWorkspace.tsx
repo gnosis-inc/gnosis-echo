@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReviewAutoOptions, ReviewInputConfirmation, ReviewEnvironment, ReviewHypothesis, ReviewPr, ReviewResult, ReviewRun, ReviewScreen, ReviewSettings, ReviewSummary } from '../../main/review/types';
 import { REVIEW_INPUT_VALUES } from '../../main/review/input-values';
 import type { BrowserState, ReviewTabMark } from '../../main/browser/browser-host';
-import { reviewLabel, reviewTargetPending, unresolvedReviewCount } from '../../main/review/state';
+import { reviewLabel, reviewTargetPending, unresolvedReview, unresolvedReviewCount } from '../../main/review/state';
 import { OriginCheck } from './OriginCheck';
 import { ReviewEnvironmentSetup } from './ReviewEnvironmentSetup';
 import { ReviewSourcePicker } from './ReviewSourcePicker';
@@ -316,6 +316,9 @@ function ReviewRunPanel({ run, setRun, active, browserState, onBack, onReuse }: 
   const canResume = run.automation?.mode !== 'inputs' || run.targets.some(reviewTargetPending);
   const done = run.targets.filter((x) => ['expected', 'different'].includes(x.results.at(-1)?.observed ?? x.results.at(-1)?.state ?? '')).length;
   const unresolved = unresolvedReviewCount(run);
+  const rest = unresolvedReview(run);
+  // 「未解決 51 件」だけでは何が残っているか分からないので、内訳を並べる（#1683）
+  const restText = [rest.screens && t('確認画面 {n}', { n: rest.screens }), rest.tests && t('既存テスト {n}', { n: rest.tests }), rest.files && t('未特定の変更 {n}', { n: rest.files })].filter(Boolean).join(' · ');
   const renderResults = () => target && (<details className="review-history-list" open={!run.automation && Boolean(target.results.length)}><summary>{t('判断の履歴')} · {target.results.length}</summary>{[...target.results].reverse().map((r, i) => <article key={i}><strong>{resultLabel(r.state)}</strong>{r.observed && (r.method === 'ai' || r.state === 'judgement') && <div>{r.method === 'ai' ? t('AI の観測') : t('人の判断（確かめた版は不明）')}: {resultLabel(r.observed)}</div>}{stale && <span className="review-badge">{t('前の版の結果')}</span>}<p>{r.actual}</p>{r.inputEvidence && <ReviewInputEvidence raw={r.inputEvidence} />}{r.actor?.name && <span>{r.actor.name}</span>}<time>{new Date(r.at).toLocaleString()}</time><div>{r.method === 'ai' ? t('AI による確認') : t('手動の判断')} · {t('証拠 {n} 件', { n: r.evidence.length })}</div><button type="button" onClick={() => showEvidence(r.evidence)}>{t('この判断の証拠を見る')}</button></article>)}</details>);
 
   // AI の確認は版が分からないので「判断待ち」で残し、AI が見た結果は observed に持つ。数・色・一覧は AI が見た結果で出す（詳しい判断は選んだ画面に）
@@ -343,6 +346,7 @@ function ReviewRunPanel({ run, setRun, active, browserState, onBack, onReuse }: 
     <div className="review-summary" data-review-summary="">
       <div className="review-summary-line" role="status"><span className={`review-status-dot ${running ? 'running' : ''}`} /><strong title={run.automation?.message}>{statusText}</strong></div>
       {run.environment && <div className="review-environment-status"><span>{run.environment.kind === 'local' ? t('ローカル') : t('サーバー')} · {run.environment.url} · {run.automation?.account}</span><span>{run.environment.claimedSha && run.environment.claimedSha !== run.pr.head ? t('対象の版と不一致・参考結果') : t('配置された版は未確認・参考結果')}</span>{run.environment.claimedSha && <code>{t('配置した版の申告')}: {run.environment.claimedSha.slice(0, 7)}</code>}</div>}
+      {run.automation && !run.ended && run.targets.length > 0 && <div className="review-progress">{t('確認した画面 {done} / {total}', { done: run.targets.filter((x) => x.results.length).length, total: run.targets.length })}</div>}
       <div className="review-counts">
         {TARGET_STATES.filter((s) => counts[s]).map((s) => <span key={s} className={`review-count is-${s}`}>{s === 'pending' ? t('未実行') : resultLabel(s)} {counts[s]}</span>)}
       </div>
@@ -350,6 +354,7 @@ function ReviewRunPanel({ run, setRun, active, browserState, onBack, onReuse }: 
         {run.automation && !run.ended && (running || run.queued ? <button type="button" onClick={() => void act(async () => { await window.echo.reviewAutoStop(run.id); setRun(await window.echo.reviewRead(run.id)); })}>{run.queued ? t('順番待ちをやめる') : t('自動確認を停止')}</button> : <button type="button" className="primary" disabled={busy || stale || !canResume} onClick={() => void act(async () => { following.current = true; setRun(await window.echo.reviewAutoResume(run.id)); setView('live'); setOpened(true); })}>{t('AI に続きから確認させる')}</button>)}
         {unresolved > 0 && <button type="button" className="review-unresolved" onClick={jumpUnresolved}>{t('未解決 {n} 件', { n: unresolved })}</button>}
       </div>
+      {!run.ended && restText && <div className="review-progress">{t('未解決')}: {restText}</div>}
     </div>
     {notice && <div className="review-notice" role="status">{notice}</div>}
     {busy && <div className="review-notice" role="status">{t('準備中')}</div>}

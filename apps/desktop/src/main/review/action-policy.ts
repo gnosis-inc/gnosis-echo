@@ -4,6 +4,23 @@ import { t } from '../i18n.ts';
 import { REVIEW_INPUT_VALUES } from './input-values.ts';
 import type { ReviewInputProbe } from './types.ts';
 
+/** 押しても画面の中を動くだけのキー */
+const MOVE_KEYS = /^(Tab|Shift\+Tab|Escape|Home|End|Page(Up|Down)|Arrow(Up|Down|Left|Right))$/;
+
+/**
+ * その手がデータを変えうるか（#1701）。並んで動く確認どうしが混ざらないよう、変えうる手は 1 件ずつにする。操作を断る決まりではない。
+ * AI の申告ではなく、押す直前の本物の部品で決め、分からないものは「変えうる」とする
+ */
+export function mayChangeData(step: PageStep, target: ActionTarget | null): boolean {
+  if (['goto', 'reload', 'back', 'forward', 'scroll', 'hover'].includes(step.action)) return false;
+  // href="#"・javascript: のリンクはボタンと同じ。別の画面へ移るリンクは読むだけ
+  const link = /^https?:/.test(target?.href ?? '') && !/#$/.test(target!.href);
+  if (step.action === 'press') return !MOVE_KEYS.test(String(step.key)) && !(step.key === 'Enter' && link);
+  if (step.action === 'click') return !link && !target?.opens;
+  if (step.action === 'fill') return target?.type !== 'search';
+  return true;
+}
+
 /**
  * PR の確認で AI が起こす手の決まり。テスト先は試すための環境なので、送信・削除などの「危ない操作」という区別は持たない。
  * 止めるのは、テスト先の外へ出る・ログアウトで続きが動かなくなる・パスワードや認証コードの欄に入れる、の 3 つだけ。

@@ -150,7 +150,11 @@ const api = {
   reviewRangeOpen: (id: string, sha: string): Promise<void> => ipcRenderer.invoke('review:rangeOpen', id, sha),
   // 変更の流れ（開発中の自動起動 #758）
   changePick: (): Promise<number> => ipcRenderer.invoke('change:pick'),
-  changeList: (): Promise<{ auto: boolean; changes: ReviewChangeView[] }> => ipcRenderer.invoke('change:list'),
+  /** old = 前の版（置き換わった変更）の数。中身は changeOld で読む */
+  changeList: (): Promise<{ auto: boolean; changes: ReviewChangeView[]; old: number }> => ipcRenderer.invoke('change:list'),
+  changeOld: (limit?: number, skip?: number): Promise<{ total: number; changes: ReviewChangeView[] }> => ipcRenderer.invoke('change:old', limit, skip),
+  /** 1 件（前の版も含む） */
+  changeGet: (id: string): Promise<ReviewChangeView | null> => ipcRenderer.invoke('change:get', id),
   changeRemote: async (progress: (items: ReviewCandidate[]) => void): Promise<{ items: ReviewCandidate[]; error?: string }> => {
     const id = crypto.randomUUID();
     const listener = (_event: Electron.IpcRendererEvent, request: string, items: ReviewCandidate[]) => {

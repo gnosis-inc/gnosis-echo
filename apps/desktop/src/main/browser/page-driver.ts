@@ -30,7 +30,8 @@ export type PageView = { url: string; title: string; outline: string };
 /** Step のほかに、ブラウザのボタンの操作 */
 export type DriveStep = Step | { action: 'back' | 'forward' | 'reload'; describe: string };
 export type DriveResult = { ok: true; note?: string } | { ok: false; reason: string };
-export type ActionTarget = { name: string; type: string; autocomplete: string; href: string; dialog: string; input?: { name: string; empty: boolean; unique: boolean } };
+/** opens = タブ・開閉するメニューなど、押しても表示を切り替えるだけの部品 */
+export type ActionTarget = { name: string; type: string; autocomplete: string; href: string; dialog: string; opens?: boolean; input?: { name: string; empty: boolean; unique: boolean } };
 export type ActionGuard = (target: ActionTarget | null) => string | null;
 
 /** 開くこと・戻る等はタブの持ち主（browser-host）がする（履歴の「移動」の扱いをそろえるため） */
@@ -348,6 +349,7 @@ export async function drivePage(wc: WebContents, step: DriveStep, host: DriveHos
           name: hasShadow(el) ? lightName + ' ' + deepBoth(el) : lightName,
           type: el.type || '', autocomplete: el.autocomplete || '',
           href: composedClosest(el, 'a')?.href || '',
+          opens: !(el.type === 'submit' && el.form) && el.matches('[role="tab"],summary,[aria-haspopup]:not([aria-haspopup="false"]),[aria-expanded]'),
           dialog: dialogEl ? (dialogEl.innerText || '').slice(0, 4000) + (hasShadow(dialogEl) || dialogEl.getRootNode().host ? ' ' + deepBoth(dialogEl) : '') : '',
         } : null;
         if (${Boolean(s.reviewInput)} && target) {

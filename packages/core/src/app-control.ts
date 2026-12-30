@@ -230,7 +230,7 @@ export type ControlAsk =
    * auto = hook からの呼び出し（流すのはきっかけ「手元のコミット」が on のときだけ。off なら行を足すだけ。すぐ返す）
    */
   | { op: 'change-start'; dir?: string; ref?: string; auto?: boolean; switch?: boolean }
-  | { op: 'change-list' }
+  | { op: 'change-list'; old?: number }
   | { op: 'change-stop'; id: string }
   | { op: 'change-takeover'; id: string }
   | { op: 'change-remove'; id: string }
@@ -333,16 +333,20 @@ export type ControlGuide = {
   /** --page に渡せる画面（見えているタブと同じアカウントなら既知の画面、ほかは保存した画面） */
   pages: Array<{ id: string; name: string; path: string; route?: string }>;
 };
-/** 変更の行（開発中の自動起動）。state: idle = まだ流していない・queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる）・planning = 確認項目を作成中・running・waiting = 人の対応待ち・done・stopped・failed（message に理由） */
+/** 変更の行（開発中の自動起動）。state: idle = まだ流していない・skipped = 確かめる前に新しい版に替わった（前の版だけ）・queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる）・planning = 確認項目を作成中・running・waiting = 人の対応待ち・done・stopped・failed（message に理由） */
 export type ControlChange = {
   id: string; at: string; url: string; head: string; label: string; title: string; branch: string;
   trigger: 'cli' | 'hook' | 'watch' | 'ui'; run?: string; error?: string;
-  state: 'idle' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed'; message: string;
+  state: 'idle' | 'skipped' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed'; message: string;
   summary?: { ai: number; human: number; judgement: number; tests: number; testsPassed: number };
   /** いま開いているテスト先（ブランチ）で作った変更か */
   current: boolean;
   /** 人が「見た」とした変わった画面の id */
   seen?: string[];
+  /** 新しい版に置き換わった（前の版） */
+  superseded?: { head: string; at: string };
+  /** 溜まった変更をまとめて 1 回で確かめたときの、その全部の名前 */
+  batch?: string[];
 };
 /** 変更の変わった画面（AI の確認の対象）。seen = 人が「見た」とした */
 export type ControlChangeScreen = { id: string; name: string; path: string; seen: boolean };

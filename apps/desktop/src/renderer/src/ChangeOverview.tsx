@@ -63,8 +63,8 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
     let alive = true;
     const load = async () => {
       try {
-        const list = await window.echo.changeList();
-        const found = list.changes.find((c) => c.id === changeId) ?? null;
+        // 前の版（一覧の畳みから開いた）は changeList に無い
+        const found = (await window.echo.changeList()).changes.find((c) => c.id === changeId) ?? await window.echo.changeGet(changeId) ?? null;
         if (!alive) return;
         if (!found) { setChange(null); gone.current(); return; }
         const read = found.run ? await window.echo.reviewRead(found.run) : null;
@@ -191,7 +191,7 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
             {((live && !queued) || change.run) && <button type="button" className={live && !queued ? 'co-primary' : undefined} disabled={busy} onClick={() => void act(async () => { await window.echo.changeOpen(change.id); onLook(); })}>{t('AI のタブを見る')}</button>}
             {queued && <button type="button" disabled={busy} onClick={() => void act(async () => { await window.echo.changeStop(change.id); setReload((n) => n + 1); })}>{t('順番待ちをやめる')}</button>}
             {live && !queued && <button type="button" disabled={busy} onClick={() => void act(async () => { await window.echo.changeIntervene(change.id); onLook(); })}>{t('止めて自分で触る')}</button>}
-            {!live && change.state !== 'done' && <button type="button" className="co-primary" disabled={busy} onClick={() => void act(async () => {
+            {!live && change.state !== 'done' && !change.superseded && <button type="button" className="co-primary" disabled={busy} onClick={() => void act(async () => {
               setStarting(true);
               try { await window.echo.changeFlow(change.id); setReload((n) => n + 1); } finally { setStarting(false); }
             })}>{starting ? t('確認を準備中…') : t('AI で確かめる')}</button>}
@@ -199,6 +199,12 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
         )}
       </header>
       {failed}
+      {(change.batch || change.superseded) && (
+        <div className="co-state">
+          {change.batch && <div>{t('まとめて確認: {labels}', { labels: change.batch.join(', ') })}</div>}
+          {change.superseded && change.state !== 'skipped' && <div>{t('前の版（いまは {sha}）', { sha: change.superseded.head.slice(0, 7) })}</div>}
+        </div>
+      )}
       {starting ? <div role="status">{t('確認を準備中…')}</div>
         : queued ? <div className="co-state planning" role="status"><b>{t('順番待ち')}</b> {change.message}</div>
         : change.state === 'planning' ? <div className="co-state planning" role="status">{change.planningSince ? t('AI が差分を読んで、確かめる画面を決めています（{elapsed}）', { elapsed: elapsedText(change.planningSince, now) }) : change.message}</div>

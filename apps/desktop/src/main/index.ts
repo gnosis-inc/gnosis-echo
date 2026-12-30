@@ -360,7 +360,7 @@ import { ensureDevBrowsers, resolvePlaywrightCli, resolveRunnerEntry, runnerEnv,
 import { CLI_TAB_GROUP, VERIFY_KINDS, authenticatorCodes, clearTotpCache, sessionHostsForSync, setPageAiBusy, type BrowserHost, type BrowserOpenArgs, type BrowserState, type ReviewTabMark, type VerifyKind } from './browser/browser-host';
 import { installNetProxyLogin, netRelay } from './browser/net-relays';
 import type { ReviewEnvironment, ReviewMarkPr, ReviewRun } from './review/types';
-import type { DriveStep, PageView } from './browser/page-driver';
+import type { ActionTarget, DriveStep, PageView } from './browser/page-driver';
 import { pageStepsProblem, runPageSteps, type PageActResult, type PageStep, type PageStepResult } from './browser/page-steps';
 import { BrowserPanes, type PaneId } from './browser/browser-panes';
 import { launchRestore } from './browser/launch-restore';
@@ -3847,7 +3847,7 @@ const pageDrive = (() => {
     setPageAiBusy(view !== null);
     win?.webContents.send('browser:ai', view);
   };
-  const actNow = async (step: PageStep, by: string, stopped: () => boolean, tabId?: string): Promise<PageActResult> => {
+  const actNow = async (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null): Promise<PageActResult> => {
     if (by !== 'PR review' && observeReviewStep?.busy()) return { ok: false, reason: t('別の AI 操作またはテストが実行中です') };
     if (stopped()) return { ok: false, reason: t('自動確認を停止しました') };
     show({ now: step.describe, running: true, by, doing: 'act', ...(tabId ? { tabId } : {}) });
@@ -3855,8 +3855,10 @@ const pageDrive = (() => {
     if (tabId) {
       const host = browserHost.hostOfTab(tabId);
       if (!host) return { ok: false, reason: t('操作するタブが閉じられました') };
-      const r = await host.aiAct(step as unknown as DriveStep, stopped, by === 'PR review' ? (target) => reviewActionProblem(step, target, host.tabState(tabId)?.url ?? '') : undefined, tabId);
-      show({ now: r.ok ? step.describe : t('{step} → できませんでした', { step: step.describe }), running: true, by, tabId });
+      // hold = 断るのではなく、番が来るまで起こさない（並んで動くほかの確認を待つ）。「できませんでした」とは出さない
+      let held: string | null = null;
+      const r = await host.aiAct(step as unknown as DriveStep, stopped, by === 'PR review' ? (target) => reviewActionProblem(step, target, host.tabState(tabId)?.url ?? '') ?? (held = hold?.(target) ?? null) : undefined, tabId);
+      show({ now: held ?? (r.ok ? step.describe : t('{step} → できませんでした', { step: step.describe })), running: true, by, tabId });
       return r;
     }
     if (!browserHost.isOpen) {
@@ -3891,12 +3893,13 @@ const pageDrive = (() => {
     /** tabId を指せばそのタブ（見えていなくてもよい。閉じていれば null） */
     read: async (tabId?: string) => (await (tabId ? browserHost.hostOfTab(tabId) : browserHost.host)?.aiRead(tabId)) ?? null,
     /** tabId を指せばそのタブ（見えていなくてもよい）。指さなければ見えているタブ */
-    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string): Promise<PageActResult> => {
-      const run = chain.then(() => actNow(step, by, stopped, tabId));
+    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null): Promise<PageActResult> => {
+      const run = chain.then(() => actNow(step, by, stopped, tabId, hold));
       chain = run.catch(() => undefined);
       return run;
     },
-    end: () => show(null),
+    /** tabId を指せば、そのタブの手を出しているときだけ外す（並んで動くほかの確認の表示を消さない） */
+    end: (tabId?: string) => { if (!tabId || !last?.tabId || last.tabId === tabId) show(null); },
     /** 共通のタブに保存したログインを入れる（手と同じ順番待ち・AI の欄に出す。stopped が立てば次の手の前でやめる） */
     login: (by: string, stopped: () => boolean) => {
       const run = chain.then(async () => {
@@ -4791,8 +4794,9 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
   if (req.op === 'change-list' || req.op === 'change-start' || req.op === 'change-stop' || req.op === 'change-takeover' || req.op === 'change-remove' || req.op === 'change-auto' || req.op === 'change-seen') {
     if (!observeReviewStep) return { ok: false, error: t('アプリの準備ができていません') };
     const flow = observeReviewStep.changes;
-    const view = ({ root: _root, away: _away, ...rest }: ReviewChangeView): ControlChange => rest;
+    const view = ({ root: _root, away: _away, pending: _pending, ...rest }: ReviewChangeView): ControlChange => rest;
     // 画面を開いたときと同じく、最近のコミットを先に拾う（AI は流さない）
+    if (req.op === 'change-list' && req.old) return { ok: true, op: 'changes', auto: flow.settings().auto, changes: flow.old(Number(req.old) || 20).changes.map(view) };
     if (req.op === 'change-list') { await flow.pickRecent().catch(() => 0); return { ok: true, op: 'changes', auto: flow.settings().auto, changes: flow.list().map(view) }; }
     if (req.op === 'change-auto') return { ok: true, op: 'changes', auto: (typeof req.on === 'boolean' ? flow.setAuto(req.on) : flow.settings()).auto, changes: flow.list().map(view) };
     if (req.op === 'change-remove') { flow.remove(String(req.id ?? '')); return { ok: true, op: 'done' }; }
@@ -5268,10 +5272,11 @@ function registerIpc(): void {
         requireConfirmedOrigin(base);
         return { ...reviewContext(p.root, account ?? (browserHost.state().account || DEFAULT_ACCOUNT)), baseUrl: base };
       },
-      busy: () => controller.busy || chats.acting || jobs.busy || browserHost.waitingLogin,
+      // 確認が流したテストは、ほかの確認にとって「別の AI・テスト」ではない（並ぶかどうかはデータの番が決める）
+      busy: () => (controller.busy && !reviewTestsRunning) || chats.acting || jobs.busy || browserHost.waitingLogin,
       read: (tabId) => pageDrive.read(tabId),
-      act: (step, stopped, tabId) => pageDrive.act(step, 'PR review', stopped, tabId),
-      endPage: () => pageDrive.end(),
+      act: (step, stopped, tabId, hold) => pageDrive.act(step, 'PR review', stopped, tabId, hold),
+      endPage: (tabId) => pageDrive.end(tabId),
       cancelTests: () => controller.cancel(),
       testResults: (tests, execution) => {
         const p = currentProject();
@@ -5374,9 +5379,16 @@ function registerIpc(): void {
     },
     changes: {
       // AI のタブ（#758）。同じ変更のタブがあればそこへ。実行先はテスト先の URL（_local の上書きがあればそれ）、アカウントは見えているタブのもの
-      tabAccount: () => visibleReviewAccount(),
+      tabAccount: (auto) => {
+        try { return visibleReviewAccount(); } catch (e) {
+          if (!auto) throw e;
+          // きっかけが始めた確認は、人が共通のブラウザを見ているだけで断らない。開いているテスト先のタブのアカウントか、既定で
+          return browserHost.state().tabs.find((tab) => !tab.common && !tab.fresh && tab.account)?.account || DEFAULT_ACCOUNT;
+        }
+      },
+      quitting: () => quitting,
       openTab: async (pr, run, given) => {
-        if (controller.busy || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        if ((controller.busy && !reviewTestsRunning) || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
         const epoch = reviewProjectEpoch;
         const p = currentProject();
         if (!p) throw new Error(t('テスト先を開いていません'));

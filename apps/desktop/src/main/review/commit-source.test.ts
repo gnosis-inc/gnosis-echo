@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { commitTitle, readCommitReview } from './commit-source.ts';
+import { commitTitle, continuesCommit, readCommitReview } from './commit-source.ts';
 import { fetchReviewSource } from './source.ts';
 import { changeUrl, isReviewChange, parseReviewPr } from './github.ts';
 import { reviewLabel } from './state.ts';
@@ -175,4 +175,37 @@ test('取り込んだ PR / MR の番号を短い名前にする。GitLab の題�
     const run = startReview(r.root, pr, { after: 'http://localhost:3000', afterSha: '', role: 'default', data: '', screens: [] }, false);
     assert.equal(reviewLabel(readReview(r.root, run.id).pr), label ?? sha.slice(0, 7), message);
   }
+});
+
+test('既定でないブランチに取り込んだ PR / MR は、溜まっているほかの分を混ぜず、その分だけを見る（#1683）', async (t) => {
+  const r = repo(t);
+  r.git('remote', 'add', 'origin', 'https://gitlab.example.com/group/app.git');
+  r.commit('base', { 'a.txt': '0' });
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('checkout', '-q', '-b', 'develop');
+  r.commit('ほかの MR の分', { 'other.ts': '1' });
+  r.git('checkout', '-q', '-b', 'fix/ci');
+  r.commit('ci', { 'ci.yml': '1' });
+  r.git('checkout', '-q', 'develop');
+  const before = r.commit('さらにほかの分', { 'more.ts': '1' });
+  r.git('merge', '-q', '--no-ff', 'fix/ci', '-m', "Merge branch 'fix/ci' into 'develop'\n\nCI を速くする\n\nSee merge request group/app!12");
+  const pr = await readCommitReview(r.root, 'HEAD');
+  assert.equal(pr.change?.ref, '!12');
+  assert.equal(pr.ancestor, before);
+  assert.deepEqual(pr.files.map((f) => f.path), ['ci.yml']);
+  // 作業ブランチに取り込み先を取り込んだだけのマージは、今までどおり分岐点からの全体
+  r.git('checkout', '-q', '-b', 'feat/x', 'refs/remotes/origin/main');
+  r.commit('x', { 'x.ts': '1' });
+  r.git('merge', '-q', '--no-ff', 'develop', '-m', "Merge branch 'develop' into 'feat/x'");
+  assert.ok((await readCommitReview(r.root, 'HEAD')).files.some((f) => f.path === 'x.ts'));
+});
+
+test('続きのコミットか: 積んだコミット・マージは続き、書き直し（amend）と無い版は続きではない（#1683）', async (t) => {
+  const r = repo(t);
+  const a = r.commit('a', { 'a.txt': '0' }), b = r.commit('b', { 'a.txt': '1' });
+  assert.equal(await continuesCommit(r.root, a, b), true);
+  assert.equal(await continuesCommit(r.root, b, a), false);
+  r.git('commit', '-q', '--amend', '-m', 'b2');
+  assert.equal(await continuesCommit(r.root, b, r.git('rev-parse', 'HEAD')), false);
+  assert.equal(await continuesCommit(r.root, 'f'.repeat(40), b), false);
 });
