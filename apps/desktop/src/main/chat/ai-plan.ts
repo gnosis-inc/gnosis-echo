@@ -26,7 +26,7 @@ export type ChatContext = {
   /** 誰として走らせるか（権限で到達できない項目を除くため） */
   account: { label: string; note?: string };
   /** project.yaml のアカウント（テストの中で使える人）。空なら既定アカウントだけ */
-  accounts?: Array<{ id: string; label: string; note?: string; saved: boolean }>;
+  accounts?: Array<{ id: string; label: string; note?: string; saved: boolean; password?: boolean }>;
   /** 探検で分かった対象の地図（画面と行き方・要素）。無ければ undefined */
   siteMap?: string;
   /** 全エージェント共通のメモリ（note）。分かっていることは聞かない */
@@ -60,6 +60,8 @@ export type ChatTurnInput = ChatContext & {
   fromAgent?: boolean;
   /** 利用者が最後に発言したとき、アプリの真ん中に出ていたもの（chat-seeing.ts）。無ければ undefined */
   seeing?: string;
+  /** 別のものが動いていて、読んで答えるだけの番のときの材料（chat-busy.ts）。無ければ undefined */
+  busy?: string;
 };
 
 /** propose_plan の引数。optional は無し（空文字・空配列で「無し」を表す） */
@@ -176,10 +178,10 @@ ${input.startDescription}
 ${t('テストは「{account}」{note}としてログイン済みの状態で始まる。アカウントのメモに権限（管理者か一般か）が無ければ、あなたは権限を知らない。', { account: input.account.label, note: note(input.account.note) })}
 
 ${t('# アカウント（テストの中で使える人。途中で切り替えられる）')}
-${(input.accounts ?? []).length > 0 ? input.accounts!.map((a) => `- ${a.id}: ${a.label}${note(a.note)}${a.saved ? '' : t('（まだログインが保存されていない）')}`).join('\n') : `- default: ${t('既定のアカウント（1 人だけ）')}`}
+${(input.accounts ?? []).length > 0 ? input.accounts!.map((a) => `- ${a.id}: ${a.label}${note(a.note)}${a.saved ? '' : t('（まだログインが保存されていない）')}${a.password ? t('（パスワードは echo に保存してある）') : ''}`).join('\n') : `- default: ${t('既定のアカウント（1 人だけ）')}`}
 ${input.existingTags?.length ? `\n${t('# 今あるタグ（テストの tags の候補。新しいタグを作ってもよい）')}\n${input.existingTags.map((x) => `- ${x}`).join('\n')}\n` : ''}${input.siteMap ? `\n${t('# 対象サービスの遷移図の索引（探検で分かった画面。1 行 1 画面。行き方・操作・要素・気づきは map_screen で、その画面の id を渡して開く。要る画面だけ開く）')}\n${input.siteMap}\n` : ''}${input.notes ? `\n${t('# note（これまでの会話・仕事で分かっていること。ここで分かることは利用者に聞き直さない）')}\n${input.notes}\n` : ''}${input.references ? `\n${t('# 参照（対象のソース・設計書。ref_search / ref_show で自分で読める。仕様・実装の問いは読んで確かめてから答える）')}\n${input.references}\n` : `\n${t('# 参照\n登録された参照はありません')}\n`}
 ${attachmentsNote(input.attachments)}
-${input.seeing ? `${t('# 利用者がいま見ている画面（最後の発言のときにアプリの真ん中に出ていたもの。「これ」「この失敗」など指すものが書かれていなければ、これのこと）')}\n${input.seeing}\n\n` : ''}${input.fromAgent ? `${AGENT_REQUEST}\n\n` : ''}${t('# これまでの会話')}
+${input.seeing ? `${t('# 利用者がいま見ている画面（最後の発言のときにアプリの真ん中に出ていたもの。「これ」「この失敗」など指すものが書かれていなければ、これのこと）')}\n${input.seeing}\n\n` : ''}${input.fromAgent ? `${AGENT_REQUEST}\n\n` : ''}${input.busy ? `${input.busy}\n\n` : ''}${t('# これまでの会話')}
 ${transcript}
 
 ${plan}`;

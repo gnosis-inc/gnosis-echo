@@ -21,6 +21,10 @@
     "ci": ["status", "pause", "resume"],
     "mobile": ["doctor"]
   },
+  "read": {
+    "any": ["help", "schema", "agent-context", "list", "runs", "show", "test show", "model show"],
+    "exact": ["accounts", "accounts list", "app status", "app logins", "app logins list", "app authenticators", "app authenticators list", "notes list", "secret status", "connect status", "files list", "inbox list"]
+  },
   "confirm": ["secret rm", "accounts rm", "accounts forget", "accounts logout", "test rm", "app logins forget", "app logins unlink"],
   "human": [
     "accept-terms", "init", "secret set", "secret allow", "ref allow", "connect set", "connect login", "net add", "notes confirm", "inbox connect",

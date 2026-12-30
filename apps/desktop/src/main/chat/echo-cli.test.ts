@@ -114,3 +114,12 @@ test('消すと戻せないコマンドは、人が許してから走らせる�
   assert.deepEqual((await go(async () => true)).seen, ['secret rm X']);
   for (const r of [await go(async () => false), await go()]) assert.ok(r.seen.length === 0 && /許可しませんでした/.test(r.out));
 });
+
+test('別のものが動いている間は、何も変えないコマンドだけ通す', () => {
+  const readOnly = { readOnly: true };
+  for (const a of [['help', 'app'], ['show', '--json'], ['runs', 'stats'], ['test', 'show', 'a'], ['accounts'], ['accounts', 'list'], ['app', 'status'], ['app', 'logins'], ['app', 'authenticators', 'list']]) assert.equal(refused(a, readOnly), null, a.join(' '));
+  for (const a of [
+    ['app', 'run'], ['app', 'cancel'], ['app', 'settings', 'set', 'language', 'en'], ['accounts', 'rm', 'a'], ['accounts', 'logout', 'a'], ['app', 'logins', 'forget', 'x'], ['app', 'authenticators', 'remove', 'x'],
+    ['test', 'add', '--stdin'], ['test', 'tags', 'a', 'x'], ['browser', 'open', 'x'], ['git', 'sync'], ['diagnose'], ['model', 'screen', 'rm', 's-1'], ['notes', 'list', 'x'],
+  ]) assert.match(refused(a, readOnly) ?? '', /別のものが動いている/, a.join(' '));
+});

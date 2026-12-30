@@ -38,6 +38,7 @@ import { MAX_PAGE_STEPS, PAGE_ACTIONS, pageStepLines, pageStepsProblem, pageText
 export type { PageStep } from '../browser/page-steps.ts';
 import { PLAN_PARAMS, buildChatText, parsePlan, type ChatTurnInput, type PlanResult } from './ai-plan.ts';
 import { t } from '../i18n.ts';
+import { ANSWER_TOOLS } from './chat-busy.ts';
 import type { ReviewRange } from '../review/types.ts';
 import { codeFailText, codeRef, headLines, keepCodeFile, MAX_KEEP_BYTES, type CodeRunResult } from '../code/code-runs.ts';
 import { DEFAULT_CODE_LIMITS, MAX_CODE_TIME_MS } from '../code/code-limits.ts';
@@ -430,7 +431,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
     ...rangeTools,
     ...codeTools,
     ...(deps.echoCli
-      ? [echoCliTool({ run: deps.echoCli, ask: deps.echoScreen?.ask, did: deps.sink.did, fromAgent: input.fromAgent, stopped: deps.stopped, waited: (ms) => void (waitingMs += ms), redact: redactSecretText })]
+      ? [echoCliTool({ run: deps.echoCli, ask: deps.echoScreen?.ask, did: deps.sink.did, fromAgent: input.fromAgent, readOnly: Boolean(input.busy), stopped: deps.stopped, waited: (ms) => void (waitingMs += ms), redact: redactSecretText })]
       : []),
     ...(deps.echoScreen
       ? [echoScreenTool({ ...deps.echoScreen, did: deps.sink.did, stopped: deps.stopped, waited: (ms) => void (waitingMs += ms), redact: redactSecretText })]
@@ -803,7 +804,8 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
   ];
 
   // CLI から別のエージェントが頼んだ会話では、外へ出す道具（push・PR・Issue）を渡さない（依頼文だけで外に届かせない）
-  const usable = input.fromAgent ? tools.filter((x) => !AGENT_WITHHELD.has(x.name)) : tools;
+  // 別のものが動いている間の番では、読む道具だけを渡す（chat-busy.ts）
+  const usable = tools.filter((x) => !(input.fromAgent && AGENT_WITHHELD.has(x.name)) && (!input.busy || ANSWER_TOOLS.has(x.name)));
   try {
     return await runAgentLoop({
       ai: deps.ai,

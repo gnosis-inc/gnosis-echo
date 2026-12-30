@@ -355,6 +355,7 @@ import { MapController } from './map/map-controller';
 import type { ChatAnswer, ChatView, SessionTreeTarget } from './chat/chat-types';
 import { registerCiHost } from './ci/ci-host';
 import { echoCliIn } from './app/echo-cli-run';
+import { chatBusy } from './chat/chat-busy';
 import { personAsker, screenCaller, screenLater } from './app/echo-screen-run';
 import { ensureDevBrowsers, resolvePlaywrightCli, resolveRunnerEntry, runnerEnv, setUserTrackers } from './browser/runner-path';
 import { LoginTurns, type LoginRef } from './browser/browser-login';
@@ -5111,7 +5112,7 @@ const chats = new ChatController({
     return done;
   },
   otherBusy: () =>
-    observeReviewStep?.busy() ? t('別の AI 操作またはテストが実行中です') : browserHost.waitingLogin ? t('ログイン中は AI と話せません') : controller.busy ? t('実行中は AI と話せません') : null,
+    chatBusy({ login: controller.loginWanted, reviewing: Boolean(observeReviewStep?.busy()), loggingIn: browserHost.waitingLogin, running: controller.busy }),
   // 会話には遷移図の索引だけを渡す（全文を毎ターン送らない。画面の中身は AI が map_screen で開く）
   siteMap: (project, accountId) => maps.index(project, accountId),
   // 会話の AI がコードを動かしてファイル（テストデータ）を作る。箱は別スレッドの QuickJS、置き場は userData/code-runs（24 時間で消す）
@@ -5134,7 +5135,7 @@ const chats = new ChatController({
   accounts: (project) => {
     const list = project.readConfig().accounts;
     const all = list.length > 0 ? list : [{ id: DEFAULT_ACCOUNT, label: accountLabel(project, DEFAULT_ACCOUNT) }];
-    return all.map((a) => ({ id: a.id, label: a.label, note: 'note' in a ? a.note : undefined, saved: Boolean(existingSession(project, a.id)) }));
+    return all.map((a) => ({ id: a.id, label: a.label, note: 'note' in a ? a.note : undefined, saved: Boolean(existingSession(project, a.id)), password: savedLoginInfo(sessionPathFor(project, a.id)).saved }));
   },
   // 会話の AI が人の見ているタブ（ペイン A）を読む・操作する（CLI のエージェントと同じ口）。
   // 考えている間に別のテスト先へ切り替えたら、見えているタブはそのテスト先のものなので触らない
