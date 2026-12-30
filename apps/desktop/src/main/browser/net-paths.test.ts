@@ -155,7 +155,7 @@ test('AI の探検: 自前のブラウザのランナーに中継口を渡し、
     // 開けない: ランナーを起こさず、タブも借りずに理由を返す
     hooks.relay = async (name) => { throw new Error(`接続「${name}」がこの PC にありません`); };
     spawned.length = 0;
-    await assert.rejects(ExploreSession.start(project('customer-vpn'), {}, { key: 'k', kind: 'explore', title: 't', account: 'default' }), /接続「customer-vpn」がこの PC にありません/);
+    await assert.rejects(ExploreSession.start(project('customer-vpn'), {}, { key: 'k', kind: 'look', title: 't', account: 'default' }), /接続「customer-vpn」がこの PC にありません/);
     assert.equal(spawned.length, 0, 'ランナーを起動していない');
     assert.deepEqual(borrowed, [], 'タブを借りていない');
   } finally {

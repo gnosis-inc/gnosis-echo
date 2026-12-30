@@ -41,7 +41,7 @@ test('見ている行だけ映す（開いているブラウザ全部に頼む�
   const calls: string[] = [];
   const frames: string[] = [];
   book.onFrame = (id) => frames.push(id);
-  const a = book.open({ key: 'x', kind: 'explore', title: '探検', watch: (on) => void calls.push(`a${on}`) });
+  const a = book.open({ key: 'x', kind: 'import', title: '移し替え', watch: (on) => void calls.push(`a${on}`) });
   const b = book.open({ key: 'y', kind: 'look', title: '読む' });
   a.frame({ data: '', width: 1, height: 1 });
   book.watch('x', true);
@@ -101,12 +101,12 @@ test('行は始めた時のテスト先を持つ。途中でテスト先を替�
   let now: string | null = '/targets/a';
   book.currentProject = () => now;
   const a = book.open({ key: 'job:1', kind: 'job', title: '招待' });
-  book.open({ key: 'explore:default', kind: 'explore', title: '探検', project: '/targets/a' });
+  book.open({ key: 'import', kind: 'import', title: '移し替え', project: '/targets/a' });
   now = '/targets/b';
   book.open({ key: 'job:1', kind: 'job', title: '招待' });
   const v = (id: string) => book.list().find((x) => x.id === id)?.project;
   assert.equal(v('job:1'), '/targets/a');
-  assert.equal(v('explore:default'), '/targets/a');
+  assert.equal(v('import'), '/targets/a');
   a.end();
   book.open({ key: 'job:2', kind: 'job', title: '別' });
   assert.equal(v('job:2'), '/targets/b');

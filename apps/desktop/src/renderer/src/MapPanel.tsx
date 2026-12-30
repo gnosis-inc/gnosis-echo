@@ -674,10 +674,11 @@ export function MapPanel(p: {
             {t('自動で並べる')}
           </button>
         )}
+        {/* key で別のボタンにする。同じボタンの文字を差し替えると、終わった直後に「止める」を押した手が「探検し直す」に化ける */}
         {exploring ? (
-          <button onClick={() => void window.echo.mapCancel()}>{t('探検を止める（{n} 画面）', { n: p.progress?.states ?? 0 })}</button>
+          <button key="stop" onClick={() => void window.echo.mapCancel()}>{t('探検を止める（{n} 画面）', { n: p.progress?.states ?? 0 })}</button>
         ) : (
-          <button onClick={explore}>{local?.explored ? t('探検し直す') : t('探検する')}</button>
+          <button key="explore" onClick={explore}>{local?.explored ? t('探検し直す') : t('探検する')}</button>
         )}
         {view && model.screens.length > 0 && (
           <span className="mp-zoom">
