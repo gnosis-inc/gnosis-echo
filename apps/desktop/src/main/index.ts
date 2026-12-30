@@ -409,12 +409,13 @@ import releaseIcon from '../../build/icon.png?asset';
 import releaseMacIcon from '../../build/icon-mac.png?asset';
 import devIcon from '../../build/dev/icon.png?asset';
 import devMacIcon from '../../build/dev/icon-mac.png?asset';
-import { appDisplayName, configureAppName, needsMockKeychain } from './app/app-name';
+import { appDisplayName, configureAppName, isDevEdition, needsMockKeychain } from './app/app-name';
 import { repairShortcuts, shortcutPaths, WINDOWS_APP_ID } from './app/windows-shortcuts';
 import { runCode, sweepCodeRuns } from './code/code-runs';
 
-// 開発起動は白黒のアイコンと gnosis-echo-dev の名前にして、入れてある配布版と並んでも見分けられるようにする。
-const appIcon = app.isPackaged ? releaseIcon : devIcon;
+// 開発起動と入れた開発版は白黒のアイコンと gnosis-echo-dev の名前にして、入れてある配布版と並んでも見分けられるようにする。
+const devEdition = isDevEdition(app);
+const appIcon = app.isPackaged && !devEdition ? releaseIcon : devIcon;
 const macIcon = app.isPackaged ? releaseMacIcon : devMacIcon;
 configureAppName(app);
 // 使い捨ての HOME で起こした開発版は、どう起こされてもキーチェーンの窓を人の画面に出さない（ready より前に決める）
@@ -8142,7 +8143,7 @@ function createWindow(): void {
 }
 
 // Windows の通知はアプリの識別子（AppUserModelID）が無いと出ない
-if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID);
+if (process.platform === 'win32') app.setAppUserModelId(devEdition ? `${WINDOWS_APP_ID}.dev` : WINDOWS_APP_ID);
 
 // ---- gnosis-echo へのサインイン（Clerk。設計: Notion「サインインと課金の設計」） ----
 
@@ -8167,7 +8168,11 @@ const auth = new AuthService({
       return null;
     }
   },
-  openExternal: (url) => shell.openExternal(url),
+  openExternal: (url) => {
+    // 配布版と開発版は同じ gnosis-echo:// を使う。戻りを、サインインを始めた方で受け取る
+    claimAuthScheme();
+    return shell.openExternal(url);
+  },
   // 会社のプロキシ（PAC）を通すため Node の fetch ではなく Electron の net を使う
   fetch: (url, init) => net.fetch(url, init),
   onChange: (status) => {
@@ -8751,10 +8756,13 @@ const onDeepLink = (url: string): void => {
 // （mac の開発起動は Info.plist に無いので受け取れない。手元の配布版の登録を奪わないよう、ほかでは登録しない）
 // echo に試されているとき（GNOSIS_ECHO_UNDER_TEST）は配布版でも登録しない。レジストリは使い捨ての HOME の外にあり、試し終えても消えた起動を指し続ける。
 // この印は誰でも付けられるので、登録を止める以外（鍵・確認・契約）には使わない
-if (process.env.GNOSIS_ECHO_UNDER_TEST !== '1') {
+function claimAuthScheme(): void {
+  if (process.env.GNOSIS_ECHO_UNDER_TEST === '1') return;
   if (app.isPackaged) app.setAsDefaultProtocolClient(AUTH_SCHEME);
   else if (process.platform === 'win32' && process.argv[1]) app.setAsDefaultProtocolClient(AUTH_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
 }
+// 開発版は、受け取る echo がほかに居るなら起動しただけでは奪わない（サインインを始めたときにだけ受け取り役になる）
+if (!devEdition || !app.getApplicationNameForProtocol(`${AUTH_SCHEME}://`)) claimAuthScheme();
 // mac はディープリンクが open-url で届く（起動前に届くこともあるので ready を待たずに受ける）
 app.on('open-url', (e, url) => {
   e.preventDefault();
@@ -8886,7 +8894,7 @@ void app.whenReady().then(() => {
   buildMenu();
   // 窓を出す前に直す（タスクバーのアイコンはショートカットから出る）。試されている起動は消えるので向け先にしない。
   // portable 版の execPath は終わると消える展開先なので、元の exe に向ける
-  if (process.platform === 'win32' && app.isPackaged && holdsInstance && process.env.GNOSIS_ECHO_UNDER_TEST !== '1') {
+  if (process.platform === 'win32' && app.isPackaged && !devEdition && holdsInstance && process.env.GNOSIS_ECHO_UNDER_TEST !== '1') {
     repairShortcuts(shell, shortcutPaths(app.getPath('appData'), app.getPath('desktop')), process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
   }
   createWindow();

@@ -10,6 +10,12 @@ test('mac のふつうの node ならアプリ本体を返す', () => {
   assert.equal(appRuntimeFor(ctx()), APP);
 });
 
+test('開発版のデータを使うときは、開発版のアプリで動かす', () => {
+  const both = { isGnosisApp: (a) => a.startsWith('/Applications/') };
+  assert.equal(appRuntimeFor(ctx({ ...both, edition: 'dev' })), '/Applications/gnosis-echo-dev.app/Contents/MacOS/gnosis-echo');
+  assert.equal(appRuntimeFor(ctx({ ...both, edition: 'release' })), APP);
+});
+
 test('ユーザーの Applications にあるアプリも見つける', () => {
   assert.equal(appRuntimeFor(ctx({ isGnosisApp: (a) => a === '/Users/me/Applications/gnosis-echo.app' })), USER_APP);
 });

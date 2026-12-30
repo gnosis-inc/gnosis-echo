@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { editionHome } from './edition';
 import { t } from './i18n';
 
 /**
@@ -17,7 +17,7 @@ import { t } from './i18n';
  * - 開けないファイル（鍵が変わった・壊れた）は「空」と取り違えて上書きしない。書くときは理由つきで失敗する
  * - アプリ・ランナー・CLI が同時に書いても消し合わないよう、ロックを取ってから読み直して書き、rename で置き換える
  *
- * 置き場は ~/.gnosis-echo/secrets.sealed。試験は GNOSIS_ECHO_SECRETS_VAULT でほかのパスに向ける。
+ * 置き場は ~/.gnosis-echo/secrets.sealed（開発版は ~/.gnosis-echo-dev。edition.ts）。試験は GNOSIS_ECHO_SECRETS_VAULT でほかのパスに向ける。
  * このファイルは core の index から export しない（鍵の取り方を差し替えられないように）
  */
 
@@ -37,7 +37,7 @@ export function setVaultKeySource(fn: () => Buffer | null): void {
 }
 
 export function vaultPath(): string {
-  return process.env[PATH_ENV] || path.join(os.homedir(), '.gnosis-echo', 'secrets.sealed');
+  return process.env[PATH_ENV] || path.join(editionHome(), 'secrets.sealed');
 }
 
 /** ログイン状態の暗号の鍵から、秘密の置き場の鍵を作る（同じ鍵をそのまま別の用途に使わない） */

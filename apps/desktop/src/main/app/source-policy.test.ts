@@ -169,6 +169,9 @@ test('defaultWorkDir: OS ごとのキャッシュの置き場', () => {
   // LOCALAPPDATA が無いときはホームから組む
   assert.equal(defaultWorkDir('win32', 'C:\\Users\\me'), 'C:\\Users\\me\\AppData\\Local\\gnosis-echo\\source-update');
   assert.equal(defaultWorkDir('linux', '/home/me'), '/home/me/.cache/jp.gnosis.echo.source-update');
+  // 開発版は別の置き場
+  assert.equal(defaultWorkDir('darwin', '/Users/me', undefined, true), '/Users/me/Library/Caches/jp.gnosis.echo.dev.source-update');
+  assert.equal(defaultWorkDir('win32', 'C:\\Users\\me', 'D:\\L', true), 'D:\\L\\gnosis-echo-dev\\source-update');
 });
 
 test('isInside: 作業フォルダの中から起動していないかを見分ける', () => {

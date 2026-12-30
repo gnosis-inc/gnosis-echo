@@ -57,6 +57,7 @@ export * from './git-branch-tests';
 export * from './file-swap-guard';
 export * from './workspaces';
 export * from './records';
+export * from './edition';
 export * from './identity';
 export * from './agreement';
 export * from './survey';

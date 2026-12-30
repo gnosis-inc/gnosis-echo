@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { currentEdition, editionUserData } from './edition';
 import type { Actor, Host } from './records';
 
 export type LocalIdentity = {
@@ -96,12 +97,5 @@ function safeHostname(): string {
  */
 export function appUserDataDir(): string {
   if (process.env.GNOSIS_ECHO_USER_DATA) return process.env.GNOSIS_ECHO_USER_DATA;
-  const home = process.env.HOME ?? process.env.USERPROFILE ?? '';
-  const base =
-    process.platform === 'darwin'
-      ? path.join(home, 'Library', 'Application Support')
-      : process.platform === 'win32'
-        ? (process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'))
-        : (process.env.XDG_CONFIG_HOME ?? path.join(home, '.config'));
-  return path.join(base, '@gnosis-echo', 'desktop');
+  return editionUserData(currentEdition());
 }

@@ -29,6 +29,7 @@ import {
 } from './update-policy';
 import { SWAP_MARKER, SWAP_SCRIPT_SH, SWAP_SCRIPT_WINDOWS } from './swap-scripts';
 import type { UpdaterDeps } from './updater';
+import { isDevEdition } from './app-name';
 import { t } from '../i18n.ts';
 
 /**
@@ -68,7 +69,7 @@ export class SourceUpdater implements AppUpdater {
   ) {
     this.root =
       process.env.ECHO_SOURCE_UPDATE_DIR?.trim() ||
-      defaultWorkDir(process.platform, app.getPath('home'), process.env.LOCALAPPDATA);
+      defaultWorkDir(process.platform, app.getPath('home'), process.env.LOCALAPPDATA, isDevEdition(app));
     this.repo = path.join(this.root, 'repo');
     this.logPath = path.join(this.root, 'update.log');
     this.readyPath = path.join(this.root, 'ready.json');

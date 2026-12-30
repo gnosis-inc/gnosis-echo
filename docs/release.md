@@ -342,6 +342,7 @@ open release/mac-arm64/gnosis-echo.app   # メニュー → アップデート�
   数えるのはアプリの中身（`apps/desktop`・`packages`・ルートの `package.json` / `package-lock.json` /
   `tsconfig.base.json`。`source-policy.ts` の `APP_SOURCE_PATHS`）に触れたコミットだけで、サイト・docs・CI
   だけのマージでは知らせを出さない。
+  開発版（`gnosis-echo-dev`、docs/development.md「開発版と配布版を分ける」）も同じ方式で、作業フォルダだけ別（mac は `jp.gnosis.echo.dev.source-update/`）。
   認証は利用者の git の設定に任せる（ターミナルで `git fetch` が通ることが前提。Windows は Git Credential
   Manager に入っている資格情報を使い、ダイアログは出さない）。
 - **ビルド**: clone を新しいコミットに合わせ、**そのコミットに入っている** `build-local.mjs` を呼ぶ。

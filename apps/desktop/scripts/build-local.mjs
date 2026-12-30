@@ -11,6 +11,8 @@
 //
 // --seed-from: 同梱ブラウザ（約 550MB）を、今動いているアプリから引き継ぐ（サンプルはリポジトリ内なので引き継がない）。
 //   どちらもリポジトリに入っていない（.gitignore）。無ければブラウザはダウンロードし、サンプルは入らない。
+// --edition dev|release: 開発版（gnosis-echo-dev。配布版と並べて入れられる）か配布版か。省くと --seed-from のアプリと同じ版、
+//   それも無ければ release。「ソースから更新」はこの引数を渡さないので、開発版は開発版のまま・今までの版は今までの版のまま更新される。
 // --skip-install: 依存のインストールを飛ばす（node_modules を自分で用意済みのとき）。
 //
 // npm ci の前に動くので、Node の組み込みモジュールだけで書く。
@@ -62,6 +64,9 @@ const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 13)) fail(`Node.js 22.13 以上が要ります（今は ${process.versions.node}）`);
 
 const seed = seedResources();
+const edition = option('--edition') ?? (seed && fs.existsSync(path.join(seed, 'edition-dev')) ? 'dev' : 'release');
+if (edition !== 'dev' && edition !== 'release') fail(`--edition は dev か release です: ${edition}`);
+console.log(`[build-local] 版: ${edition === 'dev' ? '開発版（gnosis-echo-dev）' : '配布版（gnosis-echo）'}`);
 
 // ---- 依存 ----
 // lockfile が前回インストールしたときと同じなら飛ばす（印は node_modules の中に置くので、消されたら入れ直す）
@@ -114,7 +119,7 @@ const release = path.join(desktopDir, 'release');
 for (const entry of fs.existsSync(release) ? fs.readdirSync(release) : []) {
   if (/^(mac|win|linux)/.test(entry)) fs.rmSync(path.join(release, entry), { recursive: true, force: true });
 }
-const env = { ...process.env };
+const env = { ...process.env, ECHO_EDITION: edition };
 // 手元用のビルド。配信先や正式リリースの指定・公証は持ち込まない
 delete env.ECHO_UPDATE_URL;
 delete env.ECHO_RELEASE;
@@ -175,7 +180,7 @@ function findApp() {
       const name = fs.readdirSync(full).find((f) => f.endsWith('.app'));
       if (name) {
         const app = path.join(full, name);
-        return { app, exe: path.join(app, 'Contents', 'MacOS', path.basename(name, '.app')), resources: path.join(app, 'Contents', 'Resources') };
+        return { app, exe: path.join(app, 'Contents', 'MacOS', 'gnosis-echo'), resources: path.join(app, 'Contents', 'Resources') };
       }
     }
     if (process.platform === 'win32' && dir === 'win-unpacked') {

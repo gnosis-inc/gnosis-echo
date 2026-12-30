@@ -22,6 +22,7 @@
  *     （受け取ったプロジェクトが自分のページを足せてしまうため）。使えるページが無い秘密はどこにも入れない
  */
 import { createRequire } from 'node:module';
+import { editionService } from './edition';
 import { t } from './i18n';
 import { isNoEntryError, KeychainRemoveFailed, KeychainValueBroken, readKeychainValue, removeKeychainValue, WINDOWS_CREDENTIAL_CHARS, writeKeychainValue, type KeychainSlots } from './keychain-chunks';
 import { VAULT_EXEMPT, vaultGet, vaultKey, vaultRemove, vaultSet } from './secret-vault';
@@ -116,9 +117,9 @@ const entryLimit = (): number => (process.platform === 'win32' ? WINDOWS_CREDENT
 
 function slotsOf(mod: NonNullable<ReturnType<typeof loadKeyring>>): KeychainSlots {
   return {
-    get: (service, account) => new mod.Entry(service, account).getPassword(),
-    set: (service, account, value) => new mod.Entry(service, account).setPassword(value),
-    remove: (service, account) => new mod.Entry(service, account).deletePassword(),
+    get: (service, account) => new mod.Entry(editionService(service), account).getPassword(),
+    set: (service, account, value) => new mod.Entry(editionService(service), account).setPassword(value),
+    remove: (service, account) => new mod.Entry(editionService(service), account).deletePassword(),
   };
 }
 

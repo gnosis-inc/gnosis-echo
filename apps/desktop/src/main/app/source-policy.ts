@@ -190,14 +190,15 @@ export function sameWindowsDrive(a: string, b: string): boolean {
  * 作業フォルダ（clone・node_modules・ビルド結果・前の版）の既定の置き場。どれも作り直せるのでキャッシュ扱い。
  *   macOS   ~/Library/Caches/jp.gnosis.echo.source-update
  *   Windows %LOCALAPPDATA%\\gnosis-echo\\source-update（Roaming に入れない。数百 MB をプロファイルと一緒に同期させないため）
+ * 開発版（dev）は別の置き場にして、配布版の側に残った clone や前の版と混ざらないようにする。
  */
-export function defaultWorkDir(platform: NodeJS.Platform, home: string, localAppData?: string): string {
+export function defaultWorkDir(platform: NodeJS.Platform, home: string, localAppData?: string, dev = false): string {
   if (platform === 'win32') {
     const local = localAppData?.trim() || `${home}\\AppData\\Local`;
-    return `${local}\\gnosis-echo\\source-update`;
+    return `${local}\\${dev ? 'gnosis-echo-dev' : 'gnosis-echo'}\\source-update`;
   }
-  if (platform === 'darwin') return `${home}/Library/Caches/jp.gnosis.echo.source-update`;
-  return `${home}/.cache/jp.gnosis.echo.source-update`;
+  const name = `jp.gnosis.echo${dev ? '.dev' : ''}.source-update`;
+  return platform === 'darwin' ? `${home}/Library/Caches/${name}` : `${home}/.cache/${name}`;
 }
 
 /**

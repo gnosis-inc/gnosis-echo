@@ -42,5 +42,11 @@ if [ -z "${PLAYWRIGHT_BROWSERS_PATH-}" ]; then
 fi
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 export GNOSIS_ECHO_BUNDLED=1
+# このアプリの版（開発版だけ Resources/edition-dev がある）。ほかの echo から呼ばれて受け継いだ値は使わない
+if [ -f "$RESOURCES/edition-dev" ]; then
+  export GNOSIS_ECHO_EDITION=dev
+else
+  export GNOSIS_ECHO_EDITION=release
+fi
 
 ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"

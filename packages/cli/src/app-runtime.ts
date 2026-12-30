@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { currentEdition, type Edition } from '@gnosis-echo/core';
 
 /**
  * mac でふつうの node から動いている CLI を、入っているアプリ本体（ELECTRON_RUN_AS_NODE）で動かし直す。
@@ -25,11 +26,13 @@ export function appRuntimeFor(ctx: {
   home: string;
   args: string[];
   isGnosisApp: (app: string) => boolean;
+  /** 使うデータの版（core の edition.ts）。鍵を作ったのと同じ版のアプリで動かす */
+  edition?: Edition;
 }): string | null {
   if (ctx.platform !== 'darwin' || ctx.electron || NO_KEYCHAIN.has(ctx.args[0] ?? '--help')) return null;
   // 試験は本物のキーチェーンに届かせない（node --test が子に渡す印）
   if (ctx.env.GNOSIS_ECHO_PLAIN_NODE || ctx.env.NODE_TEST_CONTEXT) return null;
-  const app = ['/Applications', path.posix.join(ctx.home, 'Applications')].map((dir) => path.posix.join(dir, 'gnosis-echo.app')).find(ctx.isGnosisApp);
+  const app = ['/Applications', path.posix.join(ctx.home, 'Applications')].map((dir) => path.posix.join(dir, ctx.edition === 'dev' ? 'gnosis-echo-dev.app' : 'gnosis-echo.app')).find(ctx.isGnosisApp);
   return app ? path.posix.join(app, 'Contents/MacOS/gnosis-echo') : null;
 }
 
@@ -40,7 +43,7 @@ function isGnosisApp(app: string): boolean {
 
 /** アプリ本体で動かし直すときの実行ファイル。今のままでよければ null */
 export function currentAppRuntime(): string | null {
-  return appRuntimeFor({ platform: process.platform, electron: process.versions.electron, env: process.env, home: os.homedir(), args: process.argv.slice(2), isGnosisApp });
+  return appRuntimeFor({ platform: process.platform, electron: process.versions.electron, env: process.env, home: os.homedir(), args: process.argv.slice(2), isGnosisApp, edition: currentEdition() });
 }
 
 /**
