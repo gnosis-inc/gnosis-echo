@@ -29,7 +29,9 @@ const ORDER = { different: 0, blocked: 1, expected: 2 };
 export function pendingVerdicts(root: string, past: PastShots, running: (runId: string) => boolean): PendingVerdict[] {
   const out: PendingVerdict[] = [];
   let older: ReviewRun[] | undefined;
-  const recent = listChanges(root).filter((c) => !c.superseded && !c.error && c.run).slice(0, CHANGES);
+  const all = listChanges(root).filter((c) => !c.superseded && !c.error && c.run);
+  // まとめて確かめた変更は同じ確認を指す（#1701）。同じ画面を何度も聞かないよう、確認ごとに 1 件（一番新しい変更）だけ見る
+  const recent = all.filter((c, i) => all.findIndex((x) => x.run === c.run) === i).slice(0, CHANGES);
   for (const id of past.runs.keys()) if (!recent.some((c) => c.run === id)) past.runs.delete(id);
   for (const change of recent) {
     let run: ReviewRun;
@@ -41,7 +43,7 @@ export function pendingVerdicts(root: string, past: PastShots, running: (runId: 
     if (run.ended || run.superseded || running(run.id)) continue;
     for (const target of run.targets) {
       const last = target.results.at(-1);
-      if (last?.method !== 'ai' || last.state === 'excluded' || change.seen?.includes(target.id)) continue;
+      if (last?.method !== 'ai' || last.state === 'excluded' || all.some((c) => c.run === change.run && c.seen?.includes(target.id))) continue;
       const observed = last.observed ?? (last.state === 'judgement' ? 'blocked' : last.state);
       // その結果を付けたときの写真だけ（後で撮り足した写真を、当時の証拠として見せない）
       const after = target.evidence.filter((e) => e.side === 'after' && last.evidence.includes(e.id)).at(-1);

@@ -62,6 +62,8 @@
     "reviewRangeOpen": { "screen": "画面の表示の切り替え（どれを見せるか・開閉）" },
     "changePick": {},
     "changeList": { "cli": "changes list" },
+    "changeOld": { "cli": "changes list" },
+    "changeGet": { "cli": "changes list" },
     "changeRemote": {},
     "changeAdd": { "cli": "changes start" },
     "changeStart": { "cli": "changes start" },

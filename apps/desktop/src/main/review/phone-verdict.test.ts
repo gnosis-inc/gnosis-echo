@@ -80,3 +80,12 @@ test('PC で「見た」を付けた画面・終わった確認は出さない',
   saveReview(root, { ...run, ended: { at: run.at, reason: '終わり', unresolved: 0 } });
   assert.deepEqual(pendingVerdicts(root, newPastShots(), idle), []);
 });
+
+test('まとめて確かめた変更は、同じ画面を 1 回だけ聞く。どれかで「見た」を付ければ出さない（#1701）', (t) => {
+  const root = temp(t);
+  const run = save(root, A, '2026-12-20T00:00:00.000Z');
+  const [one] = [A, B, C].map((sha) => saveChange(root, { ...newChange(pr(sha), root, 'http://localhost:3000', 'watch'), run: run.id, batch: ['#1', '#2', '#3'] }));
+  assert.equal(pendingVerdicts(root, newPastShots(), idle).length, 1);
+  saveChange(root, { ...one!, seen: ['list'] });
+  assert.deepEqual(pendingVerdicts(root, newPastShots(), idle), []);
+});

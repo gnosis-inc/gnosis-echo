@@ -42,7 +42,7 @@ const rev = async (root: string, ref: string): Promise<string | null> => {
  * 手元の git のコミット 1 つを、PR 確認と同じ形（ReviewPr）にする。開発中の自動起動（#758）が、コミットした瞬間に
  * PR 無しで AI の確認を始めるのに使う。何も端末の外へ出さない。
  *
- * 取り込み先（base）はリモートの既定のブランチなど。コミットがそのブランチの上にあるなら親と比べる。
+ * 取り込み先（base）はリモートの既定のブランチなど。コミットがそのブランチの上にあるなら親と比べる。PR / MR を取り込んだマージコミットも親と比べる。
  * 共通祖先からそのコミットまでの差分を、PR と同じ上限（ファイル 3000・差分 1 ファイル 1 万字・全体 10 万字）で付ける。
  * url は echo-change:<sha>（PR / MR の URL と同じ所に渡せる。repo は空・number は 0）
  */
@@ -60,17 +60,20 @@ export async function readCommitReview(root: string, refInput: unknown): Promise
   let ancestor = base && base !== sha ? (await git(root, ['merge-base', base, sha], [1])).trim() : '';
   if (!SHA.test(ancestor) || ancestor === sha) { ancestor = parent ?? EMPTY_TREE; base = parent ?? base ?? sha; }
   if (!base) base = ancestor;
-  const files = parseNameStatus(await git(root, ['diff', '--name-status', '-M', '-z', ancestor, sha]));
-  if (files.length) attachPatches(files, await git(root, ['diff', '-M', '--no-color', ancestor, sha]));
   const [subject, body] = (await git(root, ['log', '-1', '--format=%s%x1f%b', sha])).split('\x1f');
-  const head = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'], [128])).trim();
-  const headSha = await rev(root, 'HEAD');
-  const pointing = (await git(root, ['branch', '--points-at', sha, '--format=%(refname:short)'], [128])).split('\n').map((s) => s.trim()).filter(Boolean);
-  const branch = headSha === sha && head && head !== 'HEAD' ? head : pointing[0] ?? '';
   // 取り込んだ PR / MR の番号。GitLab の題の (#12) は Issue の番号なので、リポジトリの種類で読み分ける（決められなければ番号を付けない）
   const choice = await findProjectRepository(root);
   const provider = choice.kind === 'found' ? choice.repository.provider : undefined;
   const number = parseChangeReference(provider, (subject ?? '').trim(), body ?? '');
+  // PR / MR を取り込んだマージコミットは、その PR / MR の分だけを見る。既定でないブランチ（develop など）では、既定のブランチとの差に
+  // ほかの PR / MR が何十件も溜まっていて、「!12 の確認」に関係のない画面が並ぶ（#1683）
+  if (number && parent && await rev(root, `${sha}^2`)) { ancestor = parent; base = parent; }
+  const files = parseNameStatus(await git(root, ['diff', '--name-status', '-M', '-z', ancestor, sha]));
+  if (files.length) attachPatches(files, await git(root, ['diff', '-M', '--no-color', ancestor, sha]));
+  const head = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'], [128])).trim();
+  const headSha = await rev(root, 'HEAD');
+  const pointing = (await git(root, ['branch', '--points-at', sha, '--format=%(refname:short)'], [128])).split('\n').map((s) => s.trim()).filter(Boolean);
+  const branch = headSha === sha && head && head !== 'HEAD' ? head : pointing[0] ?? '';
   return {
     url: changeUrl(sha), repo: '', number: 0,
     title: commitTitle(subject ?? '', body ?? '').slice(0, 1000) || sha.slice(0, 7),
@@ -79,6 +82,14 @@ export async function readCommitReview(root: string, refInput: unknown): Promise
     change: { branch: branch.slice(0, 200), ...(number ? { ref: `${provider === 'gitlab' ? '!' : '#'}${number}` } : {}) },
     files,
   };
+}
+
+/** next が prev の続き（prev を含む）か。書き直し（amend・rebase）や、手元に無い版なら false */
+export async function continuesCommit(root: string, prev: string, next: string): Promise<boolean> {
+  if (!SHA.test(prev) || !SHA.test(next)) return false;
+  try {
+    return (await git(root, ['merge-base', prev, next], [1])).trim() === prev;
+  } catch { return false; }
 }
 
 /** 開いていない間に進んだ分のコミット（#1688。新しい順・取り込み 1 つにつき 1 件）。from が to の祖先でなければ to だけ。known に入っているものは除く */

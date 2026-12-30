@@ -96,6 +96,22 @@ function saveSampleAssessment(dir, head, run) {
   }
 }
 
+/** 新しい版に置き換わった変更 2 件（確かめずに替わったものと、結果があるもの）。一覧の「前の版」から開けることを確かめる（tests/change-old.yaml） */
+function saveSampleOld(dir, head, run) {
+  for (const [n, title] of [[1, '確かめる前に替わった版'], [2, '確かめた後に替わった版']]) {
+    const sha = createHash('sha1').update(`fixture-old-${n}`).digest('hex');
+    const at = new Date(Date.now() - n * 3_600_000).toISOString();
+    const row = { id: randomUUID(), at, url: `echo-change:${sha}`, head: sha, label: sha.slice(0, 7), title, branch: 'main', root: path.resolve(dir), baseUrl: 'http://127.0.0.1:4390', trigger: 'watch', superseded: { head, at } };
+    if (n === 2) {
+      row.run = randomUUID();
+      // 溜まった取り込みをまとめて 1 回で確かめた例
+      row.batch = ['#21', '#22', '#23'];
+      writeFileSync(path.join(dir, '_local', 'reviews', `${row.run}.json`), JSON.stringify({ ...run, id: row.run, at, pr: { ...run.pr, url: row.url, title, head: sha, change: { branch: 'main' } } }));
+    }
+    writeFileSync(path.join(dir, '_local', 'changes', `${row.id}.json`), JSON.stringify(row));
+  }
+}
+
 /** AI が見た後に、人がスマホで写真を見て「異なる」とした確認。撮った版は分からないので judgement のまま observed に残る（review/store.ts の recordSeenVerdict） */
 function saveJudgedRun(dir, change) {
   const { at, head } = change;
@@ -116,4 +132,5 @@ function saveJudgedRun(dir, change) {
 
 saveSampleReview(process.argv[2], process.argv[3]);
 const run = saveSampleRun(process.argv[2], process.argv[3]);
+saveSampleOld(process.argv[2], process.argv[3], run);
 if (process.argv[4]) saveSampleAssessment(process.argv[2], process.argv[4], run);

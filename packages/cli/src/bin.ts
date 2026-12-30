@@ -3704,7 +3704,10 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
     for (const s of r.screens) out(`  ${s.seen ? t('見た') : t('未')}  ${s.id}  ${s.name}  ${s.path}`);
     return;
   }
-  let req: ControlAsk = { op: 'change-list' };
+  const oldFlag = flags.old;
+  const old = oldFlag === undefined ? 0 : oldFlag === true ? 20 : Number(oldFlag);
+  if (oldFlag !== undefined && (!Number.isSafeInteger(old) || old < 1)) fail(t('--old は件数（省くと 20）'));
+  let req: ControlAsk = { op: 'change-list', ...(old ? { old } : {}) };
   if (sub === 'auto') {
     const want = positional[1];
     if (want !== undefined && want !== 'on' && want !== 'off') fail(t('changes auto [on|off]'));
@@ -3719,8 +3722,9 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
 }
 
 const changeOut = (c: ControlChange) => {
-  const state = { idle: t('まだ確かめていません'), queued: t('順番待ち'), planning: t('確認項目を作成中'), running: t('AI が確認中'), waiting: t('人の対応が必要'), done: t('終わりました'), stopped: t('止めました'), failed: t('始められませんでした') }[c.state];
+  const state = { idle: t('まだ確かめていません'), skipped: t('確認していません'), queued: t('順番待ち'), planning: t('確認項目を作成中'), running: t('AI が確認中'), waiting: t('人の対応が必要'), done: t('終わりました'), stopped: t('止めました'), failed: t('始められませんでした') }[c.state];
   const lines = [`${c.id}  ${c.label}  ${c.title}${c.branch ? `  [${c.branch}]` : ''}${c.current ? '' : `  ${t('（別のブランチ）')}`}`, `  ${state}${c.message && c.message !== state ? `: ${c.message}` : ''}`];
+  if (c.batch) lines.push(`  ${t('まとめて確認: {labels}', { labels: c.batch.join(', ') })}`);
   if (c.summary) lines.push(`  ${t('AI が流した {ai} · 人が触る {human} · 判定だけ {judgement} · 既存テスト {passed}/{tests}', { ai: c.summary.ai, human: c.summary.human, judgement: c.summary.judgement, passed: c.summary.testsPassed, tests: c.summary.tests })}`);
   return lines.join('\n');
 };

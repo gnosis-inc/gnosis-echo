@@ -1,0 +1,74 @@
+id: change-old
+title: 新しい版に替わった変更の結果と理由を「前の版」から見る
+purpose: 置き換わった変更が一覧から消えず、確かめていない理由と、確かめた結果を開ける
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: old
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 「前の版」を開く
+        role: button
+        name: 前の版 2
+  - id: reason
+    after:
+      - old
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 確かめる前に替わった版の行が出ている
+          role: button
+          name: 確かめる前に替わった版
+          exact: true
+        - action: expectVisible
+          describe: 確認していない理由が行に出ている
+          selector: .chs-row.skipped .chs-msg
+          text: に替わったので、確認していません
+        - action: expectVisible
+          describe: まとめて確かめた件数が行に出ている
+          text: 3 件まとめて確認
+      causedBy: old
+  - id: result
+    after:
+      - reason
+    steps:
+      - action: click
+        describe: 確かめた後に替わった版を開く
+        role: button
+        name: 確かめた後に替わった版
+        exact: true
+  - id: shown
+    after:
+      - result
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 前の版だと分かる
+          text: 前の版（いまは
+        - action: expectVisible
+          describe: 変わった画面の結果が残っている
+          role: button
+          name: 設定 を大きく見る
+      causedBy: result

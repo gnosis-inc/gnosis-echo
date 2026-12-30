@@ -34,7 +34,7 @@ export type ReviewChange = {
   run?: string;
   /** 流し始められなかった理由（AI 未接続・別の AI が動作中など）。流せたら消える */
   error?: string;
-  /** 同じブランチに新しいコミットが来て置き換わった（一覧には出さない） */
+  /** 同じブランチに新しいコミットが来て置き換わった（一覧では「前の版」に畳む） */
   superseded?: { head: string; at: string };
   /** 人が「見た」とした変わった画面（確認の target id）。見たかどうかは人の印で、確認の結果とは別 */
   seen?: string[];
@@ -43,9 +43,16 @@ export type ReviewChange = {
    * seen = 見たが、開いたときに始める AI の確認の番がまだ来ていない。流し始めると消える
    */
   away?: 'new' | 'seen';
+  /**
+   * 頼まれた AI の確認が、まだ終わっていない（順番待ち・確認中 #1701）。アプリを閉じる・テスト先を替えても残り、次に開いたときに続ける。
+   * 終わった・始められなかった・人が止めた・置き換わったら消える。auto = きっかけが始めた、tries = 開き直して続けた回数
+   */
+  pending?: { at: string; auto: boolean; account?: string; tries?: number };
+  /** 溜まった変更をまとめて 1 回で確かめたときの、その全部の名前（自分も含む。同じ run を指す） */
+  batch?: string[];
 };
-/** queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる） */
-export type ChangeState = 'idle' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
+/** skipped = 確かめる前に新しい版に替わった（前の版だけ）。queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる） */
+export type ChangeState = 'idle' | 'skipped' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
 /** 行の数え方: ai = AI が流した画面、human = 人が触る・触った（AI が確認できなかった・未着手・人が判断した）、judgement = 判定だけ（画面の無い変更・画面に結べなかったファイル） */
 export type ChangeSummary = { needsReview: number; ai: number; human: number; judgement: number; tests: number; testsPassed: number };
 /** 画面に渡す形。root は切り替えに使うだけで画面には出さない（CLI には渡さない） */
@@ -89,10 +96,14 @@ export function validateChange(input: unknown): ReviewChange {
   if (c.superseded !== undefined && (!SHA.test(c.superseded.head) || !date(c.superseded.at))) invalid();
   if (c.seen !== undefined && (!Array.isArray(c.seen) || c.seen.length > 500 || !c.seen.every((x) => text(x, 200) && x))) invalid();
   if (c.away !== undefined && c.away !== 'new' && c.away !== 'seen') invalid();
+  if (c.pending !== undefined && (!c.pending || !date(c.pending.at) || typeof c.pending.auto !== 'boolean' || (c.pending.account !== undefined && !text(c.pending.account, 200)) || (c.pending.tries !== undefined && !Number.isSafeInteger(c.pending.tries)))) invalid();
+  if (c.batch !== undefined && (!Array.isArray(c.batch) || c.batch.length > 50 || !c.batch.every((x) => text(x, 40) && x))) invalid();
   return {
     id: c.id, at: c.at, url: c.url, head: c.head, label: c.label, title: c.title, branch: c.branch, root: c.root, baseUrl: c.baseUrl, trigger: c.trigger,
     ...(c.run ? { run: c.run } : {}), ...(c.error ? { error: c.error } : {}), ...(c.superseded ? { superseded: { head: c.superseded.head, at: c.superseded.at } } : {}),
     ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}),
+    ...(c.pending ? { pending: { at: c.pending.at, auto: c.pending.auto, ...(c.pending.account ? { account: c.pending.account } : {}), ...(c.pending.tries ? { tries: c.pending.tries } : {}) } } : {}),
+    ...(c.batch?.length ? { batch: [...c.batch] } : {}),
   };
 }
 export function readChange(root: string, id: string): ReviewChange {
@@ -178,6 +189,7 @@ export function changeView(change: ReviewChange, run: ReviewRun | null, planning
   if (change.error) return { ...change, state: 'failed', message: change.error, current };
   // planning に時刻が来れば、いつから作っているか（画面が経過を出す）
   if (planning) return { ...change, state: 'planning', message: t('差分・遷移図・探索の記録から確認項目を作成中'), current, ...(typeof planning === 'string' ? { planningSince: planning } : {}) };
+  if (!run && change.superseded) return { ...change, state: 'skipped', message: t('新しい版 {sha} に替わったので、確認していません', { sha: change.superseded.head.slice(0, 7) }), current };
   if (!run) return { ...change, state: 'idle', message: t('まだ確かめていません'), current };
   const summary = changeSummary(run);
   if (run.ended) return { ...change, state: 'done', message: run.ended.reason, summary, current };

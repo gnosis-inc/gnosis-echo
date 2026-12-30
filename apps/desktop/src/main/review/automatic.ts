@@ -10,7 +10,11 @@ import type { ReviewContext } from './context.ts';
 import { fetchReviewSource } from './source.ts';
 import { markReviewVersions, readReview, readReviewSettings, reviewTargets, saveReview, startReview, validateReviewEnvironment, validateReviewSettings } from './store.ts';
 import type { ReviewAutoOptions, ReviewPr, ReviewRun, ReviewTarget, ReviewTest, ReviewTestExecution } from './types.ts';
+import { DataGate, DataTurn } from './data-gate.ts';
 import { t } from '../i18n.ts';
+
+/** needsTurn = データを変えうる手なので、番をもらってから起こす（まだ起こしていない） */
+export type ReviewActResult = PageActResult & { needsTurn?: boolean };
 
 export type AutoDeps = {
   root: () => string; epoch: () => number; ai: () => AiProvider | null; lang: () => 'ja' | 'en';
@@ -19,7 +23,10 @@ export type AutoDeps = {
   busy: () => boolean;
   open: (run: ReviewRun, target: ReviewTarget) => Promise<void>;
   read: () => Promise<ReviewPage | null>;
-  act: (step: PageStep, stopped: () => boolean) => Promise<PageActResult>;
+  /** changing = データを変えうる手も起こしてよい（ほかの確認が見ていない番を持っている）。false のときに変えうる手なら、起こさずに needsTurn を返す */
+  act: (step: PageStep, stopped: () => boolean, changing: boolean) => Promise<ReviewActResult>;
+  /** 並んで動くほかの確認と、データの番を分け合う（無ければ 1 件だけで動いている） */
+  gate?: DataGate;
   screenshot: () => Promise<string | null>;
   capture: (id: string, targetId: string) => Promise<ReviewRun>;
   endPage: () => void;
@@ -28,8 +35,8 @@ export type AutoDeps = {
   cancelTests: () => void;
   /** 保存した進み具合が変わった（変更の一覧が状態を読み直す） */
   progress?: (id: string) => void;
-  /** 確認が終わった・止まった（結果はもう保存した） */
-  ended?: (id: string) => void;
+  /** 確認が終わった・止まった（結果はもう保存した）。interrupted = テスト先を替えた・閉じたために途中で切れた（人が止めたのではない） */
+  ended?: (id: string, at: { root: string; interrupted: boolean }) => void;
 };
 
 /** 変更の流れが先に測った段の時間（秒）。進み具合の最初の行に一緒に残す（#995） */
@@ -60,19 +67,23 @@ export function addPlan(run: ReviewRun, plan: ReviewPlan): number {
 
 /** Uses the same browser driver and test runner as chat/exploration. Owns only review orchestration. */
 export class AutomaticReview {
-  private active: { id: string; stop: boolean; tests: boolean } | null = null;
+  private active: { id: string; stop: boolean; tests: boolean; reason?: string } | null = null;
   private readonly deps: AutoDeps;
   /** 分けて送った残りの回を待つ上限（最初の回と同じ、計画を頼んでから。テストで短くする） */
   planLimitMs = 4 * 60_000;
-  constructor(deps: AutoDeps) { this.deps = deps; }
+  private readonly gate: DataGate;
+  constructor(deps: AutoDeps) { this.deps = deps; this.gate = deps.gate ?? new DataGate(); }
   get busy() { return this.active !== null; }
+  /** 既存のテストを流している最中か（テストの実行はアプリに 1 つ） */
+  get testing() { return this.active?.tests ?? false; }
   owns(id: string) { return this.active?.id === id; }
-  stop() { if (this.active) { this.active.stop = true; if (this.active.tests) this.deps.cancelTests(); } }
+  /** reason = 人が押したのではないときの理由（確認に残し、画面に出す） */
+  stop(reason?: string) { if (this.active) { if (!this.active.stop) this.active.reason = reason; this.active.stop = true; if (this.active.tests) this.deps.cancelTests(); } }
   private claim(id: string) {
     if (this.active || this.deps.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
     const ai = this.deps.ai();
     if (!ai) throw new Error(t('自動確認には設定で AI を接続してください'));
-    const task = { id, stop: false, tests: false };
+    const task: NonNullable<AutomaticReview['active']> = { id, stop: false, tests: false };
     this.active = task;
     const root = this.deps.root(), epoch = this.deps.epoch();
     const stopped = () => { try { return task.stop || root !== this.deps.root() || epoch !== this.deps.epoch(); } catch { return true; } };
@@ -132,7 +143,7 @@ export class AutomaticReview {
       const closed = { value: false };
       const more = first ? this.addLater(run.id, calls.filter((_, i) => i !== first.index), session, planStarted, closed) : undefined;
       // Return the plan immediately; the UI follows saved progress and shows the real browser.
-      void this.execute(run, session, context, more).finally(() => { closed.value = true; this.deps.ended?.(run.id); });
+      void this.execute(run, session, context, more).finally(() => { closed.value = true; this.finished(run.id, session); });
       return run;
     } catch (e) { this.active = null; throw e; }
   }
@@ -158,9 +169,12 @@ export class AutomaticReview {
         run.automation.log.push({ at: new Date().toISOString(), text: t('確認項目の一部は止まる前に届かなかったので、足していません') });
       }
       saveReview(session.root, run);
-      void this.execute(run, session, context);
+      void this.execute(run, session, context).finally(() => this.finished(run.id, session));
       return run;
     } catch (e) { this.active = null; throw e; }
+  }
+  private finished(id: string, session: ReturnType<AutomaticReview['claim']>): void {
+    this.deps.ended?.(id, { root: session.root, interrupted: !session.task.stop && session.stopped() });
   }
   /** 分けて送った残りの回を、届いた順に確認へ足す。止めた・テスト先が替わった後に届いた回は足さない。全部片付いたら終わる */
   private async addLater(id: string, calls: PlanCall[], session: ReturnType<AutomaticReview['claim']>, since: number, closed: { value: boolean }): Promise<void> {
@@ -205,6 +219,15 @@ export class AutomaticReview {
       });
       delete r.automation!.testExecution;
     });
+    const turn = new DataTurn(this.gate, stopped, () => progress(t('ほかの確認が同じデータを使っているので、終わるのを待っています')));
+    // データを変えうる手は、番をもらってから起こす。待つ間にほかの確認がデータを変えていたら、起こさずに画面を読み直させる
+    const act = async (step: PageStep): Promise<PageActResult> => {
+      const first = await this.deps.act(step, stopped, turn.kind === 'change');
+      if (!first.needsTurn) return first;
+      const stale = await turn.take('change');
+      if (stale) return { ok: false, reason: t('待っている間に、ほかの確認が同じテスト先のデータを変えました。この手はまだ起こしていません。画面を読み直して（必要なら再読み込みして）から、もう一度頼んでください') };
+      return this.deps.act(step, stopped, true);
+    };
     try {
       // An interrupted app may have finished some cases. Reconcile that run before starting another.
       const previous = run.automation!.testExecution;
@@ -230,6 +253,8 @@ export class AutomaticReview {
         waiting = '';
         update((r) => { r.automation!.targetId = target.id; });
         progress(t('AI が確認中: {name}', { name: target.name }));
+        // 決めた欄に 1 回だけ入れる確かめは、入れる手をやり直せないので、はじめから「変える」番で進める
+        await turn.take(target.inputProbe ? 'change' : 'look');
         try { await this.deps.open(run, target); }
         catch (e) {
           if (stopped()) break;
@@ -238,7 +263,7 @@ export class AutomaticReview {
           throw e;
         }
         if (stopped()) break;
-        const observation = await inspectReviewTarget({ ai, pr: run.pr, target, context, lang: this.deps.lang(), read: this.deps.read, screenshot: this.deps.screenshot, act: (step) => this.deps.act(step, stopped), stopped, progress, inputStarting: () => update(r => {
+        const observation = await inspectReviewTarget({ ai, pr: run.pr, target, context, lang: this.deps.lang(), read: this.deps.read, screenshot: this.deps.screenshot, act, stopped, progress, waitedMs: (since => () => turn.waitedMs - since)(turn.waitedMs), inputStarting: () => update(r => {
           const current = r.targets.find(x => x.id === target.id)!;
           if (current.inputStartedAt) throw new Error(t('この入力はすでに試行を開始しています'));
           current.inputStartedAt = new Date().toISOString();
@@ -262,25 +287,29 @@ export class AutomaticReview {
           const knownVersion = !r.environment && r.settings.afterSha === r.pr.head && evidence.length > 0;
           current.results.push({ at: new Date().toISOString(), state: observation.outcome === 'blocked' ? 'blocked' : knownVersion ? observation.outcome : 'judgement', observed: observation.outcome, actual: observation.actual, evidence, method: 'ai', versionSource: knownVersion ? 'user' : 'unknown', ...(target.inputProbe ? { inputAttempted: observation.inputAttempted, inputEvidence: observation.inputEvidence } : {}) });
         });
+        turn.end();
       }
       this.deps.endPage();
       const selected = readReview(root, run.id).automation!.tests.filter((x) => x.state !== 'passed');
       if (!stopped() && selected.length) {
+        // テストはデータを変え、実行もアプリに 1 つなので、ほかの確認が見ていない番で流す
+        await turn.take('change');
         progress(t('関連する既存テストを実行中'));
         task.tests = true;
         const results = await this.deps.tests(selected.map((x) => x.id), (execution) => update((r) => { r.automation!.testExecution = execution; }), run);
         task.tests = false;
+        turn.end();
         recordTests(results);
       }
       update((r) => {
         const blocked = r.targets.some((x) => !x.results.length || x.results.at(-1)?.observed === 'blocked') || r.automation!.tests.some((x) => x.state !== 'passed');
         r.automation!.status = stopped() ? 'stopped' : blocked ? 'waiting' : 'done';
-        r.automation!.message = stopped() ? t('自動確認を停止しました') : blocked ? t('人の対応が必要な項目があります') : t('AI の確認が終わりました');
+        r.automation!.message = stopped() ? task.reason ?? t('自動確認を停止しました') : blocked ? t('人の対応が必要な項目があります') : t('AI の確認が終わりました');
         if (!stopped() && r.automation!.mode === 'inputs' && !r.targets.length) { r.automation!.status = 'waiting'; r.automation!.message = t('確認できる入力欄が見つかりませんでした'); }
       });
     } catch (e) {
       // Project closure or an externally removed local file must not leave an unhandled promise.
-      try { update((r) => { r.automation!.status = stopped() ? 'stopped' : 'waiting'; r.automation!.message = e instanceof Error ? e.message : String(e); }); } catch { /* no longer writable */ }
-    } finally { this.deps.endPage(); if (this.active === task) this.active = null; this.deps.progress?.(run.id); }
+      try { update((r) => { r.automation!.status = stopped() ? 'stopped' : 'waiting'; r.automation!.message = (task.stop && task.reason) || (e instanceof Error ? e.message : String(e)); }); } catch { /* no longer writable */ }
+    } finally { turn.end(); task.tests = false; this.deps.endPage(); if (this.active === task) this.active = null; this.deps.progress?.(run.id); }
   }
 }
