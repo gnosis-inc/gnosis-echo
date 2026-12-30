@@ -109,6 +109,7 @@ export default {
   "ランナーが中止に応答しないため強制終了します": "The runner did not respond to cancel, so it is being force-quit",
   "ログイン用ブラウザを開けません: {error}": "Cannot open the login browser: {error}",
   "すでに実行中です": "Already running",
+  "始める前に中止しました": "Cancelled before the run started",
   "実行するテストケースがありません": "No test cases to run",
   "「{names}」": "\"{names}\"",
   "」「": "\", \"",

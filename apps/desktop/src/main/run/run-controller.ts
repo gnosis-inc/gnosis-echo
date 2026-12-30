@@ -105,6 +105,17 @@ export type RunTabProvider = (input: {
   onHumanStep: (step: { action: string; describe: string }) => void;
 }) => Promise<RunTabLease>;
 
+/**
+ * 実行が始まる（queue:start）か、始める前に断られるまで待つ。終わりは finished で待つ。断られたら理由を throw する。
+ * begin には、受け取った onStarted を RunController.start まで渡す実行の始め方を渡す
+ */
+export async function untilStarted(begin: (onStarted: (runId: string) => void) => Promise<string>): Promise<{ runId: string; finished: Promise<string> }> {
+  let onStarted!: (runId: string) => void;
+  const started = new Promise<string>((resolve) => { onStarted = resolve; });
+  const finished = begin(onStarted);
+  return { runId: await Promise.race([started, finished]), finished };
+}
+
 /** 実行するテスト 1 件と、それを「誰として」走らせるか。 */
 export type RunCase = {
   /** 実行の 1 件の名前（テスト × 端末。runItemKey）。結果の置き場・知らせ・記録の鍵 */
@@ -189,6 +200,8 @@ export class RunController {
   private startTarget: string | undefined;
   /** 「中止」が押された。いまのケースを止め、残りのケースは走らせない。 */
   private cancelled = false;
+  /** 頼みを受けてから runId が決まるまでの準備中（ランナーの場所・接続を待っている）。この間も busy にして、別の実行を割り込ませない */
+  private preparing = false;
   /** ログインの依頼で止まっている。 */
   private waitingLogin = false;
   /** いまの実行は echo のタブを借りない（裏の実行。人が見ている左の欄にタブを並べない） */
@@ -308,10 +321,10 @@ export class RunController {
   }
 
   get busy(): boolean {
-    return this.children.size > 0 || this.currentRunId !== undefined;
+    return this.preparing || this.children.size > 0 || this.currentRunId !== undefined;
   }
 
-  /** いまの実行の id（走っていなければ undefined） */
+  /** いまの実行の id（走っていない・まだ準備中なら undefined） */
   get runId(): string | undefined {
     return this.currentRunId;
   }
@@ -434,11 +447,13 @@ export class RunController {
    * @param opts.unattended 人がいない前提で走らせる理由。schedule（既定は trigger が schedule のとき）= 時刻のきっかけ、
    *   background = 画面で開いていないテスト先を CLI が裏で走らせる（#1196）。どちらもログインを頼まず、人の操作を待たない
    * @param opts.ownBrowser echo のタブを借りず、ランナー自前の見えないブラウザで走らせる（裏の実行）
+   * @param opts.onStarted 始まった（queue:start を出した）ときに runId を渡す。準備を待ってから始まるので、
+   *   呼んだ直後の runId は当てにできない。返す Promise は実行の終わりまで決まらない（始まりだけ待つなら untilStarted）
    */
   async start(
     ws: Project,
     cases: RunCase[],
-    opts: { trigger?: RunTrigger; label?: string; allowApp?: (target: { cwd: string; args: string[] }) => boolean; unattended?: Unattended; ownBrowser?: boolean } = {},
+    opts: { trigger?: RunTrigger; label?: string; allowApp?: (target: { cwd: string; args: string[] }) => boolean; unattended?: Unattended; ownBrowser?: boolean; onStarted?: (runId: string) => void } = {},
   ): Promise<string> {
     if (this.busy) throw new Error(t('すでに実行中です'));
     if (cases.length === 0) throw new Error(t('実行するテストケースがありません'));
@@ -447,25 +462,22 @@ export class RunController {
     // 確かめた判定はこの読み取りの値に対して行う（確かめた後に読み直した未確認の値を、確認済みとして渡さない）
     if (config.target?.kind === 'electron' && opts.allowApp && !opts.allowApp(config.target)) throw new Error(t('このアプリの起動を確かめていません。一度、手で実行してください'));
     const caseIds = cases.map((c) => c.caseId);
-    // ランナーの場所。開発起動ではブラウザ本体の確認（dev-browsers.ts）が終わるまで待つ。待つ間に別の実行が始まったら断る
-    const entry = await this.runner.entry();
-    if (this.busy) throw new Error(t('すでに実行中です'));
-    // 接続を使うテスト先は、始める前に中継口を開く。開けなければテストの失敗にせず、理由を言って断る
+    this.preparing = true;
+    this.cancelled = false;
+    let entry: string;
     let net: NetRelay | undefined;
-    if (config.net) {
-      try {
-        if (!this.openNet) throw new Error(t('この echo では接続を使えません'));
-        net = await this.openNet(config.net);
-      } catch (e) {
-        throw new Error(t('接続を使えないので、テストを始めません: {error}', { error: e instanceof Error ? e.message : String(e) }));
-      }
-      // 開いている間に別の実行が始まった
-      if (this.busy) throw new Error(t('すでに実行中です'));
+    try {
+      // ランナーの場所。開発起動ではブラウザ本体の確認（dev-browsers.ts）が終わるまで待つ
+      entry = await this.runner.entry();
+      if (!this.cancelled && config.net) net = await this.openNetFor(config.net);
+      if (this.cancelled) throw new Error(t('始める前に中止しました'));
+    } finally {
+      // ここから runId を置くまでは待たないので、間に別の実行は入らない
+      this.preparing = false;
     }
     this.net = net;
 
     const runId = newRunId();
-    this.cancelled = false;
     this.diagnosisAbort = new AbortController();
     // 実行の頭で確かめた起動内容。各ランナーが読み直す project.yaml と食い違えば止める
     this.startTarget = config.target ? JSON.stringify(config.target) : undefined;
@@ -489,6 +501,7 @@ export class RunController {
     this.currentRunId = runId;
     try {
       this.emit({ type: 'queue:start', runId, caseIds, projectRoot: ws.root });
+      opts.onStarted?.(runId);
       this.syncAwake();
       // 対象を起こしてからテストを始める（検証環境のコールドスタート対策）。
       // 起動待ちを最初のケースの goto に食わせない。失敗しても実行は続ける。
@@ -658,6 +671,16 @@ export class RunController {
       newlyFailed: newlyFailedCases(previous, manifest),
     });
     return runId;
+  }
+
+  /** 接続を使うテスト先は、始める前に中継口を開く。開けなければテストの失敗にせず、理由を言って断る */
+  private async openNetFor(name: string): Promise<NetRelay> {
+    try {
+      if (!this.openNet) throw new Error(t('この echo では接続を使えません'));
+      return await this.openNet(name);
+    } catch (e) {
+      throw new Error(t('接続を使えないので、テストを始めません: {error}', { error: e instanceof Error ? e.message : String(e) }));
+    }
   }
 
   /**

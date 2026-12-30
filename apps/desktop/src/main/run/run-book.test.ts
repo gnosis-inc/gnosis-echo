@@ -13,7 +13,7 @@ test('裏の実行の知らせは画面へ送らない印を返し、終われ�
 
   book.beginBackground('/b');
   assert.equal(book.note(start('bg', '/b')), true);
-  assert.equal(book.backgroundRunId, 'bg');
+  assert.equal(book.running?.runId, 'bg');
   assert.equal(book.backgroundRoot, '/b');
   assert.deepEqual(book.running && { root: book.running.projectRoot, background: book.running.background }, { root: '/b', background: true });
   assert.equal(book.note({ type: 'run:skipped', caseId: 'login', reason: '裏の実行なので飛ばしました' }), true);
