@@ -260,8 +260,11 @@ test('gitCreateIssue: ログインが無いときの作成画面には、写し�
     assert.match(withShot.reason, /設定 → 接続/);
     assert.equal(bodyOf(withShot), '本文\n\n（ここに画面の写しを貼り付けてください）');
     assert.equal(bodyOf(await gitCreateIssue(dir, { title: '題', body: '本文' }, f, f)), '本文');
-    // 本文が URL に入り切らなくても、貼る場所は残る
-    assert.equal(bodyOf(await gitCreateIssue(dir, { title: '題', body: 'あ'.repeat(3000), image }, f, f)), '（ここに画面の写しを貼り付けてください）');
+    // 本文が URL に入り切らなくても、入る所までの本文と貼る場所が残る
+    const long = await gitCreateIssue(dir, { title: '題', body: 'あ'.repeat(3000), image }, f, f);
+    assert.ok(long.url.length <= 7000);
+    assert.match(bodyOf(long), /^あ{100,}\n\n（入り切らないため、ここから先を省きました）\n\n（ここに画面の写しを貼り付けてください）$/);
+    assert.equal(long.fullBody, `${'あ'.repeat(3000)}\n\n（ここに画面の写しを貼り付けてください）`);
     assert.equal(calls.length, 0);
   });
 });

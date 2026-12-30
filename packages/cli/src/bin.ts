@@ -4569,10 +4569,11 @@ async function cmdGit(project: Project, positional: string[], flags: Record<stri
       const fields = { assignees: flagList(argv, 'assignee'), labels: flagList(argv, 'label'), milestone: flagString(flags, 'milestone'), type: flagString(flags, 'type') };
       const r = await gitCreateIssue(project.root, { title, body: flagString(flags, 'body') ?? '', fields });
       if (r.state === 'manual') process.exitCode = 1;
-      if (asJson) return json({ state: r.state, url: r.url, ...(r.number ? { number: r.number } : {}), ...(r.reason ? { reason: r.reason } : {}), ...(r.masked ? { masked: r.masked } : {}), ...(r.dropped ? { dropped: r.dropped } : {}) });
+      if (asJson) return json({ state: r.state, url: r.url, ...(r.number ? { number: r.number } : {}), ...(r.reason ? { reason: r.reason } : {}), ...(r.masked ? { masked: r.masked } : {}), ...(r.dropped ? { dropped: r.dropped } : {}), ...(r.fullBody ? { bodyCut: true } : {}) });
       if (r.state === 'manual') {
         out(t('Issue を作れませんでした: {reason}', { reason: r.reason ?? '' }));
         if (r.url) out(t('Issue を作る画面: {url}', { url: r.url }));
+        if (r.fullBody) out(t('本文は長いので、作る画面では一部を省きました'));
         return;
       }
       out(`${t('Issue を作りました')}: ${r.url}`);
