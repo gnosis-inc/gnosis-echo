@@ -7,6 +7,8 @@ export default {
   '検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです': 'I will only test services I manage or am authorized to test',
   同意して始める: 'Agree and Start',
   '同意しない（終了）': 'Decline (Quit)',
+  // Onboarding: GitHub・GitLab の接続
+  'GitHub・GitLab の接続（任意）': 'Connect GitHub and GitLab (optional)',
   // Onboarding: 利用状況の送信
   利用状況の送信: 'Usage Data',
   送るもの: 'What we send',

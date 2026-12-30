@@ -415,7 +415,8 @@ gnosis-echo connect set gdrive --file sa.json     # Google ドライブのサー
 gnosis-echo connect test notion                   # 実際に API を叩いて確認
 ```
 
-- アプリの「設定 → 接続」と同じ置き場（OS のキーチェーン）。トークンは引数に書かず `--stdin` / `--file` で渡す
+- GitHub は `gh`、GitLab は `glab` でログイン済みなら、トークンを保存しなくても接続済みになる（保存したトークンが優先）
+- アプリの初回起動の画面・「設定 → 接続」と同じ置き場（OS のキーチェーン）。トークンは引数に書かず `--stdin` / `--file` で渡す
 
 ### look / login
 

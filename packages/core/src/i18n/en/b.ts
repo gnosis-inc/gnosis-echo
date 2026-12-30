@@ -65,6 +65,7 @@ export default {
   'アクセストークンが返りませんでした': 'No access token was returned',
   '未接続です。{hint}': 'Not connected. {hint}',
   'GitHub に {login} として接続できました（{via}）': 'Connected to GitHub as {login} ({via})',
+  'glab CLI のログインで GitLab に接続できました（{hosts}）': 'Connected to GitLab with your glab CLI sign-in ({hosts})',
   'GitLab に {user} として接続できました': 'Connected to GitLab as {user}',
   'Notion に「{name}」として接続できました。読みたいページに Integration を招待するのを忘れずに': 'Connected to Notion as "{name}". Remember to invite the integration to the pages you want to read',
   'サービスアカウント': 'service account',

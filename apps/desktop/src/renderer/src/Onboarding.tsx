@@ -3,12 +3,13 @@ import type { OnboardingView } from '../../main/app/onboarding';
 import termsSrc from '../../../../../packages/core/legal/terms.ja.md?raw';
 import privacySrc from '../../../../../packages/core/legal/privacy.ja.md?raw';
 import { CrashDisclosure, TelemetryDisclosure } from './TelemetryDisclosure';
+import { ServiceConnections, type ConnectionStatus } from './ServiceConnections';
 import { parseLegalDoc, type LegalBlock, type LegalItem } from './lib/legal-doc';
 import './onboarding.css';
 import { t } from './lib/i18n';
 
 /**
- * 初回起動: 規約と宣誓（必須）と利用状況送信（任意）を同じ画面で選び、お試しへ。
+ * 初回起動: 規約と宣誓（必須）と、GitHub・GitLab の接続・利用状況送信（任意）を同じ画面で済ませ、お試しへ。
  * 推奨設定は main が PC を見て黙って入れ、AI の接続は初めて AI を使うときに聞く。
  * 全画面の専用画面（モーダルにしない）。状態は main（userData/onboarding.json）が持つので、途中で閉じても続きから出る。
  */
@@ -98,6 +99,7 @@ function TermsStep({ index, total, askTelemetry, onNext }: { index: number; tota
           {t('検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです')}
         </label>
       </div>
+      <RepoConnections disabled={!agreed || !pledge} />
       {askTelemetry && (
         <section>
           <label>
@@ -140,6 +142,28 @@ function TermsStep({ index, total, askTelemetry, onNext }: { index: number; tota
         <button onClick={() => void window.echo.declineTerms()}>{t('同意しない（終了）')}</button>
       </div>
     </>
+  );
+}
+
+/**
+ * GitHub・GitLab をここでつないでおく（任意。設定 → 接続と同じ行・同じ置き場）。gh・glab でログイン済みなら最初から接続済みと出る。
+ * 規約に同意する前にトークンを保存しないよう、2 つのチェックが入るまでは押せない
+ */
+function RepoConnections({ disabled }: { disabled: boolean }) {
+  const [list, setList] = useState<ConnectionStatus[] | null>(null);
+  useEffect(() => {
+    void window.echo.connectionsStatus().then(
+      (v) => setList(v as ConnectionStatus[]),
+      () => setList([]),
+    );
+  }, []);
+  // 読めないときは出さない（始めるのを止めない。設定からつなげる）
+  if (list?.length === 0) return null;
+  return (
+    <fieldset className="onb-connect" disabled={disabled}>
+      <legend className="onb-q">{t('GitHub・GitLab の接続（任意）')}</legend>
+      {list ? <ServiceConnections only={['github', 'gitlab']} flash={(_id, base) => ({ className: base })} list={list} onChange={setList} /> : <div className="add-wait">{t('読み込み中…')}</div>}
+    </fieldset>
   );
 }
 

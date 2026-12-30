@@ -156,7 +156,7 @@ export function RepoImportScreen({
         ) : !list.connected || unread ? (
           <ServiceConnections
             key={service}
-            only={service}
+            only={[service]}
             flash={(_id, base) => ({ className: base })}
             list={connections}
             onChange={(next) => {
