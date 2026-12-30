@@ -54,6 +54,10 @@ nodes:
           role: heading
           name: 外部サービス
         - action: expectVisible
+          describe: GitHub は、押すだけでログインできるボタンが出ている
+          role: button
+          name: GitHub でログイン
+        - action: expectVisible
           describe: サービスアカウントを入れる欄が開いている
           role: textbox
           name: サービスアカウント

@@ -59,9 +59,13 @@ test('やめたら、待っている間でもトークンの問い合わせ中�
   await assert.rejects(run(), GithubAuthCancelled);
 });
 
-test('Client ID が無い版では始めない。ログインのトークンは頭で見分ける', async () => {
-  process.env.ECHO_GITHUB_CLIENT_ID = '';
-  if (githubClientId() === null) await assert.rejects(signInGithub({ show: () => {} }), /この版では使えません/);
+test('環境変数が無くても、組み込みの Client ID でログインできる。環境変数があればそちらを使う', () => {
+  assert.equal(githubClientId(), 'cid');
+  delete process.env.ECHO_GITHUB_CLIENT_ID;
+  assert.match(githubClientId() ?? '', /^Ov23li\w{14}$/);
+});
+
+test('ログインのトークンは頭で見分ける', () => {
   assert.equal(isGithubLoginToken('gho_x'), true);
   assert.equal(isGithubLoginToken('ghp_x'), false);
 });
