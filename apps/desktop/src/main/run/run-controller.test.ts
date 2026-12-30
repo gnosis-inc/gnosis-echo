@@ -7,7 +7,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Project } from '@gnosis-echo/core';
-import { RunController, type ControllerEvent, type RunCase } from './run-controller.ts';
+import { RunBook } from './run-book.ts';
+import { RunController, untilStarted, type ControllerEvent, type RunCase } from './run-controller.ts';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testdata', 'fake-runner.mjs');
 
@@ -624,4 +625,82 @@ test('裏の実行（開いていないテスト先 #1196）は echo のタブ�
   fs.writeFileSync(logFile, '');
   await c.start(ws, [ready]).catch(() => undefined);
   assert.equal(tabs, 1);
+});
+
+test('始まったら、終わりを待たずに runId を返す（#1694）', async (t) => {
+  const { server, ws, logFile } = await setup();
+  t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
+  const events: ControllerEvent[] = [];
+  const c = new RunController((e) => events.push(e), loginStub, () => 0, undefined, () => 1,
+    { entry: async () => fake, env: () => ({ FAKE_LOG: logFile }) });
+  const run = await untilStarted((onStarted) => c.start(ws, [runCase('wait-user-a')], { onStarted }));
+  assert.equal(run.runId, c.runId);
+  assert.ok(events.some((e) => e.type === 'queue:start' && e.runId === run.runId));
+  assert.equal(events.some((e) => e.type === 'queue:end'), false, '終わる前に返る');
+  c.cancel();
+  assert.equal(await run.finished, run.runId);
+});
+
+test('準備中も実行中として扱い、別の実行を割り込ませない（#1694）', async (t) => {
+  const { server, ws, logFile } = await setup();
+  t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
+  let ready!: (entry: string) => void;
+  const c = new RunController(() => undefined, loginStub, () => 0, undefined, () => 1,
+    { entry: () => new Promise<string>((r) => { ready = r; }), env: () => ({ FAKE_LOG: logFile }) });
+  const first = untilStarted((onStarted) => c.start(ws, [runCase('ok')], { onStarted }));
+  assert.equal(c.busy, true);
+  assert.equal(c.runId, undefined);
+  await assert.rejects(c.start(ws, [runCase('other')]), /すでに実行中です/);
+  assert.equal(c.busy, true, '断られた頼みが、先の実行の印を外さない');
+  ready(fake);
+  await (await first).finished;
+  assert.deepEqual(ws.listRuns().map((r) => r.cases.map((x) => x.caseId)), [['ok']]);
+  assert.equal(c.busy, false);
+});
+
+test('準備で断られた・準備中に中止したら、始めずに理由を返し、後の実行を塞がない（#1694）', async (t) => {
+  const { server, ws, logFile } = await setup();
+  t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
+  const events: ControllerEvent[] = [];
+  let entry = async (): Promise<string> => { throw new Error('no runner'); };
+  const c = new RunController((e) => events.push(e), loginStub, () => 0, undefined, () => 1,
+    { entry: () => entry(), env: () => ({ FAKE_LOG: logFile }) });
+  const begin = () => untilStarted((onStarted) => c.start(ws, [runCase('ok')], { onStarted }));
+  await assert.rejects(begin(), /no runner/);
+  assert.equal(c.busy, false);
+  entry = async () => fake;
+  const cancelled = begin();
+  c.cancel();
+  await assert.rejects(cancelled, /始める前に中止しました/);
+  assert.equal(c.busy, false);
+  assert.equal(events.some((e) => e.type === 'queue:start'), false);
+  // 中止の印は次の実行に残らない
+  await (await begin()).finished;
+  assert.deepEqual(ws.listRuns()[0].cases, [{ caseId: 'ok', status: 'passed' }]);
+});
+
+test('裏の実行の知らせは、準備を待ってから始まっても、最後まで画面へ送らない（#1694）', async (t) => {
+  const { server, ws, logFile } = await setup();
+  t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
+  const book = new RunBook();
+  const shown: string[] = [];
+  let entry = async (): Promise<string> => fake;
+  const c = new RunController((e) => { if (!book.note(e)) shown.push(e.type); }, loginStub, () => 0, undefined, () => 1,
+    { entry: () => entry(), env: () => ({ FAKE_LOG: logFile }) });
+  const begin = () => untilStarted((onStarted) => book.inBackground(ws.root, onStarted, (started) => c.start(ws, [runCase('fail-a')], { onStarted: started })));
+  const pending = begin();
+  assert.equal(book.backgroundRoot, ws.root, '準備中も裏の実行');
+  const run = await pending;
+  assert.equal(book.running?.background, true);
+  await run.finished;
+  assert.equal(shown.length, 0, shown.join(','));
+  assert.equal(book.finished[0]?.failed, 1);
+  assert.equal(book.backgroundRoot, null, '終わったら印を外す');
+  entry = async () => { throw new Error('no runner'); };
+  await assert.rejects(begin(), /no runner/);
+  assert.equal(book.backgroundRoot, null, '断られても印を残さない');
+  // 画面の実行の知らせは今までどおり画面へ
+  entry = async () => fake;
+  await c.start(ws, [runCase('ok')]);
+  assert.ok(shown.includes('queue:end'));
 });

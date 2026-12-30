@@ -23,14 +23,27 @@ export class RunBook {
     if (runId === undefined || this.bg?.runId === runId) this.bg = null;
   }
 
+  /**
+   * begin の実行を裏の回として走らせる。印は、準備を待っている間も含めて終わりまで残す。
+   * 始める前に断られた・queue:end が来ないまま終わった（途中の例外）ときも外す
+   */
+  inBackground(root: string, onStarted: (runId: string) => void, begin: (onStarted: (runId: string) => void) => Promise<string>): Promise<string> {
+    this.beginBackground(root);
+    let runId: string | undefined;
+    try {
+      return begin((id) => {
+        runId = id;
+        onStarted(id);
+      }).finally(() => this.endBackground(runId));
+    } catch (e) {
+      this.endBackground();
+      throw e;
+    }
+  }
+
   /** 裏で走らせている（始めようとしている）テスト先。無ければ null */
   get backgroundRoot(): string | null {
     return this.bg?.root ?? null;
-  }
-
-  /** 裏の回に結んだ runId（queue:start の前は undefined） */
-  get backgroundRunId(): string | undefined {
-    return this.bg?.runId;
   }
 
   /** 実行の知らせを帳面に付ける。裏の回の知らせなら true（画面・AI の欄・OS の通知へは送らない） */

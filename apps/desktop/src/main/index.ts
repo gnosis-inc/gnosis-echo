@@ -278,7 +278,7 @@ import {
 import { RunBook } from './run/run-book';
 import { detemplate, fixSeedForTest } from './jobs/fix-seed';
 import { linkTargetOf } from './run/link-target';
-import { RunController, type ControllerEvent, type RunCase, type RunTabProvider } from './run/run-controller';
+import { RunController, untilStarted, type ControllerEvent, type RunCase, type RunTabProvider } from './run/run-controller';
 import { isTabBridgeEvent, tabBridge } from './run/tab-bridge';
 import { judgeProgress } from '@gnosis-echo/ai';
 import { judgeCheck } from '@gnosis-echo/ai';
@@ -2112,6 +2112,7 @@ function startRun(
   trigger: RunTrigger = 'manual',
   review = false,
   background = false,
+  onStarted?: (runId: string) => void,
 ): Promise<string> {
   if (!review && observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
   if (controller.busy) throw new Error(runBook.backgroundRoot ? runningRefusal() : t('すでに実行中です'));
@@ -2128,6 +2129,7 @@ function startRun(
       ...(label ? { label } : {}),
       allowApp: (target) => appLaunchConfirmed(app.getPath('userData'), project.root, target),
       ...(background ? { unattended: 'background' as const, ownBrowser: true } : {}),
+      ...(onStarted ? { onStarted } : {}),
     })
     .finally(() => {
       if (review) reviewTestsRunning = false;
@@ -2151,25 +2153,14 @@ function runningRefusal(): string {
  * 人がいない前提（ログインは頼まずに飛ばし、画面での操作待ちは待たずに失敗）で、echo のタブを借りず自前の見えないブラウザで走る。
  * 始められなければ理由を throw する（app run がそのまま返す）
  */
-function startBackgroundRun(project: Project, mode: RunMode, caseId?: string | string[]): Promise<string> {
+function startBackgroundRun(project: Project, mode: RunMode, caseId: string | string[] | undefined, onStarted: (runId: string) => void): Promise<string> {
   if (chats.busyIn(project.root)) throw new Error(t('AI が考えている最中は実行できません。少し待ってから実行してください'));
   const config = project.readConfig();
   requireRunnable(config);
   // 裏では人に聞けない。確かめたことのない起動内容なら走らせない
   if (config.target.kind === 'electron' && !appLaunchConfirmed(app.getPath('userData'), project.root, config.target)) throw new Error(t('このアプリの起動を確かめていません。一度、手で実行してください'));
   const cases = casesFor(project, mode, caseId);
-  runBook.beginBackground(project.root);
-  try {
-    const started = startRun(project, mode, caseId, cases, [], 'cli', false, true);
-    // queue:start は start の中で同期に出る。runId が結ばれていなければ、始める前に断られた
-    const runId = runBook.backgroundRunId;
-    if (!runId) runBook.endBackground();
-    // queue:end が来ないまま終わった（途中の例外）ときの後始末
-    return started.finally(() => runId && runBook.endBackground(runId));
-  } catch (e) {
-    runBook.endBackground();
-    throw e;
-  }
+  return runBook.inBackground(project.root, onStarted, (started) => startRun(project, mode, caseId, cases, [], 'cli', false, true, started));
 }
 
 let appLaunchAsking = false;
@@ -2320,7 +2311,7 @@ async function prepareAppWindow(): Promise<ReturnType<AppWindows['state']>> {
 }
 
 /** 人（画面・CLI）が始める実行。trigger は記録に残すきっかけ（画面は manual、動いているアプリに頼む app run は cli） */
-function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: RunTrigger = 'manual'): Promise<string> {
+function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: RunTrigger = 'manual', onStarted?: (runId: string) => void): Promise<string> {
   const project = currentProject();
   if (!project) throw new Error(t('テスト先を開いていません'));
   // 別のテスト先で考えている会話は、このテスト先のタブに触らない（切り替えたら断る）ので止めない
@@ -2335,7 +2326,7 @@ function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: Ru
     track('run_started', { mode: runMode, tests: toCountBucket(cases.length) });
     // ログインの有無はここでは見ない。必要になった時点（保存が無い・切れている）で
     // 実行を対応待ちにしてログインを頼み、保存した状態で続ける。
-    return startRun(project, mode, caseId, cases, [], trigger);
+    return startRun(project, mode, caseId, cases, [], trigger, false, false, onStarted);
   };
   if (config.target.kind !== 'electron' || appLaunchConfirmed(app.getPath('userData'), project.root, config.target)) return go();
   return confirmAppLaunch(project.root, config.target).then(() => {
@@ -2407,7 +2398,7 @@ function startScheduledRun(s: Schedule): Promise<void> {
         ? t('テスト {n} 件', { n: target.run.length })
         : t('ぜんぶ');
   win?.webContents.send('run:event', { type: 'log', message: t('時刻のきっかけ（{cron}）を始めます: {what}', { cron: s.cron, what }) });
-  // startRun は queue:start を同期に出すので、呼ぶ前に結び先を置いておく（始められなければ外す）
+  // queue:start は準備を待ってから出る。結び先は呼ぶ前に置き、始められなければ下の finally で外す（準備中も busy なので、別の回とは結ばれない）
   const pending = { scheduleId: s.id };
   scheduledRun = pending;
   try {
@@ -2904,7 +2895,7 @@ function requireConfirmedOrigin(url: string | null | undefined): void {
   if (url && !onboarding.originConfirmed(url)) throw new Error(ORIGIN_NOT_CONFIRMED);
 }
 
-/** 直前に run:start IPC で頼まれた実行の種類。queue:start は controller.start の中で同期的に流れる。 */
+/** 直前に run:start IPC で頼まれた実行の種類。準備中も busy なので、次の queue:start はこの実行のもの。 */
 let nextRunMode: 'all' | 'one' = 'all';
 
 /**
@@ -4873,22 +4864,18 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     // 始められないとき（テストが無い・ログイン用のブラウザが開いている等）はここで断る。始まったら終わりを待たずに返す。
     // 外から始めた回だと分かるよう、記録の trigger は cli（履歴に「コマンドライン」と出る）
     const pick = mode === 'set' ? ids : mode === 'one' ? ids[0] : undefined;
-    const started = background ? startBackgroundRun(target, mode, pick) : startRunByPerson(mode, pick, 'cli');
-    const runId = controller.runId;
-    if (!runId) {
-      // queue:start が出ていない = 始める前に断られた。理由を返す（黙って --wait を空振りさせない）
-      try {
-        await started;
-      } catch (e) {
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
-      }
+    let run: Awaited<ReturnType<typeof untilStarted>>;
+    try {
+      run = await untilStarted((onStarted) => (background ? startBackgroundRun(target, mode, pick, onStarted) : startRunByPerson(mode, pick, 'cli', onStarted)));
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    started.catch((e: unknown) => {
+    run.finished.catch((e: unknown) => {
       const message = e instanceof Error ? e.message : String(e);
       if (background) sessionLog(`background run failed: ${message}`);
       else win?.webContents.send('run:event', { type: 'log', message });
     });
-    return { ok: true, op: 'run', runId: runId ?? null, projectRoot: target.root, background };
+    return { ok: true, op: 'run', runId: run.runId, projectRoot: target.root, background };
   }
   if (req.op === 'run-continue' || req.op === 'run-input' || req.op === 'run-cancel') {
     if (!controller.busy) return { ok: false, error: t('実行していません') };
@@ -5296,11 +5283,11 @@ function registerIpc(): void {
         const required = cases.map(({ caseId, testId }) => ({ caseId, testId }));
         let runId = '';
         if (cases.length) {
-          const running = startRun(p, 'set', runnable.map((test) => test.id), cases, [], 'manual', true);
-          // start() allocates the ID before its first await. Persist it while the tests are running.
-          try { if (controller.runId) started({ runId: controller.runId, testIds: ids, cases: required }); }
-          catch (e) { controller.cancel(); await running.catch(() => {}); throw e; }
-          runId = await running;
+          const running = await untilStarted((onStarted) => startRun(p, 'set', runnable.map((test) => test.id), cases, [], 'manual', true, false, onStarted));
+          // Persist the execution ID as soon as the run starts, while the tests are still running.
+          try { started({ runId: running.runId, testIds: ids, cases: required }); }
+          catch (e) { controller.cancel(); await running.finished.catch(() => {}); throw e; }
+          runId = await running.finished;
         }
         return reviewTestResults(p, known, { runId, testIds: ids, cases: required });
       },
