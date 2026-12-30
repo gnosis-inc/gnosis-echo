@@ -258,6 +258,7 @@ export class SessionPane {
       onDevTools: this.deps.onDevTools,
       sharedLogins: this.deps.sharedLogins,
       loginsFor: this.deps.loginsFor,
+      onAccountsChanged: this.deps.onAccountsChanged,
       onVisit: this.deps.onVisit,
       onTitle: this.deps.onTitle,
       onFavicon: this.deps.onFavicon,

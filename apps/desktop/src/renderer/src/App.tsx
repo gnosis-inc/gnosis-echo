@@ -3419,12 +3419,15 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     const offPane = window.echo.onBrowserPane((pb) => setPaneB(pb));
     const offMode = window.echo.onBrowserMode((m) => onBrowserSignal(m, { browser: () => switchMode('browser'), tests: () => showTests(null) }));
     const offNotice = window.echo.onBrowserNotice((m) => setLoginNotice(m));
+    // ブラウザでログインが保存された: 「認証」のアカウントの行を読み直す（読み直さないと「実行時にログイン」のまま残る）
+    const offAccounts = window.echo.onAccountsChanged(() => void window.echo.getSession().then((list) => setAccounts(list as AccountInfo[])).catch(() => undefined));
     return () => {
       offState();
       offHistory();
       offPane();
       offMode();
       offNotice();
+      offAccounts();
     };
   }, []);
   useEffect(() => {

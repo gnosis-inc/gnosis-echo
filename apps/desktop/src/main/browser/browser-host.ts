@@ -172,7 +172,7 @@ import { t } from '../i18n.ts';
 import { netRelay } from './net-relays.ts';
 import { isHumanOnlyTab, noteNavigation } from './human-only-tabs.ts';
 import { SharedLogins } from './shared-logins.ts';
-import { humanLoggedOut, typedLoginGoesTo, type LoginRef } from './browser-login.ts';
+import { humanLoggedOut, otherHostLoginUrl, typedLoginGoesTo, type LoginRef } from './browser-login.ts';
 import { codeRefOfPath, resolveUploadRef } from '../code/code-runs.ts';
 import { addUnderOverViews } from '../app/over-views.ts';
 import { movesWithTarget } from './target-url.ts';
@@ -380,6 +380,8 @@ export type BrowserHostDeps = {
   onStep?: (step: Step, host: BrowserHost, tabId: string) => void;
   /** files/・受け取ったファイル・シークレットが増えた（右タブ「テストの材料」を読み直す） */
   onFilesChanged?: () => void;
+  /** アカウントのログインを保存した（アカウントの一覧の「自動ログイン」「保存済み」を読み直す） */
+  onAccountsChanged?: () => void;
   /** ページを開いた・その題が分かった（URL 欄の予測の元） */
   onVisit?: (url: string) => void;
   onTitle?: (url: string, title: string) => void;
@@ -4204,7 +4206,10 @@ export class BrowserHost {
     }
     const pending = this.pendingLogin && Date.now() - this.pendingLogin.at < PENDING_LOGIN_MS ? this.pendingLogin : null;
     // 共通のセッションは対象が 1 つでないので、ログインを送ったサイト（入れたあとはいまのページ）宛ての Cookie を見る
-    if (!hasAuthStateFor(state, args.common ? (pending?.cred.loginUrl ?? wc.getURL()) : args.baseUrl)) return;
+    const authed = args.common
+      ? hasAuthStateFor(state, pending?.cred.loginUrl ?? wc.getURL())
+      : hasAuthStateFor(state, args.baseUrl) || (!w && this.loggedInElsewhere(args, state, wc.getURL(), pending?.cred.loginUrl));
+    if (!authed) return;
     // コードの入力待ち: コードの欄を見てから消えた、または渡したときからログインの印が変わったときだけ「できた」と見る
     // （パスワードを送った直後の途中の画面で、途中の Cookie があるだけでは待ちを消さない）
     if (at) {
@@ -4256,6 +4261,15 @@ export class BrowserHost {
     w.resolve({ saved: true });
   }
 
+  /** テスト先の URL と違うホストで、人が送った・echo が入れたログインが通ったか（otherHostLoginUrl） */
+  private loggedInElsewhere(args: BrowserOpenArgs, state: StorageState, pageUrl: string, sentUrl: string | undefined): boolean {
+    const sp = loginStorageOf(args);
+    const saved = sp ? readSavedLogin(sp) : null;
+    const loginUrl = sentUrl ?? (this.autoLogin === 'running' ? saved?.loginUrl : undefined);
+    const site = otherHostLoginUrl({ loginUrl, pageUrl, savedOrigin: saved?.origin });
+    return site !== null && hasAuthStateFor(state, site);
+  }
+
   /**
    * 人が送ってログインできたログインを保存する。テスト先のアカウント（新しいアカウントは一時の置き場の隣）はそのまま保存し、
    * 共通のセッションは保存しているものと違うときだけ「保存しますか」を出す（Chrome と同じ）。置き場の無いセッションは保存しない
@@ -4276,7 +4290,10 @@ export class BrowserHost {
         if (to === 'unknown') return;
       }
       const sp = loginStorageOf(args);
-      if (sp && saveLogin(sp, pending.cred)) this.deps.log(t('ログインを保存しました（{host}。次から自動でログインします）', { host: hostOf(pending.cred.origin) }));
+      if (sp && saveLogin(sp, pending.cred)) {
+        this.deps.log(t('ログインを保存しました（{host}。次から自動でログインします）', { host: hostOf(pending.cred.origin) }));
+        this.deps.onAccountsChanged?.();
+      }
     } catch (e) {
       this.deps.log(t('ログインを保存できませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
     }

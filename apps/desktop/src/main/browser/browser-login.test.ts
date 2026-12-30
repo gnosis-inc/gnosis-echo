@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { humanLoggedOut, LoginTurns, typedLoginGoesTo, waitLoggedIn, type LoginProgress } from './browser-login.ts';
+import { humanLoggedOut, LoginTurns, otherHostLoginUrl, typedLoginGoesTo, waitLoggedIn, type LoginProgress } from './browser-login.ts';
 
 test('人がログアウトした: ログインできた後に、人の操作でログイン画面へ戻ったときだけ', () => {
   assert.equal(humanLoggedOut({ loggedInAt: 1000, humanAt: 50_000 }, 52_000), true);
@@ -67,4 +67,15 @@ test('同じアカウントのログインは 1 つずつ。1 度入れなかっ
   assert.equal(await turns.run('/a', 't2', open('6', true)), null);
   now += 31 * 60_000;
   assert.equal(await turns.run('/a', 't2', open('7', true)), '7');
+});
+
+test('テスト先と違うホストでのログイン: 送ったサイトにそのまま居るときだけ、そのサイトで見る', () => {
+  const loginUrl = 'https://app.example.test/login';
+  assert.equal(otherHostLoginUrl({ loginUrl, pageUrl: 'https://app.example.test/home' }), loginUrl);
+  assert.equal(otherHostLoginUrl({ loginUrl, pageUrl: 'https://app.example.test/home', savedOrigin: 'https://app.example.test' }), loginUrl);
+  // 別のサイトのログインから戻る途中・別のサイトのログインを保存済み・何も送っていない
+  assert.equal(otherHostLoginUrl({ loginUrl: 'https://id.example.test/login', pageUrl: 'https://app.example.test/home' }), null);
+  assert.equal(otherHostLoginUrl({ loginUrl, pageUrl: 'https://app.example.test/home', savedOrigin: 'https://other.example.test' }), null);
+  assert.equal(otherHostLoginUrl({ pageUrl: 'https://app.example.test/home' }), null);
+  assert.equal(otherHostLoginUrl({ loginUrl: 'about:blank', pageUrl: 'about:blank' }), null);
 });
