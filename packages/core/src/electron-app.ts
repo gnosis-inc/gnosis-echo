@@ -42,6 +42,15 @@ export function appEnv(home: string, from: NodeJS.ProcessEnv = process.env, sess
   };
 }
 
+/**
+ * HOME を分けて起動するアプリに足す引数。macOS は HOME の下にログインキーチェーンを探すので、分けた HOME では見つからず、
+ * Chromium がクッキーの鍵を作るところで「キーチェーンが見つかりません」の窓が起動のたびに出て止まる。
+ * 本物のキーチェーンにも触らせたくないので、Chromium の仮のキーチェーンを使わせる
+ */
+export function appKeychainArgs(platform: NodeJS.Platform = process.platform): string[] {
+  return platform === 'darwin' ? ['--use-mock-keychain'] : [];
+}
+
 /** 起動してよい範囲（準備のコマンドを流す場所でもある）: リポジトリ（無ければプロジェクト）のフォルダ。比べるパスは native でそろえる（Windows の短い名前 RUNNER~1 は git が返す長い名前と一致しない） */
 export function launchRoot(projectRoot: string): string {
   const root = fs.realpathSync.native(projectRoot);

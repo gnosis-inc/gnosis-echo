@@ -32,3 +32,12 @@ export function configureAppName(
   else if (env.GNOSIS_ECHO_USER_DATA) app.setPath('userData', env.GNOSIS_ECHO_USER_DATA);
   else app.setPath('userData', devUserDataDir(userData, app.getAppPath?.() ?? process.cwd()));
 }
+
+/**
+ * 開発起動で、mac の HOME が差し替えられているか（試験・測定・エージェントのスクリプトが使い捨ての HOME で起こしたとき）。
+ * そこにはログインキーチェーンが無く、Chromium がクッキーの鍵（gnosis-echo-dev Key）を作るところで
+ * 「キーチェーンが見つかりません」の窓が人の画面に出て止まる。真なら Chromium の仮のキーチェーンを使う。
+ */
+export function needsMockKeychain(isPackaged: boolean, platform: NodeJS.Platform, home: string, accountHome: string): boolean {
+  return !isPackaged && platform === 'darwin' && path.resolve(home) !== path.resolve(accountHome);
+}

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { appEnv, checkAppBuild, launchRoot, resolveAppCwd, resolveElectronBin, type ProjectTarget } from '@gnosis-echo/core';
+import { appEnv, appKeychainArgs, checkAppBuild, launchRoot, resolveAppCwd, resolveElectronBin, type ProjectTarget } from '@gnosis-echo/core';
 import type { KeyCrypt } from '@gnosis-echo/ai';
 import { t } from '../i18n.ts';
 import { APP_HOOK_SOURCE, AppHookLink } from './app-hook.ts';
@@ -288,9 +288,7 @@ export class AppWindows {
       const env = { ...appEnv(home, process.env, this.sessionKey(dir)), GNOSIS_ECHO_APP_HOOK: `${hookPort}:${link.token}` };
       // 残すデータの置き場・つなぐ口は最後に置く（同じ引数が args にあっても、後ろが効く）。
       // 見えない窓でも描き続けるよう、隠れた窓の間引きを切る
-      // macOS は HOME を分けるとログインキーチェーンが見つからず、Chromium がクッキーの鍵を作るところで確かめの画面を待って止まる。
-      // 本物のキーチェーンにも触らせたくないので、Chromium の仮のキーチェーンを使わせる
-      const args = ['-r', hook, ...target.args, `--user-data-dir=${userData}`, '--remote-debugging-port=0', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : [])];
+      const args = ['-r', hook, ...target.args, `--user-data-dir=${userData}`, '--remote-debugging-port=0', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...appKeychainArgs()];
       const child = spawn(bin, args, { cwd, env, stdio: 'ignore' });
       await new Promise<void>((resolve, reject) => {
         child.once('spawn', () => resolve());

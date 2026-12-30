@@ -409,7 +409,7 @@ import releaseIcon from '../../build/icon.png?asset';
 import releaseMacIcon from '../../build/icon-mac.png?asset';
 import devIcon from '../../build/dev/icon.png?asset';
 import devMacIcon from '../../build/dev/icon-mac.png?asset';
-import { appDisplayName, configureAppName } from './app/app-name';
+import { appDisplayName, configureAppName, needsMockKeychain } from './app/app-name';
 import { repairShortcuts, shortcutPaths, WINDOWS_APP_ID } from './app/windows-shortcuts';
 import { runCode, sweepCodeRuns } from './code/code-runs';
 
@@ -417,6 +417,8 @@ import { runCode, sweepCodeRuns } from './code/code-runs';
 const appIcon = app.isPackaged ? releaseIcon : devIcon;
 const macIcon = app.isPackaged ? releaseMacIcon : devMacIcon;
 configureAppName(app);
+// 使い捨ての HOME で起こした開発版は、どう起こされてもキーチェーンの窓を人の画面に出さない（ready より前に決める）
+if (needsMockKeychain(app.isPackaged, process.platform, os.homedir(), os.userInfo().homedir)) app.commandLine.appendSwitch('use-mock-keychain');
 
 // 自動の起動（性能の測定・echo で echo を試す）は、人の作業の前に割り込まないよう裏で開く。配布版では効かない
 // echo の「アプリ」の中で開かれたとき（GNOSIS_ECHO_IN_ECHO）は、窓の見せ隠しを外側の echo のフック（app-hook）がするので、自分では隠れない
