@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright';
  * 確かめる手（expect…）が、見つからないときに一覧を送って続きを出させるために使う。
  */
 
-/** 送ってから続きが届くのを待つ時間。届かなければその一覧は終わりと見る */
+/** 送ってから続きが届くのを待つ時間。「無い」の確かめ（readToEnd）は、届かなければもう一度待ってから終わりと見る */
 export const GROW_MS = 1500;
 const POLL_MS = 150;
 
@@ -52,25 +52,37 @@ function restorePositions(): void {
   delete w.__echoLazyList;
 }
 
-export type LoadRound = 'grew' | 'end';
+/** grew = 続きが届いた、quiet = 送ったが待つ間に伸びなかった（遅い一覧かもしれない）、end = どの領域も下端で送れなかった */
+export type LoadRound = 'grew' | 'quiet' | 'end';
 
 /**
- * 一覧を 1 回送り、続きが届いたか（grew）、どれも下端で伸びなかったか（end）を返す。
- * stop が真になったら待つのをやめる（探していたものが出た）
+ * 一覧を 1 回送り、waitMs のうちに続きが届いたか（grew）、届かなかったか（quiet）、どれも下端で送れなかったか（end）を返す。
+ * stop が真になったら待つのをやめる（探していたものが出た。grew と同じ扱い）。ms は送ってから grew までにかかった時間
  */
-export async function loadMore(page: Page, scope: Locator | null, stop: () => Promise<boolean>, deadline: number): Promise<LoadRound> {
+export async function loadMore(
+  page: Page,
+  scope: Locator | null,
+  stop: () => Promise<boolean>,
+  deadline: number,
+  waitMs = GROW_MS,
+): Promise<{ round: LoadRound; ms: number }> {
   const sent = scope
     ? await scope.evaluate(sendDown).catch(() => page.evaluate(sendDown, null))
     : await page.evaluate(sendDown, null);
-  if (sent === 0) return 'end';
-  const until = Math.min(deadline, Date.now() + GROW_MS);
+  if (sent === 0) return { round: 'end', ms: 0 };
+  const grew = await waitGrowth(page, stop, Math.min(deadline, Date.now() + waitMs));
+  return grew === null ? { round: 'quiet', ms: 0 } : { round: 'grew', ms: grew };
+}
+
+/** 最後に送った領域が伸びる（か stop が真になる）のを until まで待つ。伸びたら送ってからの時間、伸びなければ null */
+async function waitGrowth(page: Page, stop: () => Promise<boolean>, until: number): Promise<number | null> {
+  const started = Date.now();
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, POLL_MS));
-    if (await page.evaluate(grewSinceSend).catch(() => false)) return 'grew';
-    if (await stop().catch(() => false)) return 'grew';
+    if (await page.evaluate(grewSinceSend).catch(() => false)) return Date.now() - started;
+    if (await stop().catch(() => false)) return Date.now() - started;
   }
-  // 送っただけで伸びない一覧は、もう一度送っても 0 件（下端）になるので次の回で end になる
-  return 'grew';
+  return null;
 }
 
 /** 送ったスクロール位置を元に戻す */
@@ -97,7 +109,8 @@ export async function untilWithMore(page: Page, scope: () => Locator | null, che
     // 終わりまで読んだ後も、後から足される行のために時々送り直す
     if (!ended || Date.now() - lastTry > 2000) {
       lastTry = Date.now();
-      ended = (await loadMore(page, scope(), ok, deadline)) === 'end';
+      // quiet（送ったが伸びない）の次の回は下端なので end になる
+      ended = (await loadMore(page, scope(), ok, deadline)).round === 'end';
     } else {
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -109,16 +122,31 @@ export async function untilWithMore(page: Page, scope: () => Locator | null, che
  * 「無い」ことを確かめるために、一覧を終わりまで読み込む。送って出てきたら 'found'、
  * 終わりまで読んで無ければ 'absent'、上限までに読み終わらなければ 'unfinished'。送った位置は戻す。
  * 一度も送っていないのに出てきたら 'appeared'（一覧の続きではなく、いま出た知らせや読み込み中の印。#1720）
+ *
+ * 送って GROW_MS のうちに伸びなかっただけでは終わりと言わない（続きが遅く届く一覧で「無い」が通ってしまう。#677）。
+ * もう一度、GROW_MS かこの一覧で見た一番遅い読み込みの 2 倍の長い方だけ待ち、それでも伸びなければ終わりと見る。
+ * 待つ間に上限が来たら 'unfinished'
  */
 export async function readToEnd(page: Page, present: () => Promise<boolean>, deadline: number): Promise<'found' | 'appeared' | 'absent' | 'unfinished'> {
   const has = () => present().catch(() => false);
   let sent = false;
+  let slowest = 0;
   const hit = () => (sent ? 'found' : 'appeared');
   try {
     while (Date.now() < deadline) {
       if (await has()) return hit();
-      if ((await loadMore(page, null, has, deadline)) === 'end') return (await has()) ? hit() : 'absent';
+      const wait = Math.max(GROW_MS, slowest * 2);
+      const { round, ms } = await loadMore(page, null, has, deadline, wait);
+      if (round === 'end') return (await has()) ? hit() : 'absent';
       sent = true;
+      if (round === 'grew') {
+        slowest = Math.max(slowest, ms);
+        continue;
+      }
+      // quiet: 読み込みがまだ途中かもしれない。もう一度待って、遅れて届いたら続ける
+      const late = await waitGrowth(page, has, Math.min(deadline, Date.now() + wait));
+      if (late !== null) slowest = Math.max(slowest, wait + late);
+      else if (Date.now() >= deadline) break;
     }
     return (await has()) ? hit() : 'unfinished';
   } finally {
