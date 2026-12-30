@@ -1,0 +1,61 @@
+id: popup-user-agent
+title: ページが開いた別窓も Chrome と同じ形で名乗る
+purpose: 別窓で開くログインで、相手のサイトに Electron だと見なされて古い画面を出されない
+features:
+  - ブラウザ
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: visit
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: URL 欄を押す
+        role: textbox
+        name: URL
+      - action: fill
+        describe: 別窓を開くページの URL を入れる
+        role: textbox
+        name: URL
+        value: http://127.0.0.1:4390/ua
+      - action: press
+        describe: 開く
+        role: textbox
+        name: URL
+        key: Enter
+      - action: click
+        describe: ページの「別窓を開く」を押す
+        timeoutMs: 30000
+        page: 127.0.0.1:4390/ua
+        role: button
+        name: 別窓を開く
+  - id: named
+    after:
+      - visit
+    check:
+      confirms: ブラウザ
+      steps:
+        - action: expectVisible
+          describe: 別窓の最初の要求が echo の名乗りで届いている
+          timeoutMs: 30000
+          page: 127.0.0.1:4390/ua/popup
+          text: "届いた名乗り: echo"
+        - action: expectVisible
+          describe: ページから見える名乗りも同じ
+          page: 127.0.0.1:4390/ua/popup
+          text: "ページの名乗り: echo"
+      causedBy: visit
