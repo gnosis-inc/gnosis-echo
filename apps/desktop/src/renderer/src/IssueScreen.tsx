@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { IssueCapture, IssueOpened } from '../../preload/index.ts';
-import { issueContextMarkdown } from '@gnosis-echo/core/report';
+import { issueBodies } from '@gnosis-echo/core/report';
 import type { IssueFields, IssueOptions } from '@gnosis-echo/core';
 import { IssueFieldsForm } from './IssueFieldsForm';
 import { t } from './lib/i18n';
@@ -46,6 +46,7 @@ export function IssueScreen(p: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IssueOpened | null>(null);
+  const [bodyCopied, setBodyCopied] = useState(false);
   /** 担当者・ラベルなどの候補。null = 読んでいる・選べない（ログインが無いなど） */
   const [options, setOptions] = useState<IssueOptions | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -169,6 +170,8 @@ export function IssueScreen(p: {
     }
     setBusy(true);
     setError(null);
+    setResult(null);
+    setBodyCopied(false);
     try {
       let png: string | null = null;
       if (attach && canvasRef.current) {
@@ -183,9 +186,8 @@ export function IssueScreen(p: {
           png = out.toDataURL('image/png');
         }
       }
-      const extra = issueContextMarkdown({ urls: p.capture.pages.map((x) => x.url), steps: p.capture.steps, console: p.capture.console, requests: p.capture.requests }, { logs: withLogs, steps: withSteps });
-      const body = [p.draft.body.trim(), extra].filter(Boolean).join('\n\n');
-      const r = await window.echo.issueSubmit({ title, body, png, fields });
+      const [body, ...shorter] = issueBodies(p.draft.body, { urls: p.capture.pages.map((x) => x.url), steps: p.capture.steps, console: p.capture.console, requests: p.capture.requests }, { logs: withLogs, steps: withSteps });
+      const r = await window.echo.issueSubmit({ title, body, shorter, png, fields });
       if (r.created) p.onSent(r);
       else if (r.opened) setResult(r);
       else setError(r.reason ?? t('Issue を作れませんでした'));
@@ -301,10 +303,15 @@ export function IssueScreen(p: {
           {error && <div className="is-error">{error}</div>}
           {result && (
             <div className="is-note">
-              {[result.reason, result.masked ? t('秘密らしい値 {n} 件を伏せました', { n: result.masked }) : null, result.imageCopied ? t('作成画面を開きました。写しはクリップボードに入っているので貼り付けてください') : t('作成画面を開きました')]
+              {[result.reason, result.masked ? t('秘密らしい値 {n} 件を伏せました', { n: result.masked }) : null, result.imageCopied ? t('作成画面を開きました。写しはクリップボードに入っているので貼り付けてください') : t('作成画面を開きました'), result.fullBody ? t('本文は長いので一部を省きました') : null]
                 .filter(Boolean)
                 .join(' / ')}
             </div>
+          )}
+          {result?.fullBody && (
+            <button data-testid="issue-copy-body" onClick={() => void navigator.clipboard.writeText(result.fullBody!).then(() => setBodyCopied(true), (e) => setError(ipcMessage(e)))}>
+              {bodyCopied ? t('コピーしました') : t('本文の全文をコピー')}
+            </button>
           )}
           <button className="primary is-send" disabled={busy || !p.capture.repo || !p.draft.title.trim()} onClick={() => void send()}>
             {busy ? t('送っています…') : t('Issue を出す')}
