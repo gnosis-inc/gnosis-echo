@@ -40,6 +40,7 @@ shareResults: false
 forgeOutput: comment
 screenChecks: []
 testFiles: []
+agentApps: []
 ```
 
 省略した項目は main、`.github/CODEOWNERS`、risk/、echo/review、差分6万文字、待ち時間60分、確認間隔15秒、常に呼ぶ担当 security、AI claude と codex が既定です。
@@ -49,6 +50,7 @@ testFiles: []
 `forgeOutput: status`（GitHub だけ。`shareResults: true` が要る）にすると、PR にコメントとラベルを書かず、見た版に `statusName` の status だけを付けます。status の説明には記録の指紋（`記録 #…`）が入り、次の回は信頼する人が付けた status の指紋に合う記録だけを前回の判断として読みます（記録が書き換えられていたら止めます）。作り手の返事も共有の場所に置きます。既定の `comment` は今までどおりです。
 `screenChecks`（`forgeOutput: status` のときだけ効く）は `[{ paths: [apps/web/], project: echo-test/web }]` のような組で、当たるファイルを変えた PR は `screen` で AI が画面を確かめるまでマージしません（[README](README.md) の「画面での確かめ」）。
 `testFiles` は CI が回すテストのファイルの型（リポジトリからの相対。`*` は 1 段、`**` は何段でも）です。画面では起こせない変わること（`testedChanges`）は、PR の差分にあって、これに合うテストを根拠にしたときだけ「できた」になります。空なら根拠を認めず、画面での確かめで止まります。
+`agentApps`（GitHub だけ）は、エージェントが PR を出す GitHub App の名前（slug）です。書いた App が同じリポジトリのブランチから出した PR は外の人扱いにせず、リスク 0〜2 なら承認する人のアカウントで回したときに承認なしで入ります（bypass と `requiredChecks` が要る）。App の返事や記録は信頼しません。
 
 `trustedSource: trusted.txt` は `docs/review/trusted.txt` を読みます。一行に一人の GitLab ユーザー名を書きます。
 空行と `#` 以降は無視します。CODEOWNERS は `.github/CODEOWNERS`、`.gitlab/CODEOWNERS`、`CODEOWNERS` を選べます。

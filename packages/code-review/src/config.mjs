@@ -6,7 +6,7 @@ import YAML from 'yaml';
 export const DEFAULT_CONFIG = Object.freeze({
   targetBranch: 'main', trustedSource: '.github/CODEOWNERS', labelPrefix: 'risk/', statusName: 'echo/review',
   maxDiff: 60_000, blockingJobPrefixes: [], pipelineWaitMs: 3_600_000, pipelinePollMs: 15_000,
-  migrationDirs: [], sizeCommand: [], alwaysReviewers: ['security'], allowedAI: ['claude', 'codex'], requiredChecks: [], shareResults: false, forgeOutput: 'comment', screenChecks: [], testFiles: [],
+  migrationDirs: [], sizeCommand: [], alwaysReviewers: ['security'], allowedAI: ['claude', 'codex'], requiredChecks: [], shareResults: false, forgeOutput: 'comment', screenChecks: [], testFiles: [], agentApps: [],
 });
 const strings = (value) => Array.isArray(value) && value.every((s) => typeof s === 'string' && s.trim() && !/[\r\n\0]/.test(s)) && new Set(value).size === value.length;
 const relative = (s) => typeof s === 'string' && !path.isAbsolute(s) && !s.includes('\\') && !s.split('/').some((p) => !p || p === '.' || p === '..');
@@ -27,6 +27,8 @@ export function parseConfig(text = '') {
   if (typeof config.shareResults !== 'boolean') errors.push('shareResults');
   // CI が回すテストのファイルの型（リポジトリからの相対。* は 1 段、** は何段でも）。画面で起こせない変わることの根拠は、これに合うテストだけ（#1134）
   if (!strings(config.testFiles) || config.testFiles.some((g) => !relative(g))) errors.push('testFiles');
+  // エージェントが PR を出す GitHub App の名前（slug）。この App の PR は外の人扱いにしない
+  if (!strings(config.agentApps) || config.agentApps.some((s) => !/^[a-z0-9][a-z0-9-]*$/.test(s))) errors.push('agentApps');
   // 画面での確かめ: 当たるファイルの場所（paths）と、確かめる echo のテストのプロジェクト（project）の組
   if (!Array.isArray(config.screenChecks) || config.screenChecks.some((r) => !r || typeof r !== 'object' || Object.keys(r).some((k) => !['paths', 'project'].includes(k)) || !strings(r.paths) || !r.paths.length || !relative(r.project))) errors.push('screenChecks');
   // status: PR にはコメントとラベルを書かず、status だけ。前回の判断と返事は共有の記録（shareResults）から読む
