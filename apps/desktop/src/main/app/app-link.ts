@@ -23,10 +23,14 @@ export function parseAppLink(url: string): AppLink | null {
 }
 
 /**
- * 届いたリンクを画面へ渡す。画面がまだ読めていない（起動の途中に届いた）ときは取っておき、画面が take で取りに来る
+ * 届いたリンクを画面へ渡す。いつもの画面がまだ出ていない（起動の途中・初回の規約の画面の間に届いた）ときは取っておき、
+ * 画面が take で取りに来る。窓が読み終わっていても規約の画面は受け取らないので、最初の take までは送らない（#1655）
  */
 export class AppLinkInbox {
   private pending: AppLink | null = null;
+
+  /** いつもの画面が出て、受け取れるようになったか */
+  private listening = false;
 
   private send: (link: AppLink) => boolean;
 
@@ -36,11 +40,12 @@ export class AppLinkInbox {
 
   /** 届いた。画面に渡せなければ取っておく */
   push(link: AppLink): void {
-    if (!this.send(link)) this.pending = link;
+    if (!this.listening || !this.send(link)) this.pending = link;
   }
 
-  /** 画面が起動したときに 1 回取りに来る。渡したら消す */
+  /** いつもの画面が出たときに取りに来る。渡したら消し、次からは直接送る */
   take(): AppLink | null {
+    this.listening = true;
     const link = this.pending;
     this.pending = null;
     return link;

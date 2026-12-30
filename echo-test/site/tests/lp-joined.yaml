@@ -31,4 +31,10 @@ nodes:
           role: link
           name: ダウンロード
           exact: true
+        - action: expectAttribute
+          describe: チームのテストの開き方のヘルプへ進める
+          role: link
+          name: 「チームでテストを共有する」
+          attribute: href
+          value: /help/share/
       causedBy: open
