@@ -8,6 +8,7 @@
  * handover は既存どおり秘密を検査して承認待ちの記録を更新し、マージしない。
  * @typedef {object} Forge
  * @property {typeof import('./github.mjs').loadPr} loadPr
+ * @property {typeof import('./github.mjs').approved} [approved] 外の人の PR の今の版に承認があるか。無い forge（GitLab）では --external が要り、必ず 3
  * @property {typeof import('./github.mjs').previousReview} previousReview
  * @property {typeof import('./github.mjs').writeBack} writeBack
  * @property {typeof import('./github.mjs').markReviewed} markReviewed

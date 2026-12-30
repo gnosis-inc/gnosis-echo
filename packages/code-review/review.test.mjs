@@ -47,10 +47,10 @@ test('ファイルの場所と大きさは、リスクを付ける役への材�
   assert.deepEqual(facts.files, ['.github/x.yml', 'a.ts']);
 });
 
-test('最終のリスクは決める役の判断。外の人の PR だけは機械的に 3', () => {
-  assert.equal(finalLevel({ decided: { level: 0 }, external: false }), 0);
-  assert.equal(finalLevel({ decided: { level: 1 }, external: false }), 1);
-  assert.equal(finalLevel({ decided: { level: 0 }, external: true }), 3);
+test('最終のリスクは決める役の判断。守りに当たる外の人の PR だけは機械的に 3（externalHold は external.test.mjs）', () => {
+  assert.equal(finalLevel({ decided: { level: 0 } }), 0);
+  assert.equal(finalLevel({ decided: { level: 1 }, hold: null }), 1);
+  assert.equal(finalLevel({ decided: { level: 0 }, hold: '理由' }), 3);
 });
 
 test('マージしてよいか: 0・1 で必ず直すものが無いとき。3 はマージせず承認する人に渡す。見られなかった担当がいればしない', () => {

@@ -28,6 +28,20 @@ See the [README](README.md#開発を始める) and the [development guide](docs/
 - **Describe the mechanism, not just the symptom**: what changed, why this approach, and where you did (and did not) verify it.
 - Include before/after screenshots for UI changes. Say so if you used AI to write the change.
 
+### 出した後の流れ / After you open a PR
+
+1. メンテナーが差分を見て、CI の実行を許可し、GitHub で Approve します
+2. AI がレビューして、変更のリスクを 0〜3 で付けます
+3. CI が通っていれば、リスク 0〜2 はそのままマージし、3 はメンテナーが確かめてマージします
+
+Approve の後にコミットを足すと、もう一度 Approve が要ります。CI やレビューの仕組み（`.github/`・`scripts/` など）に触る変更と、画面での確かめが要る変更は、いつもメンテナーがマージします。詳しくは [PR のレビュー](docs/review/README.md#外の人の-pr)へ。
+
+1. A maintainer reads the diff, allows CI to run, and approves the PR on GitHub.
+2. AI reviews the change and gives it a risk level from 0 to 3.
+3. Once CI passes, risk 0–2 is merged as is; a maintainer checks and merges risk 3.
+
+If you push more commits after the approval, the PR needs a new approval. Changes to CI or the review tooling (`.github/`, `scripts/`, and so on), and changes that need an on-screen check, are always merged by a maintainer.
+
 ## DCO（Developer Certificate of Origin）
 
 外部からの PR では、すべてのコミットに [DCO](https://developercertificate.org/) の署名が必要です。

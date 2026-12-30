@@ -30,7 +30,7 @@ GitHub の操作は `gh`（リポジトリの admin のアカウントで）。
 
 - エージェントの PR は GitHub App `gnosis-snail`（コードと PR の書き込みだけ・このリポジトリだけ・bypass なし）が出す。リスク 3 は本人が Approve → Merge で入れる（bypass は要らない）。リスク 0・1・2 は本人のアカウントで `npm run review -- <PR> --merge` を回すと、下と同じ道で入る。`.github/workflows/` を変える PR だけは、App に権限が無いので本人のアカウントで出す。
 - 本人が作った PR は、本人のアカウントで（エージェントも）`npm run review -- <PR> --merge` を回し、リスク 0・1・2 なら承認なしで入る。GitHub では自分の PR を承認できないので、マージの API で bypass を使う（`gh pr merge` は bypass を使わずに止まる）。それ以外の人の PR には bypass を使わず、承認が要る。ただし **CI の `result` が成功するまで、bypass があってもマージしない**（`scripts/review.mjs` の `blockingChecks`。未開始・実行中・失敗も止める）。
-- 外の人の PR は、CI（`result`）と DCO（`signoff`）が緑で、本人の承認が付くまでマージできない。Dependabot の PR も同じ門を通る（本人が `npm run review` で入れる）。
+- 外の人の PR は、CI（`result`）と DCO（`signoff`）が緑で、本人の承認が付くまでマージできない。流れは「本人が差分を見て CI を許可し、Approve → `npm run review -- <PR> --merge`」で、リスク 0・1・2 ならそのまま入り、3 は本人がマージする。Approve が最新のコミットに無ければ、AI のレビューも始まらない。Dependabot の PR も同じ門を通る（守りは [docs/review/README.md](review/README.md#外の人の-pr)）。
 - fork の PR は `ci.yml`・`dco.yml` を自分で書き換えて `result`・`signoff` を緑にできる（`pull_request` は PR 側の定義で動く）。だから CODEOWNERS（`.github/` と `scripts/` を含む）の承認を必須にし、Actions に PR を承認させない（`settings`）。
 - `v*` タグの Ruleset `release tags`: 作る・消す・動かすのは admin だけ。public では write の人が誰でもタグを打って `package.yml` に署名の秘密（`MAC_CERTS`・`APPLE_*`・`RELEASE_TOKEN`）を使わせられるため。署名の秘密は Environment `release`（使えるのは main と release ブランチだけ）に置いてある。新しいリポジトリでは人が入れ直す（下の手順）。
 - ジョブの名前（`result` / `signoff`）を変えたら `REQUIRED_CHECKS` も変える（`scripts/publish.test.mjs` が見張る）。

@@ -168,6 +168,8 @@ export function mergeIfAllowed(args) {
 export function screenBlock({ number, pr, trusted, screen }) {
   const projects = screenProjectsFor((pr.files ?? []).map((f) => f.filename), ctx().policy.config.screenChecks);
   if (!screen || !screenNeeded({ level: screen.level, changes: screen.userFacingChanges ?? [], projects })) return null;
+  // 外の人の PR のビルドは手元で動かさない（screenCheck も断る）ので、確かめごと承認する人に渡す
+  if (pr.external) return `外の人の PR で、画面での確かめ（${projects.join('・')}）が要ります。自動では動かさないので、承認する人が確かめて GitHub でマージしてください`;
   const record = trustedScreen(number, pr.head, trusted);
   if (!record) return `画面での確かめがこの版（${pr.head.slice(0, 7)}）でまだです。echo のアプリで ${projects.join('・')} を開いたまま npm run review -- screen ${number} を回してください`;
   if (!projects.every((p) => record.projects.includes(p))) return `画面での確かめに ${projects.filter((p) => !record.projects.includes(p)).join('・')} が入っていません`;
@@ -209,7 +211,7 @@ export function screenCheck(number, trusted, given, givenOffScreen, givenTested)
   if (sh('git', ['status', '--porcelain', '--untracked-files=no'])) throw new Error('作業フォルダにコミットしていない変更があります（確かめるのは PR の版そのもの）');
   // 外の人・信頼する人（と設定に書いた App）以外が作った PR は回さない（PR のビルドの処理が、手元の HOME と環境のまま動くので）
   const who = JSON.parse(sh('gh', ['pr', 'view', String(number), '--json', 'isCrossRepository,author']));
-  if (who.isCrossRepository || (!trusted.includes(who.author?.login) && !byAgentApp(who.author?.login, ctx().policy.config.agentApps))) throw new Error(`#${number} は外の人の PR なので、画面での確かめは回しません（ビルドの処理が手元で動くため。人が目を通してから、自分の手元に取り込んで確かめてください）`);
+  if (who.isCrossRepository || (!trusted.includes(who.author?.login) && !byAgentApp(who.author?.login, ctx().policy.config.agentApps))) throw new Error(`#${number} は外の人の PR なので、画面での確かめは回しません（ビルドの処理が手元で動くため。承認する人が確かめて GitHub でマージしてください）`);
   // 変わることは、--merge の回ならその回の判断のもの。単独で回すときは、この版の最後のレビューの記録のもの
   // 画面に出ない変わること（決める役が分けたもの）は、画面で使わせず、既存の画面のテストで影響が無いかを見る
   // 画面では起こせずテストで確かめるもの（#1134）は、画面に回さず、根拠のテストが PR の差分にあるかを見る
@@ -304,3 +306,4 @@ export function reply(number, { author, body }) {
 }
 
 export const loadPr = github.loadPr;
+export const approved = github.approved;
