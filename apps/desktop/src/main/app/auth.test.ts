@@ -18,7 +18,7 @@ function setup(opts: { tokenStatus?: number; noKeychain?: boolean; config?: () =
   let tokenStatus = opts.tokenStatus ?? 200;
   let seq = 0;
   /** userinfo が返す人（アカウントの追加を試す） */
-  let who = { sub: 'user_1', name: '間宮', email: 'me@example.test' };
+  let who = { sub: 'user_1', name: '山田', email: 'me@example.test' };
   const json = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
   const deps: AuthDeps = {
     config: opts.config ?? (() => ({ issuer: `${ISSUER}/`, clientId: 'cid' })),
@@ -94,7 +94,7 @@ test('トークンとユーザーの読み取り', () => {
   assert.deepEqual(tokensFrom({ access_token: 'a', refresh_token: 'r', expires_in: 60 }, 0), { accessToken: 'a', refreshToken: 'r', idToken: undefined, expiresAt: 60_000 });
   assert.equal(tokensFrom({ access_token: 'b' }, 0, { accessToken: 'a', refreshToken: 'r', expiresAt: 0 }).refreshToken, 'r');
   assert.throws(() => tokensFrom({}, 0));
-  assert.deepEqual(userFrom({ sub: 'u', given_name: '颯太', family_name: '間宮' }), { id: 'u', name: '颯太 間宮' });
+  assert.deepEqual(userFrom({ sub: 'u', given_name: '太郎', family_name: '山田' }), { id: 'u', name: '太郎 山田' });
   assert.equal(userFrom({ name: 'x' }), null);
 });
 
@@ -113,7 +113,7 @@ test('サインインの通し: ブラウザを開く → 戻りでコードを�
   assert.equal(ex.get('client_id'), 'cid');
   // 送った verifier が challenge と合う
   assert.equal(crypto.createHash('sha256').update(ex.get('code_verifier') ?? '').digest('base64url'), new URL(url).searchParams.get('code_challenge'));
-  const me = { id: 'user_1', name: '間宮', email: 'me@example.test' };
+  const me = { id: 'user_1', name: '山田', email: 'me@example.test' };
   assert.deepEqual(auth.status(), { configured: true, signedIn: true, pending: false, user: me, accounts: [me] });
   assert.equal(t.changes.at(-1)?.signedIn, true);
   // 保存は暗号化されている（平文のトークンが無い）

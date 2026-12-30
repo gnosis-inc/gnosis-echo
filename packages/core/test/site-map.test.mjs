@@ -68,12 +68,12 @@ test('siteMapToText: 開始画面・行き方・要素（名前なしは selecto
 
 test('similarScreens: 選んだ名前が少し違うだけの同じ画面は同じとみなす。パスや中身が違えば別', () => {
   const lines = Array.from({ length: 20 }, (_, i) => `- button "共通${String.fromCharCode(0x3042 + i)}"`).join('\n');
-  const a = fingerprintSource('/', `${lines}\n- button "sota connect-on dev1 admin"`);
-  const b = fingerprintSource('/', `${lines}\n- button "sota connect-off"`);
+  const a = fingerprintSource('/', `${lines}\n- button "sample-user menu-on tenant-a admin"`);
+  const b = fingerprintSource('/', `${lines}\n- button "sample-user menu-off"`);
   assert.equal(similarScreens({ path: '/', source: a }, { path: '/', source: b }), true);
   assert.equal(similarScreens({ path: '/', source: a }, { path: '/admin', source: b }), false);
   const c = fingerprintSource('/', '- button "全然違う"\n- tab "別"');
   assert.equal(similarScreens({ path: '/', source: a }, { path: '/', source: c }), false);
-  const withMenu = fingerprintSource('/', `${lines}\n- button "sota connect-off"\n- menu\n- menuitem "管理者画面を開く"`);
+  const withMenu = fingerprintSource('/', `${lines}\n- button "sample-user menu-off"\n- menu\n- menuitem "管理者画面を開く"`);
   assert.equal(similarScreens({ path: '/', source: b }, { path: '/', source: withMenu }), false, 'メニューが開いた状態は別');
 });

@@ -68,7 +68,7 @@ test('検証: 許可リスト外・余分なキー・列挙外の値は落ちる
   assert.equal(validateEvent('run_started', { mode: 'all', tests: 3 }, common).ok, false);
   assert.equal(validateEvent('project_opened', { how: 'https://staging.example.app/' }, common).ok, false);
   assert.equal(validateEvent('app_opened', {}, { ...common, hostname: 'my-mac' }).ok, false);
-  assert.equal(validateEvent('app_opened', {}, { ...common, installId: 'sota@example.com' }).ok, false);
+  assert.equal(validateEvent('app_opened', {}, { ...common, installId: 'taro@example.com' }).ok, false);
 });
 
 test('保険: URL・パス・メール・ドメインらしい文字列を検知する', () => {
@@ -156,8 +156,8 @@ test('段階化', () => {
 
 test('伏せ字: URL・メール・ホームのパス', () => {
   const text =
-    'Error at https://app.dev.example.test/login?returnTo=/ for admin@example.co.jp in /Users/sota/Documents/gnosis-echo/x.yaml';
-  const out = redactDiagnosticText(text, { home: '/Users/sota' });
+    'Error at https://app.dev.example.test/login?returnTo=/ for admin@example.co.jp in /Users/me/Documents/gnosis-echo/x.yaml';
+  const out = redactDiagnosticText(text, { home: '/Users/me' });
   assert.equal(out, 'Error at <url> for <email> in ~/Documents/gnosis-echo/x.yaml');
 });
 

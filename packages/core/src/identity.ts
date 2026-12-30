@@ -83,7 +83,7 @@ export function hostOf(identity: LocalIdentity, kind: 'desktop' | 'cli'): Host {
 
 function safeHostname(): string {
   try {
-    // "sotas-MacBook-Pro.local" → "sotas-MacBook-Pro"
+    // "taros-MacBook-Pro.local" → "taros-MacBook-Pro"
     return os.hostname().replace(/\.local$/i, '');
   } catch {
     return '';
