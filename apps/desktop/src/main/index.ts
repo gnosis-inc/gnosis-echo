@@ -227,8 +227,6 @@ import {
   type ControlRequest,
   type ControlTab,
   resolveControlTab,
-  testRouteOnModel,
-  type TestRoute,
   repoIdentitySync,
 } from '@gnosis-echo/core';
 import {
@@ -250,16 +248,7 @@ import {
   setTestDevices,
   tagRunLabel,
   readTestGraph,
-  removeHand,
-  addScreen,
-  updateScreen,
-  removeScreen,
-  connectScreens,
-  updateMove,
-  writeLayout,
-  ScreenKind,
   confirmInsight,
-  deleteInsight,
   updateHand,
   writeScreen,
   parseRunItemKey,
@@ -268,7 +257,6 @@ import {
   DEVICE_IDS,
   type CaseResult,
   type Device,
-  type ModelHand,
   type TestPlan,
   listNetConnections,
   removeNetConnection,
@@ -1353,7 +1341,6 @@ function runHandFor(project: Project, handId: string): RunCase {
 }
 
 /** テストの一覧（画面用）。検査の問題も一緒に返す */
-export type { TestRoute } from '@gnosis-echo/core';
 
 /** 最後の実行のタスクの節から、一覧の札の材料（タスクの節が無ければ無し） */
 function taskMarks(result: CaseResult | undefined): TestSummary['tasks'] | undefined {
@@ -1390,17 +1377,9 @@ export type TestSummary = {
    * テストに書いた端末）、main = 主の端末、picked = テストに書いた流す端末（無ければ主の端末だけ）
    */
   devices?: { options: Device[]; main: Device; picked?: Device[] };
-  /** 遷移図の上で通る画面と手（通る順）。failed は最後の実行で落ちた節の手・画面 */
-  route?: TestRoute;
   /** 最後の実行で落ちた節が始まった画面と、その節のアカウント（「落ちた画面を開く」） */
   failedAt?: { account: string; device?: Device; screen: string; title: string; path: string };
 };
-
-/** テストが遷移図の上で通る道（core の testRouteOnModel。テストの「通る画面」も同じものを読む） */
-function routeOnModel(project: Project, plan: TestPlan | null, last: CaseResult | undefined): TestRoute | undefined {
-  if (!plan) return undefined;
-  return testRouteOnModel(plan.model ?? loadModel(project).model, plan, last);
-}
 
 /**
  * 最後の実行で最初に落ちた節が始まった画面。操作の節は手を起こした画面、確認の節はその前の節が着いた画面。
@@ -3697,9 +3676,7 @@ aiBrowsers.onDrop = (id) => {
 aiBrowsers.onFrame = (id, frame) => win?.webContents.send('ai:frame', { id, ...frame });
 aiBrowsers.currentProject = () => projectPath;
 
-const maps = new MapController({
-  emit: (progress) => win?.webContents.send('map:progress', progress),
-});
+const maps = new MapController();
 
 /**
  * 相談のあいだ開いたまま待つ仕事のブラウザ（echo の中に映して、その場で操作してもらう）。
@@ -7582,7 +7559,6 @@ function registerIpc(): void {
           return { key, ...(device ? { device } : {}), ...(hit ? { last: { runId: hit.runId, status: hit.result.status } } : {}) };
         });
         const last = latestResult(p, items[0].key);
-        const route = routeOnModel(p, plan, last?.result);
         const failedAt = last?.result.status === 'failed' ? failedAtOf(p, plan, last.result) : undefined;
         return {
           id: e.graph.id,
@@ -7602,7 +7578,6 @@ function registerIpc(): void {
             : {}),
           ...(last ? { last: { runId: last.runId, status: last.result.status, features: last.result.features } } : {}),
           ...(taskMarks(last?.result) ? { tasks: taskMarks(last?.result) } : {}),
-          ...(route ? { route } : {}),
           ...(failedAt ? { failedAt } : {}),
         };
       });
@@ -7749,15 +7724,6 @@ function registerIpc(): void {
   );
 
   // ---- 遷移図（対象の探検）----
-  ipcMain.handle('map:summary', (_e, accountId: string) =>
-    withProject(null, (p) => maps.summary(p, Account.shape.id.parse(accountId || DEFAULT_ACCOUNT))),
-  );
-  ipcMain.handle('map:status', () => maps.running);
-  // 遷移図の全体と手元の情報（遷移図のパネル用。写しとクッキー等の値も入る。画面では値は押すまで伏せる）
-  ipcMain.handle('map:get', (_e, accountId: string) =>
-    withProject(null, (p) => maps.view(p, Account.shape.id.parse(accountId || DEFAULT_ACCOUNT))),
-  );
-  ipcMain.handle('map:explore', (_e, accountId: string) => startExplore(accountId));
   ipcMain.handle('map:cancel', () => maps.cancel());
   // AI が裏で動かしているブラウザ（echo-browser の左の欄「AI」）。見ている行だけ画面を映す
   ipcMain.handle('ai:list', () => aiBrowsers.list());
@@ -7779,51 +7745,10 @@ function registerIpc(): void {
       return r.hand;
     }),
   );
-  ipcMain.handle('model:removeHand', (_e, handId: string) =>
-    withProject(null, (p) => {
-      const r = removeHand(p, String(handId));
-      win?.webContents.send('project:changed', { path: 'model' });
-      return r ? r.hand.id : null;
-    }),
-  );
-  // 人が遷移図を直す（設計: Notion「設計: 遷移図を人が編集できるようにする」）
-  const modelEdited = <T,>(f: (p: Project) => T) =>
-    withProject(null, (p) => {
-      const r = f(p);
-      win?.webContents.send('project:changed', { path: 'model' });
-      return r;
-    });
-  // 型は core が確かめる（題・パスは整え、種類・位置は型に通す）。ここでは文字に寄せるだけ
-  const str = (v: unknown) => (v === undefined ? undefined : String(v));
-  const kindOf = (v: unknown) => (v === undefined ? undefined : ScreenKind.parse(v));
-  ipcMain.handle('model:addScreen', (_e, input: { title?: unknown; path?: unknown; kind?: unknown }) =>
-    modelEdited((p) => addScreen(p, { title: String(input?.title ?? ''), path: String(input?.path ?? ''), kind: kindOf(input?.kind) })),
-  );
-  ipcMain.handle('model:updateScreen', (_e, id: string, patch: { title?: unknown; path?: unknown; kind?: unknown; start?: unknown }) =>
-    modelEdited((p) =>
-      updateScreen(p, String(id), { title: str(patch?.title), path: str(patch?.path), kind: kindOf(patch?.kind), ...(patch?.start === true ? { start: true as const } : {}) }),
-    ),
-  );
-  ipcMain.handle('model:removeScreen', (_e, id: string) => modelEdited((p) => removeScreen(p, String(id))));
-  ipcMain.handle('model:connect', (_e, from: string, to: string) => modelEdited((p) => connectScreens(p, String(from), String(to)).hand));
-  ipcMain.handle('model:updateMove', (_e, handId: string, patch: { to?: unknown; control?: { role?: unknown; name?: unknown; selector?: unknown } | null }) =>
-    modelEdited((p) => {
-      const c = patch?.control;
-      const via = c === undefined ? undefined : c === null ? ('goto' as const) : { control: { role: String(c.role ?? ''), name: String(c.name ?? ''), ...(c.selector ? { selector: String(c.selector) } : {}) } };
-      return updateMove(p, String(handId), { ...(patch?.to ? { to: String(patch.to) } : {}), ...(via ? { via } : {}) }).hand;
-    }),
-  );
-  ipcMain.handle('model:setLayout', (_e, layout: Record<string, { x: number; y: number }>) => modelEdited((p) => writeLayout(p, layout ?? {})));
-  // 遷移図の気づきを確かめる（許可を効かせる・古い印を外す）・消す
+  // 遷移図の気づきを確かめる（許可を効かせる・古い印を外す）
   ipcMain.handle('model:confirmInsight', (_e, id: string) =>
     withProject(null, (p) => {
       confirmInsight(p, String(id));
-      win?.webContents.send('project:changed', { path: 'model' });
-    }),
-  );
-  ipcMain.handle('model:deleteInsight', (_e, id: string) =>
-    withProject(null, (p) => {
-      deleteInsight(p, String(id));
       win?.webContents.send('project:changed', { path: 'model' });
     }),
   );

@@ -1,6 +1,5 @@
 // #621: 実際の画面で、通常表示・詳しい情報・編集への入口を日英と狭幅で確かめる。
 import assert from 'node:assert/strict';
-import { openMap } from './open-map.mjs';
 
 export async function verifyUiLanguage(page, url, lang, width, shot, baseline = false) {
   const ja = lang === 'ja';
@@ -9,7 +8,6 @@ export async function verifyUiLanguage(page, url, lang, width, shot, baseline = 
     const target = 'https://example.test/';
     const state = { open: true, account: 'default', device: 'pc', url: target, title: 'Example', loading: false, tabs: [{ id: 't1', account: 'default', device: 'pc', url: target, title: 'Example', active: true }], conditions: {}, zoom: 100 };
     const cookie = { name: 'session', value: 'test-secret', domain: 'example.test', path: '/', expires: -1, httpOnly: true, secure: true };
-    const screen = { id: 'home', title: 'Home', path: '/', start: true, hands: [], controls: [] };
     const values = {
       getOnboarding: { step: null, pending: [], tutorial: true },
       getSettings: { project: { path: '/test/example', name: 'Example', baseUrl: target } },
@@ -19,7 +17,6 @@ export async function verifyUiLanguage(page, url, lang, width, shot, baseline = 
       chatList: [], listRefs: [], connectionsStatus: [], aiUsage: {}, getStorage: { quotaMB: 1024 }, getIdentity: {},
       browserStorage: { origin: target, cookies: [cookie], localStorage: [], sessionStorage: [], passkeys: [] },
       browserAudit: { findings: [{ kind: 'name', label: 'Unnamed button', detail: 'Missing name', target: { role: 'button' } }], counts: { name: 1 }, labels: { name: 'Names' } },
-      mapGet: { problems: [], accountId: 'default', model: { screens: [screen] }, local: { screens: { home: { depth: 0, storage: { cookies: [cookie], localStorage: {}, sessionStorage: {} } } }, hands: {}, skipped: [] }, depths: { home: 0 }, shots: {} },
     };
     window.uiCalls = [];
     window.echo = new Proxy({}, { get: (_, name) => {
@@ -70,20 +67,5 @@ export async function verifyUiLanguage(page, url, lang, width, shot, baseline = 
     assert.ok(await page.evaluate(() => window.uiCalls.some(([name, input]) => name === 'browserCookieSet' && input.value === 'changed')));
     await shot('data-open');
     assert.ok(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth), '欄の外に横にはみ出さない');
-  }
-  // 道具の窓は遷移図の右側に浮くので、詳しい欄を見る前に閉じる
-  await page.locator('.tool-card .side-fold').last().click();
-  await openMap(page);
-  await page.locator('.mp-side').getByText('Home', { exact: true }).click();
-  await page.locator('.mp-detail').waitFor();
-  await shot('map');
-  if (!baseline) {
-    const dev = page.locator('.mp-dev-section');
-    assert.equal(await dev.getAttribute('open'), null);
-    assert.equal(await dev.locator('.mp-tabs').isVisible(), false);
-    await dev.locator('summary').click();
-    assert.equal(await dev.locator('code').count(), 0);
-    await dev.locator('td.v .link').click();
-    await dev.getByText('test-secret', { exact: true }).waitFor();
   }
 }

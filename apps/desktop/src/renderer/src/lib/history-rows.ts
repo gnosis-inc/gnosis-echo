@@ -48,38 +48,3 @@ export function clock(t: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
-/** 今日の履歴から「見た画面」のパス（対象の中だけ。クエリは見ない）。遷移図の画面の path と突き合わせる */
-export function seenPaths(items: HistoryItem[], baseUrl: string): Set<string> {
-  const out = new Set<string>();
-  const add = (url: string | undefined) => {
-    if (!url) return;
-    const p = pathnameWithin(url, baseUrl);
-    if (p) out.add(p);
-  };
-  for (const it of items) {
-    if (it.kind === 'mark') continue;
-    add(it.url);
-    if (it.kind === 'step') add(it.moved?.url);
-  }
-  return out;
-}
-
-/** 対象の URL の中なら、そのパス名（クエリ無し・末尾の / 無し）。外なら null */
-export function pathnameWithin(url: string, baseUrl: string): string | null {
-  try {
-    const u = new URL(url);
-    const b = new URL(baseUrl);
-    if (u.origin !== b.origin) return null;
-    const p = u.pathname.replace(/\/+$/, '');
-    return p || '/';
-  } catch {
-    return null;
-  }
-}
-
-/** 遷移図の画面の path を同じ形に（クエリ無し・末尾の / 無し） */
-export function screenPathKey(path: string): string {
-  const p = path.replace(/[?#].*$/, '').replace(/\/+$/, '');
-  return p || '/';
-}

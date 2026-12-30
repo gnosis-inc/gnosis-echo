@@ -26,7 +26,6 @@ export type ShortcutId =
   | 'dock-accounts'
   | 'dock-chat'
   | 'dock-notes'
-  | 'map'
   | 'tab-nth'
   | 'tab-next'
   | 'tab-prev';
@@ -186,14 +185,6 @@ export const SHORTCUTS: Shortcut[] = [
     isNew: true,
   },
   {
-    id: 'map',
-    title: t('地図（対象の画面と行き方）'),
-    group: 'panel',
-    keywords: ['map', '地図', '画面', '遷移', '探検', 'journey', 'ジャーニー'],
-    binding: { key: '5', mod: true },
-    isNew: true,
-  },
-  {
     id: 'tab-nth',
     title: t('タブを番号で選ぶ'),
     group: 'browser',
@@ -326,8 +317,8 @@ export type BrowserTabKey = { type: 'nth'; n: number } | { type: 'step'; delta: 
  * 焦点が echo 側（左の欄・URL 欄など）にあるときの、ブラウザのタブを動かすキー。
  * ページに焦点があるときは main の page-keys.ts が同じキーを拾う（ページのキーは renderer に届かないので二重にならない）。
  * ⌃Tab・⌃⇧Tab はメニューの accelerator が拾うのでここでは見ない。
- * ⌘1〜9 も焦点の場所を問わずタブ（普通のブラウザと同じ。右の欄や本文の空いた所に焦点があっても遷移図・会話などを開かない #1410）。
- * 本文にブラウザが見えていないとき（遷移図・テスト・変更など）は、呼ぶ側がパネル（⌘1 アカウント ほか）に回す。
+ * ⌘1〜9 も焦点の場所を問わずタブ（普通のブラウザと同じ。右の欄や本文の空いた所に焦点があっても会話などを開かない #1410）。
+ * 本文にブラウザが見えていないとき（テスト・変更など）は、呼ぶ側がパネル（⌘1 アカウント ほか）に回す。
  */
 export function browserTabKey(e: KeyLike, os: Os): BrowserTabKey | null {
   // Ctrl+PageUp / PageDown（Windows・Linux の普通のブラウザ。mac でも Chrome は効く）

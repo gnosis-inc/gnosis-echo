@@ -1,7 +1,7 @@
 id: tab-key-keeps-browser
-title: 焦点が右の欄にあっても ⌘5 でタブを選び、遷移図を開かない
+title: 焦点が右の欄にあっても ⌘4 でタブを選び、note を開かない
 purpose: ブラウザを見ている間の ⌘1〜9 は、焦点がどこにあってもタブの切り替え（普通のブラウザと同じ）。会話の窓（入力欄の外）に焦点があるときに
-  ⌘5 を押しても遷移図に替わらない（#1410）
+  ⌘4 を押しても note の画面に替わらない（#1410）
 features:
   - ブラウザ
 nodes:
@@ -52,26 +52,23 @@ nodes:
     steps:
       - action: click
         describe: 右下のペットを押して会話の窓を開く
-        selector: "[data-pet]"
         page: about:blank#echo-pet
+        selector: "[data-pet]"
       - action: click
         describe: 会話の窓の空いた所を押して、焦点を入力欄の外（会話の窓）に置く
+        page: about:blank#echo-chat
         text: 何を確かめたいか
         exact: true
-        page: about:blank#echo-chat
       - action: press
-        describe: ⌘5（Windows・Linux は Ctrl+5）を押す
-        key: ControlOrMeta+5
+        describe: ⌘4（Windows・Linux は Ctrl+4）を押す
         page: about:blank#echo-chat
+        key: ControlOrMeta+4
   - id: still-browser
     after:
       - key
     check:
       confirms: ブラウザ
       steps:
-        - action: expectHidden
-          describe: 遷移図に替わらない
-          selector: main.stage-map
         - action: expectVisible
           describe: 本文はブラウザのまま
           selector: main.stage-browser

@@ -154,7 +154,6 @@
     "aiWatch": {"how":"do","args":"id: string, on: boolean","ja":"AI が使っている画面を映す・やめる","en":"Show or hide the screen the AI is using"},
     "browserUngroup": {"how":"do","args":"group: string, pane: PaneId, session: string","ja":"AI のタブのまとまりを解く","en":"Ungroup the AI's tabs"},
     "modelImportCases": {"how":"ask","args":"","ja":"古い形の操作を遷移図に移す（数分かかり、AI を使います）","en":"Move old-style operations to the transition map (takes minutes and uses AI)"},
-    "setMapLayout": {"how":"do","args":"layout: Record<string, { x: number; y: number }>","ja":"遷移図の並べ方を変える","en":"Change the layout of the transition map"},
     "confirmInsight": {"how":"ask","args":"id: string","ja":"気づきを、人が確かめたものにする","en":"Mark an insight as confirmed by a person"},
     "notesConfirm": {"how":"ask","args":"id: string","ja":"気づき（メモ）を、人が確かめたものにする","en":"Mark a note as confirmed by a person"},
     "notesReveal": {"how":"do","args":"","ja":"気づきのフォルダを見せる","en":"Show the notes folder"},

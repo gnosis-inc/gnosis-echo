@@ -114,7 +114,7 @@ export function TargetHead(p: {
   onClose: (path: string) => void;
   onTargetMenu: (path: string, at: { x: number; y: number }) => void;
   onSettings: (path: string) => void;
-  /** 名前の下に並べる、本文に開くもの（ブラウザ・遷移図・変更・テスト）のボタン */
+  /** 名前の下に並べる、本文に開くもの（ブラウザ・変更・テスト）のボタン */
   views?: ReactNode;
   /** 名前の横の ＋（このテスト先のブラウザで新しいタブ。ブラウザの見出しを省いたとき） */
   plus?: ReactNode;

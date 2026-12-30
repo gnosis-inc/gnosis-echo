@@ -30,7 +30,7 @@ import { focusAnyWindow, focusedWindow, PopoutWindow } from './PopoutWindow';
 import type { NetRule } from '@gnosis-echo/core/net-rules';
 import type { NetSpeed } from '@gnosis-echo/core/net-speed';
 import type { ActionTiming } from '@gnosis-echo/core/action-timing';
-import { clock, currentSection, pathnameWithin, seenPaths, type HistoryItem } from './lib/history-rows.js';
+import { clock, currentSection, type HistoryItem } from './lib/history-rows.js';
 import type { BrowserState } from '../../main/browser/browser-host';
 import { useAiAttachments } from './AiAttachments';
 import { AiConnections } from './AiConnections';
@@ -58,7 +58,6 @@ import { NotesPanel } from './NotesPanel';
 import { FilesPanel, type FileArea } from './FilesPanel';
 import { FailureReview } from './FailureReview';
 import type { FailureDiagnosis } from '@gnosis-echo/core';
-import { MapPanel } from './MapPanel';
 import { TestsPanel } from './TestsPanel';
 import { ReviewTabPanel, ReviewWorkspace } from './ReviewWorkspace';
 import { TasksView } from './TasksView';
@@ -78,11 +77,10 @@ import { AppWindowPanel } from './AppWindowPanel';
 import { GitPanel, useGitStatus, type GitTestInfo, type GitView } from './GitPanel';
 import { CatchUpNotice } from './CatchUpNotice';
 import { GitDiffView } from './GitDiffView';
-import type { TestRoute, TestSummary } from '../../main/index';
+import type { TestSummary } from '../../main/index';
 import type { ChatSummary, ChatView, SessionTreeTarget } from '../../main/chat/chat-types';
 import { isActive, type JobView } from '../../main/jobs/job-types';
 import { titlebarView } from './lib/titlebar';
-import type { MapProgress } from '../../main/map/map-controller';
 import type { AiBrowserView } from '../../main/browser/ai-browsers';
 import { browserTabKey, detectOs, formatShortcut, isTextInputTarget, matchShortcut, type BrowserTabKey } from './lib/shortcuts.js';
 import type { ShortcutId } from './lib/shortcuts.js';
@@ -95,7 +93,6 @@ import type { InboxRow } from './lib/inbox-form.js';
 import { RUN_STATE_LABEL, RUN_STATE_MARK } from './lib/run-state.js';
 import type { RowState, RunState } from './lib/run-state.js';
 import { ipcErrorMessage } from './lib/attachments.js';
-import { type MapPick, pickKey } from './lib/map-picks.js';
 import { tidyUrlInput } from './lib/url-input.js';
 import { TRY_SECTIONS, trySectionOf } from './lib/tutorial.js';
 import { readPrivacyNotice } from './lib/privacy-notice.js';
@@ -1088,16 +1085,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const setStageTests = (on: boolean) => setStage(on ? 'tests' : null);
   /** 本文に開いている git の差分（右の「git」タブの行・履歴から開く） */
   const [gitView, setGitView] = useState<GitView | null>(null);
-  /** 右のテスト一覧で、今回走らせるテストとして選んでいるもの */
-  const [runSet, setRunSet] = useState<Set<string>>(new Set());
-  /** 一覧で一度でも見たテスト（新しく増えたテストだけ選んだ状態で足す） */
-  const seenTestsRef = useRef<Set<string>>(new Set());
-  /** 遷移図に道を重ねるテスト（テストの画面で開いたもの） */
-  const [pinnedTest, setPinnedTest] = useState<string | null>(null);
-  /** 遷移図の上に浮かぶ会話のカードを開いているか（閉じていると下の入力欄だけ） */
-  /** 遷移図で選んでいる画面・操作（会話の入力欄に添える）。外したものは選び直すまで添えない */
-  const [mapPicks, setMapPicks] = useState<MapPick[]>([]);
-  const [mapPickOff, setMapPickOff] = useState<Set<string>>(new Set());
 
   // ---- ⌘K パレット・⌘/ ショートカット一覧（定義は lib/shortcuts.ts の 1 か所） ----
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1366,7 +1353,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** 画面に映すのをやめて、ブラウザのウィンドウで開いている。 */
   /** 本文に「ブラウザ」（映した画面）を出している。ログインを頼まれたら自動で開き、終わったら閉じる。 */
   /**
-   * 本文のモード。右タブの中身ごと入れ替わる。開いた直後はブラウザ。遷移図は設定・⌘K・⌘5 から開いたときだけ（#1544）。
+   * 本文のモード。右タブの中身ごと入れ替わる。開いた直後はブラウザ。
    * at が detail の間は結果・git の差分・テストを本文に出していて、どれも閉じたら開く前（back）に戻る
    */
   const [modeState, setModeState] = useState<BodyState>(() => bodyAt('browser'));
@@ -1486,12 +1473,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const [chatSeed, setChatSeed] = useState<{ key: number; text: string; append?: boolean } | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatSending, setChatSending] = useState(false);
-  /** 対象の探検（遷移図作り）の進み具合。main から map:progress で届く */
-  const [mapProgress, setMapProgress] = useState<MapProgress | null>(null);
-  /** 探検の知らせ（どのテスト先の探検か。今のテスト先の分だけ出し、切り替えたら隠れる） */
-  const [mapNotice, setMapNotice] = useState<{ root: string; text: string; error: boolean } | null>(null);
-  /** 今のテスト先の探検だけ（別のテスト先で始めた探検は裏で続け、ここには出さない） */
-  const mapHere = mapProgress && mapProgress.projectRoot === project?.path ? mapProgress : null;
   /** テストのパネルを開いたときに選ぶテスト（会話の「テストを見る」から） */
   const [testsInitial, setTestsInitial] = useState<string | null>(null);
   /** テストの一覧（ぜんぶ実行の件数と、下部バーの印に使う） */
@@ -1510,26 +1491,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     },
     [gitPrefix, graphTests],
   );
-  useEffect(
-    () =>
-      window.echo.onMapProgress((p) => {
-        setMapProgress(p.status === 'running' ? p : null);
-        // 知らせはその探検のテスト先に結びつけ、今のテスト先の分だけ出す
-        // （初回の試すページの探検が、開いた別のテスト先の画面に「終わりました: 16 画面」と出ていた）
-        const root = p.projectRoot;
-        if (p.status === 'done') {
-          setMapNotice({
-            root,
-            error: false,
-            text:
-              t('対象の探検が終わりました: {states} 画面・{edges} 移動を遷移図に書きました。AI はこの遷移図を見て作ります（{sec} 秒）', { states: p.states, edges: p.edges, sec: Math.round(p.elapsedMs / 1000) }) +
-              (p.message ? t('。{message}', { message: p.message }) : ''),
-          });
-        } else if (p.status === 'error') setMapNotice({ root, error: true, text: p.message ?? t('探検に失敗しました') });
-        else if ((p.status === 'login' || p.status === 'stopped') && p.message) setMapNotice({ root, error: false, text: p.message });
-      }),
-    [],
-  );
   useEffect(() => window.echo.onAiChanged(setAiViews), []);
   useEffect(() => {
     void window.echo.aiList().then(setAiViews);
@@ -1537,12 +1498,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   useEffect(() => {
     if (aiShown && !aiShownView) setAiShown(null);
   }, [aiShown, aiShownView]);
-  useEffect(() => {
-    void window.echo.mapStatus().then((r) => {
-      const running = r as { projectRoot: string; accountId: string } | null;
-      if (running) setMapProgress({ projectRoot: running.projectRoot, accountId: running.accountId, status: 'running', states: 0, edges: 0, elapsedMs: 0 });
-    });
-  }, []);
   const chatViewRef = useRef<ChatView | null>(null);
   chatViewRef.current = chatView;
   /** 新しい会話へ移って離れた会話（id。最後が直前のもの）。裏で返事や相談が来ても、書き始めた新しい会話から引き戻さない */
@@ -1778,7 +1733,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   // 最新の state を見るために処理本体は ref に置き、リスナーは 1 回だけ登録する。
   const keyHandlerRef = useRef<(id: ShortcutId, e: KeyboardEvent) => void>(() => {});
   // ブラウザのタブを動かすキー（焦点が左の欄・URL 欄・右の欄など echo 側にあるとき。ページにあるときは main が拾う）。
-  // 本文にブラウザが見えている間は、焦点がどこでも ⌘1〜9 はタブ（遷移図・会話などのパネルを開かない #1410）。
+  // 本文にブラウザが見えている間は、焦点がどこでも ⌘1〜9 はタブ（会話などのパネルを開かない #1410）。
   // 動かせないとき（ブラウザが見えていない・上に何か開いている）は false を返して、ふだんのショートカットに回す
   const tabKeyRef = useRef<(key: BrowserTabKey, pane: 'a' | 'b') => boolean>(() => false);
   useEffect(() => {
@@ -2639,7 +2594,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   // 相談が来たら、本文をその仕事の画面にして会話を開く（人がログイン中・実行中なら切り替えず、カードの「画面を見る」で出す）。
   // 会話を開いていなければその会話を開く。別の会話を見ているなら切り替えず、会話の頭の印で知らせる
   const seenConsults = useRef(new Set<string>());
-  // echo のタブで動いている仕事はそのタブを前に。そうでなければ、ブラウザモードなら左の欄のその仕事の行に出す。遷移図モードなら本文いっぱいに
+  // echo のタブで動いている仕事はそのタブを前に。そうでなければ、ブラウザモードなら左の欄のその仕事の行に出す。ブラウザでなければ本文いっぱいに
   const modeRef = useRef<BodyMode | 'detail'>('browser');
   modeRef.current = mode;
   /** AI のブラウザを本文に出す。出せなければ false */
@@ -3159,29 +3114,27 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const focusChat = () => setTimeout(() => focusAnyWindow('.centerchat textarea'), 30);
   /**
    * パネルの切り替え（ショートカット・パレットから）。アカウントは右の欄の「認証」、
-   * note はテストの画面を開いて右のタブ、遷移図は本文に開く、会話は右のタブ「会話」の入力欄へ。
+   * note はテストの画面を開いて右のタブ、会話は右のタブ「会話」の入力欄へ。
    */
-  type BarPanel = 'accounts' | 'map' | 'notes' | 'chat';
+  type BarPanel = 'accounts' | 'notes' | 'chat';
   const showPanel = (id: BarPanel) => {
     if (id === 'accounts') return showAccounts();
     if (id === 'notes') {
       showTests(null);
       return setSideTab('notes');
     }
-    if (id === 'map') return switchMode('map');
     if (!chatView && !chatDraft) setChatDraft({ from: null });
     setSideTab('chat');
     focusChat();
   };
   const togglePanel = showPanel;
-  /** テストの詳しく（節の図・紙芝居）を本文に開く。id があればそのテストを開いて道を重ねる */
+  /** テストの詳しく（節の図・紙芝居）を本文に開く。id があればそのテストを開く */
   const showTests = (id: string | null) => {
     setGitView(null);
     setTestsInitial(id);
     setSelected(null);
     openDetail();
     setStageTests(true);
-    if (id) setPinnedTest(id);
   };
   // コードの画面で echo が鍵を決められなかったら、右の「認証」を開いて人に選んでもらう・登録してもらう
   useEffect(() => {
@@ -3226,7 +3179,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     openDetail();
   };
   /** いま本文にテストの詳しくが見えているか（ブラウザ・記録・結果を開いている間は隠れる） */
-  // アプリが対象のプロジェクトは遷移図もブラウザも作れないので、テストの一覧を見せる
+  // アプリが対象のプロジェクトはブラウザを作れないので、テストの一覧を見せる
   const showingTests = (stageTests || (Boolean(project?.appTarget) && mode !== 'browser')) && !gitView && !selected && mode !== 'browser' && !showingConsult;
   // note のタブはテストの画面の間だけ。離れたら会話に戻す
   useEffect(() => {
@@ -3234,8 +3187,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   }, [showingTests, sideTab]);
   /** いま本文に git の差分が見えているか */
   const showingGit = gitView !== null && !selected && mode !== 'browser' && !showingConsult;
-  /** いま本文に遷移図が見えているか */
-  const showingMap = !project?.appTarget && stage === null && !gitView && !selected && mode === 'map' && !showingConsult;
   const showingReview = mode === 'review' && !selected && !showingConsult && !project?.appTarget && Boolean(project);
   const showingChange = mode === 'change' && !selected && !showingConsult && !project?.appTarget && Boolean(project);
   const showingTasks = mode === 'tasks' && !selected && !showingConsult && !project?.appTarget && Boolean(project);
@@ -3301,7 +3252,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             void window.echo.endTutorial();
           },
         };
-  /** 本文を遷移図かブラウザに替える（テスト・git・結果を開いていれば閉じる） */
+  /** 本文をブラウザ・変更・タスクに替える（テスト・git・結果を開いていれば閉じる） */
   const switchMode = (m: BodyMode) => {
     setGitView(null);
     setStageTests(false);
@@ -3477,7 +3428,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     // ブラウザの状態は空にしない: どのテスト先のブラウザも 1 列に残る（#1346）ので、空にすると左の欄と本文が一瞬消える。
     // 替えた先の状態は main が知らせてくる
     // モードは戻さない
-    // 今日の履歴は遷移図の「見た画面」にも使うので、ブラウザを開く前から読んでおく
+    // 今日の履歴は、ブラウザを開く前から読んでおく
     if (project) {
       window.echo
         .browserHistory()
@@ -3490,8 +3441,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         .catch(() => undefined);
     }
   }, [project?.path]);
-  /** 今日ブラウザで見た画面のパス（遷移図を塗る） */
-  const seenToday = useMemo(() => (project?.baseUrl ? seenPaths(history, project.baseUrl) : new Set<string>()), [history, project?.baseUrl]);
   /** 通信の細工（プロジェクトの _local）。main が変えたら（回数が尽きた・⋯ で止めた）知らせが来る */
   const [netRules, setNetRules] = useState<NetRule[]>([]);
   useEffect(() => {
@@ -3691,36 +3640,13 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       setGitView(null);
       setStageTests(false);
       setSelected(null);
-      // 対象 URL がまだ無いプロジェクトは開けないので遷移図から
       // 開いたら最初はブラウザ（遷移図は裏の探検が作る。URL がまだ無ければ URL を入れる画面が出る）
       setMode('browser');
     }
-    seenTestsRef.current = new Set();
-    setRunSet(new Set());
-    setPinnedTest(null);
     // 会話は全部のテスト先で共通なので、テスト先を替えても開いている会話はそのまま（その後の返事は新しいテスト先に対して動く）
     if (!project) return;
     void loadChatList();
   }, [project?.path, openCount]);
-  // 新しく増えたテストは選んだ状態で一覧に足す（外したものは外したまま）
-  useEffect(() => {
-    const fresh = graphTests.filter((t) => !seenTestsRef.current.has(t.id));
-    if (fresh.length === 0) return;
-    for (const t of fresh) seenTestsRef.current.add(t.id);
-    setRunSet((prev) => {
-      const next = new Set(prev);
-      for (const t of fresh) if (t.problems.length === 0) next.add(t.id);
-      return next;
-    });
-  }, [graphTests]);
-  /** 遷移図に重ねる道。選んだテストの道と、開いたテストの道 */
-  const mapRoutes = useMemo(() => {
-    const focusT = pinnedTest ? graphTests.find((t) => t.id === pinnedTest) : undefined;
-    return {
-      selected: graphTests.filter((t) => runSet.has(t.id) && t.route).map((t) => t.route as TestRoute),
-      focus: focusT ? { title: focusT.title, route: focusT.route ?? null } : null,
-    };
-  }, [graphTests, runSet, pinnedTest]);
   /**
    * main の会話操作を呼ぶ。ログインが要ると返ってきたら、echo の中でログインしてもらってから続ける
    * （ログイン手順をテストにしないため。実行中の「対応待ち」と同じ小窓）。
@@ -3758,14 +3684,14 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     if (showingConsult) return { kind: 'consult', jobId: consultShown!.job.id };
     if (showingReview) return { kind: 'review' };
     if (showingChange) return changeShown === RANGE_SHOWN || changeShown?.startsWith(APPROVAL_SHOWN) ? { kind: 'review' } : { kind: 'change', changeId: changeShown };
-    // タスクのボードは会話の AI に見せる形がまだ無い（遷移図と取り違えさせない）
+    // タスクのボードは会話の AI に見せる形がまだ無い
     if (showingTasks) return null;
     if (showingBrowser) return { kind: 'browser' };
     if (selected && result) return { kind: 'result', runId: selected.runId, caseId: selected.caseId };
     if (showingGit && gitView) return gitView.kind === 'file' ? { kind: 'git', file: gitView.path } : { kind: 'git', commit: gitView.sha };
     if (showingApp) return { kind: 'app' };
     if (showingTests) return { kind: 'tests' };
-    return { kind: 'map' };
+    return null;
   };
   const chatSend = (text: string, consult?: { jobId: string; consultationId: string }) =>
     chatCall(async () => {
@@ -3850,7 +3776,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       setSettingsOpen(true);
     });
   /**
-   * 本文に開くもの（ブラウザ・変更・タスク・テスト）。遷移図は見る人が少ないので設定の「対象サービス」に置く（#1544）。中身はそのテスト先のもの（#1346: 欄の上でなく、テスト先の見出しに置く）。
+   * 本文に開くもの（ブラウザ・変更・タスク・テスト）。中身はそのテスト先のもの（#1346: 欄の上でなく、テスト先の見出しに置く）。
    * 出すのは前に出しているテスト先だけ（ほかのテスト先は、名前を押して前に出してから開く）
    */
   const viewItems = () => {
@@ -4081,13 +4007,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       run: openAiCreate,
     }),
     op({
-      id: 'op:map',
-      title: t('遷移図（対象の画面と手）を開く'),
-      keywords: ['map', 'model', '地図', '遷移図', '画面', '遷移', '探検'],
-      shortcut: 'map',
-      run: () => showPanel('map'),
-    }),
-    op({
       id: 'op:dock-notes',
       title: t('note（AI が覚えていること）を開く'),
       keywords: ['note', 'notes', 'memory', 'メモ', '覚え', '学び', '危険操作'],
@@ -4104,7 +4023,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       id: 'op:model-import',
       title: t('操作（cases/）を遷移図に移す'),
       keywords: ['model', 'import', 'cases', '遷移図', '操作', '移す', '移し替え'],
-      disabled: busy || !!mapProgress,
+      disabled: busy,
       run: () => {
         setLoginNotice(t('操作を遷移図に移しています…（木を根から再生するので数分かかります）'));
         window.echo
@@ -4270,9 +4189,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         case 'dock-notes':
           togglePanel('notes');
           return;
-        case 'map':
-          togglePanel('map');
-          return;
       }
     };
   });
@@ -4284,8 +4200,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         shown={chatOpen}
         seed={chatSeed}
         onSeedApplied={() => setChatSeed(null)}
-        context={showingMap ? mapPicks.filter((x) => !mapPickOff.has(pickKey(x))) : []}
-        onClearContext={(x) => setMapPickOff((off) => new Set(off).add(pickKey(x)))}
         view={chatView}
         targetPath={project?.path ?? null}
         chats={chatList}
@@ -4960,7 +4874,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       ) : (
       <>
       <div className="body">
-        {/* 左の欄は本文に何を出していても残す（遷移図・テスト・ブラウザのタブを同じ並びから開く） */}
+        {/* 左の欄は本文に何を出していても残す（テスト・ブラウザのタブを同じ並びから開く） */}
         {(bsideOpen || !showingBrowser) && (
           <BrowserSide
             panes={bState?.open ? [{ id: 'a' as const, state: bState }, ...(paneB.state ? [{ id: 'b' as const, state: paneB.state }] : [])] : []}
@@ -5024,7 +4938,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
           />
         )}
         <div className="center has-pet">
-        <main className={showingBrowser || showingReview || showingChange || showingTasks ? 'stage-browser' : showingConsult || showingApp ? 'stage-consult' : showingMap ? 'stage-map' : undefined}>
+        <main className={showingBrowser || showingReview || showingChange || showingTasks ? 'stage-browser' : showingConsult || showingApp ? 'stage-consult' : undefined}>
           <Notice>
           {uiError && (
             <div className="uierror" onClick={() => setUiError(null)}>
@@ -5040,12 +4954,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
           {runBarView()}
 
-          {/* 探検は裏の作業なので、遷移図を開いているときだけ知らせる（#1669） */}
-          {showingMap && mapNotice && mapNotice.root === project?.path && (
-            <div className={mapNotice.error ? 'uierror' : 'notice'} onClick={() => setMapNotice(null)}>
-              {mapNotice.text}{t('（クリックで閉じる）')}
-            </div>
-          )}
           </Notice>
 
           {showingConsult ? (
@@ -5352,48 +5260,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
               onTaskFormClose={() => setTaskForm(false)}
             />
             </>
-          ) : (
-            <MapPanel
-              accounts={accounts}
-              initialAccount={defaultPick()}
-              progress={mapHere}
-              busy={busy}
-              latestOf={(id) => {
-                const l = latestOf.get(id);
-                return l && !l.cancelled ? { status: l.status, runId: l.runId } : undefined;
-              }}
-              onRun={(id) => void start('one', id)}
-              onResult={(runId, id) => setSelected({ runId, caseId: id })}
-              onDismissError={() => setUiError(null)}
-              onDismissNotice={() => {
-                setLoginNotice(null);
-                setMapNotice(null);
-              }}
-              onError={(m) => setUiError(stripIpcError(m))}
-              routes={mapRoutes}
-              onPick={(ps) => {
-                setMapPicks(ps);
-                const keys = new Set(ps.map(pickKey));
-                setMapPickOff((off) => new Set([...off].filter((k) => keys.has(k))));
-              }}
-              now={bState?.open && project.baseUrl ? pathnameWithin(bState.url, project.baseUrl) : null}
-              seen={seenToday}
-              onOpenInBrowser={(s, account) => {
-                if (!project.baseUrl) return;
-                let url: string;
-                try {
-                  url = new URL(s.path, project.baseUrl).toString();
-                } catch {
-                  return;
-                }
-                switchMode('browser');
-                window.echo
-                  .browserOpen({ account, url })
-                  .then(setBState)
-                  .catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
-              }}
-            />
-          )}
+          ) : null}
           {liveLog.length > 0 && showingTests && (
             <div className="lastlog">
               <h2>{running ? t('実行ログ') : t('直近の実行ログ')}</h2>
@@ -6024,23 +5891,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                             {t('保存')}
                           </button>
                           <button onClick={() => setTrackBranchDraft(null)}>{t('取消')}</button>
-                        </span>
-                      </div>
-                    )}
-                    {!project?.appTarget && (
-                      <div {...flashProps('service.map', 'set-row')}>
-                        <span className="set-k">{t('遷移図')}</span>
-                        <span className="s-btns">
-                          <button
-                            data-open-map
-                            disabled={!project}
-                            onClick={() => {
-                              setSettingsOpen(false);
-                              switchMode('map');
-                            }}
-                          >
-                            {t('遷移図を開く')}
-                          </button>
                         </span>
                       </div>
                     )}

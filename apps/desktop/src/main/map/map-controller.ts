@@ -9,14 +9,9 @@ import {
   createLineSplitter,
   encodeLine,
   loadModel,
-  modelSummary,
   modelIndex,
   modelToText,
   readModelLocal,
-  readLayout,
-  securityStatus,
-  readShots,
-  screenDepths,
   writeModelLocal,
   writeScreen,
   writeShot,
@@ -57,22 +52,6 @@ import { t } from '../i18n.ts';
  *   探検させる（exploreFor）と、見つかった画面を遷移図に混ぜる。同じ頼みが重なったら 1 本にまとめる
  */
 
-export type MapProgress = {
-  /** どのテスト先の探検か（画面は今のテスト先のものだけ出す） */
-  projectRoot: string;
-  accountId: string;
-  /** stopped = 人が止めて、書くものが無かった */
-  status: 'running' | 'done' | 'error' | 'login' | 'stopped';
-  states: number;
-  edges: number;
-  elapsedMs: number;
-  message?: string;
-};
-
-export type MapDeps = {
-  emit: (progress: MapProgress) => void;
-};
-
 /** 走っている（支度中も含む）探検・移し替え。同時に 1 つ */
 type Slot = {
   info: RunningExplore;
@@ -97,23 +76,10 @@ type AutoRequest = { projectRoot: string; project: Project; accountId: string; s
 
 export type ModelLoaded = { model: Model; problems: string[]; local: ModelLocal; /** 手元のセキュリティの気づきを読めなかった画面 id */ securityUnread: string[] };
 
-/** renderer のパネル用（写し付き。クッキー等の値も入る。画面では押すまで伏せる） */
-export type ModelView = ModelLoaded & {
-  accountId: string;
-  depths: Record<string, number>;
-  shots: Record<string, string>;
-  /** この PC で通信を見て受動の確認をした画面 id */
-  securityChecked: string[];
-  /** 人が並べた箱の位置（model/layout.yaml。無い画面は自動で並べる） */
-  layout: Record<string, { x: number; y: number }>;
-};
-
 export class MapController {
   private slot: Slot | null = null;
   /** 別の探検が終わるのを待っている自動の探検（前から順に） */
   private waiting: AutoRequest[] = [];
-
-  constructor(private readonly deps: MapDeps) {}
 
   get busy(): boolean {
     return this.slot !== null;
@@ -164,22 +130,6 @@ export class MapController {
     return { model, problems, securityUnread, local: readModelLocal(project.root, accountId) };
   }
 
-  view(project: Project, accountId: string): ModelView {
-    const loaded = this.load(project, accountId);
-    const depths = Object.fromEntries(screenDepths(loaded.model, loaded.local));
-    // 確かめた印を読めなければ、気づきの無い画面も「読めません」に入れる（「気になる点なし」と出さない）
-    const status = Object.entries(securityStatus(project, loaded));
-    return {
-      ...loaded,
-      securityUnread: status.filter(([, v]) => v.unread).map(([id]) => id),
-      accountId,
-      depths,
-      shots: readShots(project.root, loaded.model.screens.map((s) => s.id)),
-      securityChecked: status.filter(([, v]) => v.checkedAt).map(([id]) => id),
-      layout: readLayout(project),
-    };
-  }
-
   /** AI に見せる文。画面が無ければ null。 */
   text(project: Project, accountId: string): string | null {
     const { model, local } = this.load(project, accountId);
@@ -190,11 +140,6 @@ export class MapController {
   index(project: Project, accountId: string): string | null {
     const { model, local } = this.load(project, accountId);
     return modelIndex(model, local, accountId) || null;
-  }
-
-  summary(project: Project, accountId: string): ReturnType<typeof modelSummary> & { problems: string[] } {
-    const { model, local, problems } = this.load(project, accountId);
-    return { ...modelSummary(model, local), problems };
   }
 
   /**
@@ -365,9 +310,6 @@ export class MapController {
     const startedAt = Date.now();
     const elapsed = () => Date.now() - startedAt;
     let done: RunnerEvent | null = null;
-    const emit = (status: MapProgress['status'], message?: string) =>
-      this.deps.emit({ projectRoot: project.root, accountId, status, states: x.states.length, edges: x.edges.length, elapsedMs: elapsed(), message });
-    emit('running');
 
     return new Promise((resolve) => {
       child.stdout?.on(
@@ -384,7 +326,6 @@ export class MapController {
           else if (event.type === 'map:edge') x.edges.push(event.edge);
           else if (event.type === 'map:skipped') x.skipped.push({ stateId: event.stateId, control: event.control, reason: event.reason });
           else if (event.type === 'map:expanded') x.expanded.push({ stateId: event.stateId, complete: event.complete });
-          else if (event.type === 'map:progress') emit('running');
           else if (event.type === 'map:done') done = event;
           else if (event.type === 'log') logs.push(event.message);
         }),
@@ -395,7 +336,6 @@ export class MapController {
         let d = done as Extract<RunnerEvent, { type: 'map:done' }> | null;
         if (slot.stopped === 'yield') {
           const message = t('別のテスト先を開いたので探検をやめました。次に開いたときに探検します');
-          emit('error', message);
           resolve({ error: message, added: [] });
           return;
         }
@@ -403,18 +343,15 @@ export class MapController {
         if (!d && !error && slot.stopped && x.states.length > 0) d = { type: 'map:done', partial: true, loginWall: false, elapsedMs: elapsed() };
         if (!d && !error && slot.stopped === 'user') {
           const message = t('探検を止めました');
-          emit('stopped', message);
           resolve({ error: message, added: [] });
           return;
         }
         if (error || !d) {
           const message = error ?? t('探検が途中で終わりました: {log}', { log: logs.slice(-3).join(' / ').slice(0, 200) });
-          emit('error', message);
           resolve({ error: message, added: [] });
           return;
         }
         if (d.loginWall) {
-          emit('login', t('ログイン画面だったので遷移図には書いていません。ログインを保存すると探検します'));
           resolve({ error: t('ログイン画面だった'), added: [] });
           return;
         }
@@ -426,15 +363,9 @@ export class MapController {
           for (const s of r.changed) writeScreen(project, s);
           writeModelLocal(project.root, local);
           for (const [id, shot] of Object.entries(r.shots)) writeShot(project.root, id, shot);
-          const notes = [
-            ...(slot.stopped === 'user' ? [t('途中で止めました')] : x.partial && x.states.length > 0 ? [t('途中まで書きました')] : []),
-            ...(r.staled.length ? [t('通らなくなった移動 {n} 件に古い印を付けました', { n: r.staled.length })] : []),
-          ];
-          emit('done', notes.length ? notes.join(' / ') : undefined);
           resolve({ error: null, added: r.added });
         } catch (e) {
           const message = t('遷移図に書き込めませんでした: {error}', { error: e instanceof Error ? e.message : String(e) });
-          emit('error', message);
           resolve({ error: message, added: [] });
         }
       };

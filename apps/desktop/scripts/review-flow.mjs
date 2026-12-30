@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { RECORDER_JS } from '@gnosis-echo/core';
 import { highlightSnapshotScript } from '../src/main/browser/change-highlights.ts';
-import { openMap } from './open-map.mjs';
 
 export async function verifyReviewFlow(page, url, lang, output) {
   const words = lang === 'ja' ? {
@@ -786,7 +785,7 @@ async function verifyChecklist(page, lang, output, side, sideWidth, opens) {
   await notes.getByRole('alert').getByText('Disk is full', { exact: true }).waitFor();
   assert.equal(await notes.getByLabel(w('確認する操作', 'Steps to Check'), { exact: true }).inputValue(), 'Open the dashboard');
   // 左の別画面へ行って戻っても、PR 用のタブの確認項目と書きかけが残り、ページは動かさない
-  await openMap(page);
+  await page.locator('[data-nav="change"]').click();
   await page.locator('[data-nav="browser"]').click();
   assert.equal(await notes.getByLabel(w('確認する操作', 'Steps to Check'), { exact: true }).inputValue(), 'Open the dashboard');
   counts = await page.evaluate(() => window.__checklistCounts());

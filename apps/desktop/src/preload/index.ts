@@ -20,7 +20,6 @@ export type { CiHostStatus };
 import type { ChatView, SessionTreeTarget } from '../main/chat/chat-types';
 import type { TargetLook } from '../main/app/target-look';
 import type { JobAnswer, JobView } from '../main/jobs/job-types';
-import type { MapProgress } from '../main/map/map-controller';
 import type { AiBrowserView } from '../main/browser/ai-browsers';
 import type { AiConnectionDraft, AiConnectionView } from '@gnosis-echo/ai';
 import type { UsageSummary } from '../main/ai/ai-usage';
@@ -584,11 +583,7 @@ const api = {
   /** AI のブラウザの操作を止める（会話の返事も CLI の操作も。次の手の前で止まる） */
   browserAiStop: () => ipcRenderer.invoke('browser:aiStop'),
   chatDelete: (id: string) => ipcRenderer.invoke('chat:delete', id),
-  // 地図（対象の探検）。進み具合は onMapProgress で届く
-  mapSummary: (accountId: string) => ipcRenderer.invoke('map:summary', accountId),
-  mapGet: (accountId: string) => ipcRenderer.invoke('map:get', accountId),
-  mapStatus: () => ipcRenderer.invoke('map:status'),
-  mapExplore: (accountId: string) => ipcRenderer.invoke('map:explore', accountId),
+  /** 走っている探検・移し替えを止める */
   mapCancel: () => ipcRenderer.invoke('map:cancel'),
   /** AI が裏で動かしているブラウザ（仕事・確かめ・画面読み・移し替え・実行）。echo-browser の左の欄「AI」 */
   aiList: (): Promise<AiBrowserView[]> => ipcRenderer.invoke('ai:list'),
@@ -616,17 +611,7 @@ const api = {
   modelImportCases: () => ipcRenderer.invoke('model:importCases'),
   /** 記録した手を、開始画面から始まる遷移図の操作にする */
   updateHand: (handId: string, patch: { title?: string; steps?: unknown[]; cleanup?: unknown[] }) => ipcRenderer.invoke('model:updateHand', handId, patch),
-  removeHand: (handId: string) => ipcRenderer.invoke('model:removeHand', handId),
-  /** 人が遷移図を直す: 画面を足す・直す・消す、線を引く・付け替える、箱の位置 */
-  addScreen: (input: { title: string; path: string; kind?: 'page' | 'menu' | 'dialog' }) => ipcRenderer.invoke('model:addScreen', input),
-  updateScreen: (id: string, patch: { title?: string; path?: string; kind?: 'page' | 'menu' | 'dialog'; start?: true }) => ipcRenderer.invoke('model:updateScreen', id, patch),
-  removeScreen: (id: string) => ipcRenderer.invoke('model:removeScreen', id),
-  connectScreens: (from: string, to: string) => ipcRenderer.invoke('model:connect', from, to),
-  /** 移動の行き先・押すもの（control: null は行き先の URL を開く） */
-  updateMove: (handId: string, patch: { to?: string; control?: { role: string; name: string; selector?: string } | null }) => ipcRenderer.invoke('model:updateMove', handId, patch),
-  setMapLayout: (layout: Record<string, { x: number; y: number }>) => ipcRenderer.invoke('model:setLayout', layout),
   confirmInsight: (id: string) => ipcRenderer.invoke('model:confirmInsight', id),
-  deleteInsight: (id: string) => ipcRenderer.invoke('model:deleteInsight', id),
   /** note（全エージェント共通のメモリ） */
   notesList: () => ipcRenderer.invoke('notes:list'),
   notesAdd: (input: { kind: string; body: string }) => ipcRenderer.invoke('notes:add', input),
@@ -636,13 +621,6 @@ const api = {
   notesReveal: () => ipcRenderer.invoke('notes:reveal'),
   /** 遷移図のフォルダ（model/screens の YAML）を開く */
   mapReveal: () => ipcRenderer.invoke('map:reveal'),
-  onMapProgress: (handler: (progress: MapProgress) => void): (() => void) => {
-    const listener = (_e: unknown, progress: MapProgress) => handler(progress);
-    ipcRenderer.on('map:progress', listener);
-    return () => {
-      ipcRenderer.removeListener('map:progress', listener);
-    };
-  },
   /** 会話の AI がログインを頼んだ（main がログイン用のブラウザを開いた。画面を出す） */
   /** 会話の AI か CLI のエージェントが見えているタブを操作している（now = いまの手、by = 操作 / CLI）。終わると null */
   onBrowserAi: (handler: (view: { now: string; running: boolean; by: string; tabId?: string; doing?: 'act' | 'read' } | null) => void): (() => void) => {

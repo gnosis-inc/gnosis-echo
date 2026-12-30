@@ -9,7 +9,6 @@
   font-size: 13px;
   background: var(--panel);
 }
-.chat-contexts { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
 .chat-context {
   align-self: flex-start;
   display: inline-flex;

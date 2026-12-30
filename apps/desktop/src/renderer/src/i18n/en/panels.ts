@@ -1,6 +1,5 @@
 // panels の画面の英語（見出しは画面の日本語そのもの）
 export default {
-  '全体図から移動': 'Navigate Overview',
   // GitPanel
   変更: 'Changes',
   追加: 'Add',

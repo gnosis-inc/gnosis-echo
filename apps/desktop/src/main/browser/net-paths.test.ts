@@ -117,7 +117,7 @@ test('タブ: 中継口を開けなければ、開いているセッションを
 });
 
 test('遷移図: 移し替えと探検のランナーにも中継口を渡し、開けなければランナーを起動しない', async () => {
-  const map = new MapController({});
+  const map = new MapController();
   spawned.length = 0;
   await assert.rejects(map.importCases(project('customer-vpn'), {}));
   assert.equal(spawned.length, 1);

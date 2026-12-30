@@ -1,6 +1,6 @@
 id: diff-back-to-browser
 title: git の差分を閉じると、開く前のブラウザに戻る
-purpose: ブラウザを見ているときに開いた差分を閉じると、遷移図でなく見ていたブラウザに戻る（#1544）
+purpose: ブラウザを見ているときに開いた差分を閉じると、見ていたブラウザに戻る（#1544）
 features:
   - 変更
 nodes:
@@ -56,7 +56,4 @@ nodes:
         - action: expectVisible
           describe: 本文がブラウザに戻っている
           selector: "[data-nav=browser][aria-current=page]"
-        - action: expectHidden
-          describe: 遷移図は出ていない
-          selector: main.stage-map
       causedBy: back
