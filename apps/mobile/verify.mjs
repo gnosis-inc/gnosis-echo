@@ -129,3 +129,103 @@ for (const engine of [chromium, webkit]) {
     console.log(engine.name(), 'OK');
   } finally { await browser.close(); }
 }
+
+// ---- 生体認証で開く・前の版の移し替え・離れて 1 分でロック（#1439 の B） ----
+// 前の版の保存（合言葉の鍵で中身を直接暗号化）を作る
+async function oldVault(password, items) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(items)));
+  return JSON.stringify({ salt: [...salt], iv: [...iv], body: [...new Uint8Array(body)] });
+}
+for (const engine of [chromium, webkit]) {
+  if (process.argv[2] && process.argv[2] !== engine.name()) continue;
+  const browser = await engine.launch(engine === webkit ? { executablePath: process.env.WEBKIT_PATH } : {});
+  try {
+    const context = await browser.newContext(devices[engine === webkit ? 'iPhone 13' : 'Pixel 5']);
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', console.error);
+    const pass = 'demo-only-1439b';
+    // RP ID に IP は使えないので localhost で開く
+    await page.goto('http://localhost:47127/');
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), ['echo.auth.v1', await oldVault(pass, [parse(uri)])]);
+    await page.clock.install();
+    await page.reload();
+    assert.equal(await page.isHidden('#bio'), true);
+    await page.fill('#password', pass);
+    await page.click('#enter');
+    await page.waitForSelector('.key output:not(:empty)');
+    const v2 = JSON.parse(await page.evaluate(() => localStorage.getItem('echo.auth.v1')));
+    assert.equal(v2.v, 2, '前の版は合言葉で開いたときに新しい形へ移す');
+    assert(!/Example|GEZDG/.test(JSON.stringify(v2)));
+
+    // 離れても 1 分まではロックしない。1 分を過ぎるとロックする
+    const hide = hidden => page.evaluate(h => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await hide(true);
+    await page.clock.fastForward(30000);
+    await hide(false);
+    assert.equal(await page.isVisible('#home'), true);
+    await hide(true);
+    await page.clock.fastForward(61000);
+    await page.waitForSelector('#unlock:not([hidden])');
+    await hide(false);
+    // 開いている途中で離れても、離れて 1 分でロックする（開き終えたのが 1 分より前なら、開いた後に）
+    await page.fill('#password', pass);
+    await hide(true);
+    await page.click('#enter');
+    await page.waitForSelector('.key output:not(:empty)');
+    await page.clock.fastForward(61000);
+    await page.waitForSelector('#unlock:not([hidden])');
+    // 開き終える前に 1 分が過ぎたら、開かない
+    await hide(false);
+    await page.fill('#password', pass);
+    await hide(true);
+    await page.click('#enter');
+    await page.clock.fastForward(61000);
+    await page.waitForTimeout(3000);
+    assert.equal(await page.isVisible('#unlock'), true);
+    assert.equal(await page.locator('.key').count(), 0);
+    await hide(false);
+    assert.equal(await page.isVisible('#unlock'), true);
+    await page.fill('#password', pass);
+    await page.click('#enter');
+    await page.waitForSelector('.key output:not(:empty)');
+
+    if (engine === chromium) {
+      // 端末の生体認証（PRF つきのパスキー）を仮想の認証器で試す
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('WebAuthn.enable');
+      await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true } });
+      await page.click('#bio-setup');
+      await page.getByText('次からは生体認証で開けます').waitFor();
+      assert.equal(await page.textContent('#bio-setup'), '生体認証で開くのをやめる');
+      const withBio = JSON.parse(await page.evaluate(() => localStorage.getItem('echo.auth.v1')));
+      assert(withBio.bio?.wrap && withBio.wrap, '中身の鍵を合言葉と生体認証の両方で包む');
+      await page.click('#lock');
+      assert.equal(await page.isVisible('#bio'), true);
+      await page.click('#bio');
+      await page.waitForSelector('.key output:not(:empty)');
+      assert.equal(await page.textContent('.key h2'), 'Example');
+      await page.screenshot({ path: '../../docs/screenshots/1439/chromium-bio-home.png' });
+      // 合言葉でも今までどおり開ける
+      await page.click('#lock');
+      await page.screenshot({ path: '../../docs/screenshots/1439/chromium-bio-unlock.png' });
+      await page.fill('#password', pass);
+      await page.click('#enter');
+      await page.waitForSelector('.key output:not(:empty)');
+      // 生体認証で開くのをやめると、ロック画面に出なくなる
+      await page.click('#bio-setup');
+      await page.getByText('生体認証で開くのをやめました').waitFor();
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('echo.auth.v1'))).bio, undefined);
+      await page.click('#lock');
+      assert.equal(await page.isHidden('#bio'), true);
+    }
+    console.log(engine.name(), 'bio OK');
+  } finally { await browser.close(); }
+}
