@@ -24,7 +24,9 @@ import {
   gitCreateIssue,
   gitPushWithPr,
   projectGitStatus,
+  AGENT_CHECK_RESULTS,
   redactSecretText,
+  type AgentCheckResult,
   type ControlLoginResult,
   type ControlTotpResult,
 } from '@gnosis-echo/core';
@@ -32,6 +34,7 @@ import { runAgentLoop, type AgentLoopResult, type AgentTool, type TraceEntry } f
 import type { AiProvider } from '@gnosis-echo/ai';
 import { RESEARCH_TOOLS, runResearchToolWithExcerpt, type ResearchExcerpt } from '../ai/ai.ts';
 import type { ToolExcerpt } from './chat-types.ts';
+import type { CheckCard, CheckLook } from './agent-check.ts';
 import { systemPrompt } from '@gnosis-echo/ai';
 import { MAX_PAGE_STEPS, PAGE_ACTIONS, pageStepLines, pageStepsProblem, pageText, runPageSteps, type PageActResult, type PageStep } from '../browser/page-steps.ts';
 
@@ -64,6 +67,8 @@ import { echoScreenTool, type EchoScreen } from './echo-screen.ts';
 export type ChatBrowser = {
   /** path を開いて（省略なら今の画面のまま）読む */
   view: (path?: string) => Promise<{ url: string; title: string; aria: string; login: boolean }>;
+  /** いまの画面の写し（JPEG の base64）。撮れなければ null */
+  shot?: () => Promise<string | null>;
   close: () => void;
 };
 
@@ -99,6 +104,17 @@ export type ChatPage = {
    * key = 使う鍵の id（鍵が複数あって決まらなければ choose で名前と id が返る）。無ければ browser_totp を出さない
    */
   totp?: (key?: string) => Promise<{ result: ControlTotpResult; page: { url: string; title: string; outline: string } | null }>;
+  /** 最後に読んだ・操作したタブの写し（JPEG の base64）。撮れなければ null か、理由を投げる */
+  shot?: () => Promise<string | null>;
+};
+
+/** 確かめの記録（agent-check.ts）に書く口。CLI から頼まれた会話だけにある */
+export type ChatCheck = {
+  /** 項目を足して、全部の項目を返す */
+  start: (items: Array<{ title: string; expected: string }>) => CheckCard['items'];
+  /** いま開いている確かめの項目（無ければ空） */
+  items: () => CheckCard['items'];
+  put: (no: number, r: { result: AgentCheckResult; observed: string } & CheckLook) => void;
 };
 
 /** 道具の結果を会話に書く口（chat-controller が会話のメッセージにする） */
@@ -127,6 +143,8 @@ export type ChatAgentDeps = {
   /** 利用者が見ているブラウザのタブ。無ければ browser_read / browser_act を出さない */
   page?: ChatPage;
   sink: ChatSink;
+  /** 確かめの項目と結果を記録に残す口。無ければ check_start / check_result を出さない */
+  check?: ChatCheck;
   /**
    * 期間（または版）の変更を git の履歴から読み、比較範囲として保存して「変更」の画面に開く。
    * since / until は YYYY-MM-DD か版の名前、until を省くと今。無ければ change_range を出さない
@@ -213,6 +231,20 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
     }
   };
 
+  /** 最後に見た画面（確かめの結果に添える写真と URL の元）。この番でまだ見ていなければ null */
+  let seen: { url: string; shot?: () => Promise<string | null>; taken?: CheckLook } | null = null;
+  const take = async (shot?: () => Promise<string | null>): Promise<CheckLook> => {
+    try {
+      const data = await shot?.();
+      return data ? { shot: data } : { noShot: t('写真を撮れませんでした') };
+    } catch (e) {
+      return { noShot: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  /** 確かめの途中なら、読んだその時に撮っておく（結果を書くまでに人やページが画面を変えると、根拠と写真がずれる） */
+  const saw = async (url: string | undefined, shot?: () => Promise<string | null>): Promise<void> => {
+    seen = url === undefined ? null : { url, shot, ...(deps.check?.items().length ? { taken: await take(shot) } : {}) };
+  };
   const page = deps.page;
   /** 画面の後ろに添える、保存したログインの案内（使えるときだけ） */
   const savedLoginNote = async (): Promise<string> => {
@@ -250,6 +282,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
               if (i.action !== 'open' && i.action !== 'use' && i.action !== 'shown') return `❌ ${t('action は open・use・shown・list のどれか')}`;
               if (i.action === 'use' && !str(i.id)) return `❌ ${t('use には id が要ります。list で確かめてください')}`;
               const v = i.action === 'open' ? await tabs.open(str(i.url), str(i.account) || undefined) : await tabs.use(i.action === 'use' ? str(i.id) : null);
+              await saw(v?.url, page?.shot);
               if (i.action === 'open') deps.sink.did(t('別のタブを開きました（{url}）', { url: shortUrl(v?.url ?? str(i.url)) }), true);
               return [{ type: 'text', screen: true, text: v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません') }];
             } catch (e) {
@@ -272,6 +305,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
           parameters: { type: 'object', properties: {} },
           run: async () => {
             const v = await page.read();
+            await saw(v?.url, page.shot);
             if (!v) return t('ブラウザが開いていません。browser_act の goto で開けます');
             deps.sink.did(t('ブラウザを読みました（{url}）', { url: shortUrl(v.url) }), true);
             return [{ type: 'text', screen: true, text: ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) }];
@@ -322,6 +356,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
               onStep: (r) => deps.sink.did(r.ok ? r.describe : `${r.describe}: ${r.reason}`, r.ok),
             });
             const v = await page.read().catch(() => null);
+            await saw(v?.url, page.shot);
             return [{ type: 'text', screen: true, text: `${pageStepLines(results, stopped)}\n\n${t('# いまの画面')}\n${v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません')}` }];
           },
         },
@@ -336,6 +371,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
                 parameters: { type: 'object', properties: {} },
                 run: async () => {
                   const { result: r, page: v } = await page.login!();
+                  await saw(v?.url, page.shot);
                   const text =
                     r.kind === 'logged-in'
                       ? t('保存したログインでログインしました')
@@ -359,6 +395,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
                 parameters: { type: 'object', properties: { key: { type: 'string', description: t('使う鍵の key（鍵が複数あると言われたとき）') } } },
                 run: async (i) => {
                   const { result: r, page: v } = await page.totp!(typeof i?.key === 'string' && i.key ? i.key : undefined);
+                  await saw(v?.url, page.shot);
                   const text =
                     r.kind === 'typed'
                       ? t('認証アプリのコードを入れました')
@@ -480,8 +517,75 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
       ]
     : [];
 
+  const check = deps.check;
+  const checkLines = (items: CheckCard['items']) => items.map((i, n) => `${n + 1}. ${i.title}: ${i.result ?? t('まだ')}`).join('\n');
+  const checkTools: Array<AgentTool<null>> = check
+    ? [
+        {
+          name: 'check_start',
+          description:
+            t('確かめる項目を全部決めて、結果の記録を始める。画面で確かめる依頼なら、確かめ始める前に必ず 1 回呼ぶ（質問・調べもの・作業だけの依頼では呼ばない）。') +
+            t('途中で項目が増えたら、増えた分だけでもう一度呼ぶ（後ろに足される）'),
+          parameters: {
+            type: 'object',
+            required: ['items'],
+            properties: {
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['title', 'expected'],
+                  properties: {
+                    title: { type: 'string', description: t('何を確かめるか（1 行）') },
+                    expected: { type: 'string', description: t('何が起きれば期待どおりか（画面の文言・件数・URL）') },
+                  },
+                },
+              },
+            },
+          },
+          run: async (i) => {
+            const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+            const items = (Array.isArray(i.items) ? (i.items as Array<Record<string, unknown> | null>) : []).map((x) => ({ title: text(x?.title), expected: text(x?.expected) }));
+            if (items.length === 0 || items.some((x) => !x.title || !x.expected)) return `❌ ${t('items に title と expected を書いてください')}`;
+            return `✅ ${t('記録を始めました。1 つ確かめるごとに check_result で結果を書く')}\n${checkLines(check.start(items))}`;
+          },
+        },
+        {
+          name: 'check_result',
+          description:
+            t('check_start の項目 1 つの結果を記録する。最後に見た画面の写真が付くので、根拠の画面を見た直後に、項目ごとに呼ぶ。') +
+            t('passed = 期待どおりなのを画面で見た、failed = 期待と違うのを画面で見た、unverified = 確かめられなかった（画面を開けない・データや権限が無い・見ても決められない）。見ていないものを passed にしない'),
+          parameters: {
+            type: 'object',
+            required: ['no', 'result', 'observed'],
+            properties: {
+              no: { type: 'number', description: t('項目の番号（1 から）') },
+              result: { type: 'string', enum: [...AGENT_CHECK_RESULTS] },
+              observed: { type: 'string', description: t('実際に見たもの（文言・件数）。unverified なら確かめられなかった理由') },
+            },
+          },
+          run: async (i) => {
+            const items = check.items();
+            if (items.length === 0) return `❌ ${t('先に check_start で項目を決めてください')}`;
+            const no = Number(i.no);
+            if (!Number.isInteger(no) || !items[no - 1]) return `❌ ${t('no は 1〜{n} の番号', { n: items.length })}`;
+            const result = AGENT_CHECK_RESULTS.find((x) => x === i.result);
+            if (!result) return `❌ ${t('result は {list} のどれか', { list: AGENT_CHECK_RESULTS.join(' / ') })}`;
+            const observed = typeof i.observed === 'string' ? i.observed.trim() : '';
+            if (!observed) return `❌ ${t('observed に、見たもの（確かめられなかったなら理由）を書いてください')}`;
+            // 見ていないのに「通った」と残ると、頼んだ側は終了コード 0 を合格と読む
+            if (!seen && result !== 'unverified') return `❌ ${t('まだ画面を見ていないので、passed / failed は書けません。根拠の画面を見てから書く。見られないなら unverified にする')}`;
+            const look: CheckLook = seen ? { url: seen.url, ...(seen.taken ?? (await take(seen.shot))) } : { noShot: t('画面を見ていません') };
+            check.put(no, { result, observed, ...look });
+            return `✅ ${t('記録しました')}${look.noShot ? t('（写真なし: {reason}）', { reason: look.noShot }) : ''}\n${checkLines(check.items())}`;
+          },
+        },
+      ]
+    : [];
+
   const tools: Array<AgentTool<null>> = [
     ...pageTools,
+    ...checkTools,
     ...rangeTools,
     ...codeTools,
     ...(deps.echoCli
@@ -513,6 +617,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
             browsers.set(account, b);
           }
           const v = await b.view(path);
+          await saw(v.url, b.shot);
           deps.sink.did(t('画面を読みました（{account}・{url}）', { account: labelOf(account), url: shortUrl(v.url) }), true);
           // 上限を超えたら開いているメニュー・ダイアログを残して縮める（#1096）
           const fit = fitAria(v.aria, MAX_SCREEN);
@@ -576,6 +681,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
         // 開いていたブラウザは古いログイン状態なので閉じる（次に読むとき新しい状態で開く）
         browsers.get(account)?.close();
         browsers.delete(account);
+        seen = null;
         deps.sink.did(saved ? t('「{account}」としてログインしました', { account: labelOf(account) }) : t('「{account}」のログインはされませんでした', { account: labelOf(account) }), saved);
         return saved
           ? `✅ ${t('「{account}」のログインを保存しました。look_screen で読み直せます', { account: labelOf(account) })}`

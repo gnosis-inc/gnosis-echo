@@ -160,6 +160,7 @@ const CHAT = {
   ],
 };
 /** CLI からエージェントが頼んだ会話（gnosis-echo agent send）。依頼と答えは左に「エージェント」の名札つき */
+const CHECK_SHOT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700"><rect width="1200" height="700" fill="#eef2f7"/><rect x="60" y="60" width="340" height="160" rx="12" fill="#fff"/><text x="90" y="150" font-size="44" fill="#1f2937">12</text></svg>')}`;
 const AGENT_CHAT = {
   id: 'c2', title: 'ログイン後の件数を確かめて', createdAt: AT, updatedAt: AT, accountId: 'admin', phase: 'idle', via: 'cli', lastEnd: 'done',
   messages: [
@@ -167,7 +168,12 @@ const AGENT_CHAT = {
     { id: 'a2', at: AT, role: 'ai', card: { kind: 'tool', text: '画面を読みました: ダッシュボード', ok: true } },
     { id: 'a3', at: AT, role: 'ai', card: { kind: 'question', text: '件数を増やすために案件を 1 件作ってもよいですか', choices: ['はい', 'いいえ'], answered: 'はい' } },
     { id: 'a4', at: AT, role: 'user', text: 'はい' },
-    { id: 'a5', at: AT, role: 'ai', text: '期待どおりでした。案件を 1 件作ると「今月の案件」が 12 → 13 になりました（/dashboard）。' },
+    { id: 'a6', at: AT, role: 'ai', card: { kind: 'check', runId: 'r-check', caseId: 'agent-check-0123456789ab', root: '/demo', startedAt: AT, finishedAt: AT, items: [
+      { title: 'ダッシュボードに今月の案件の件数が出る', expected: '「今月の案件」に 12 と出る', result: 'passed', observed: '「今月の案件 12」と出た', url: 'https://example.test/dashboard', shot: 'steps/1.jpg', at: AT },
+      { title: '案件を 1 件作ると件数が増える', expected: '12 が 13 になる', result: 'failed', observed: '作った後も 12 のままだった', url: 'https://example.test/dashboard', noShot: '写真を撮れませんでした', at: AT },
+      { title: '閲覧だけの人には作るボタンが出ない', expected: '「新しい案件」が無い', result: 'unverified', observed: '閲覧だけのアカウントが無い', noShot: '画面を見ていません', at: AT },
+    ] } },
+    { id: 'a5', at: AT, role: 'ai', text: '件数は出ていますが、案件を 1 件作っても「今月の案件」が 12 のままでした（/dashboard）。' },
   ],
 };
 /** 参照（ソース）を読んで答えた会話。読んだ行は押すと中身が開く */
@@ -986,8 +992,8 @@ export const SCENES = [
       await page.locator('.chat-ref-head').nth(1).click();
     },
   })),
-  { name: 'side-300-agent-chat', echo: { ...TARGET, chatOpen: AGENT_CHAT, chatGet: AGENT_CHAT, chatList: [{ id: AGENT_CHAT.id, title: AGENT_CHAT.title, createdAt: AT, updatedAt: AT, phase: 'idle', messageCount: AGENT_CHAT.messages.length, asking: false }] }, side: 300, run: (page) => page.locator('.chat-pick').first().selectOption('c2') },
-  { name: 'side-420-agent-chat', echo: { ...TARGET, chatOpen: AGENT_CHAT, chatGet: AGENT_CHAT, chatList: [{ id: AGENT_CHAT.id, title: AGENT_CHAT.title, createdAt: AT, updatedAt: AT, phase: 'idle', messageCount: AGENT_CHAT.messages.length, asking: false }] }, side: 420, run: (page) => page.locator('.chat-pick').first().selectOption('c2') },
+  { name: 'side-300-agent-chat', echo: { ...TARGET, loadScreenshot: CHECK_SHOT, chatOpen: AGENT_CHAT, chatGet: AGENT_CHAT, chatList: [{ id: AGENT_CHAT.id, title: AGENT_CHAT.title, createdAt: AT, updatedAt: AT, phase: 'idle', messageCount: AGENT_CHAT.messages.length, asking: false }] }, side: 300, run: (page) => page.locator('.chat-pick').first().selectOption('c2') },
+  { name: 'side-420-agent-chat', echo: { ...TARGET, loadScreenshot: CHECK_SHOT, chatOpen: AGENT_CHAT, chatGet: AGENT_CHAT, chatList: [{ id: AGENT_CHAT.id, title: AGENT_CHAT.title, createdAt: AT, updatedAt: AT, phase: 'idle', messageCount: AGENT_CHAT.messages.length, asking: false }] }, side: 420, run: (page) => page.locator('.chat-pick').first().selectOption('c2') },
   { name: 'side-300-notes', echo: TARGET, side: 300, run: seq(nav('tests'), tab('notes')) },
   // 左の欄の上段「変更の流れ」。リリース候補の行を選ぶと本文の上に帯、変更の行を選ぶとその変更の帯
   { name: 'target-flow', echo: FLOW_TARGET, run: nav('change') },

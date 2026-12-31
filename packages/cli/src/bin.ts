@@ -92,6 +92,11 @@ import {
   projectKeyOf,
   recordStats,
   RunTrigger,
+  CHECK_EXIT_CODE,
+  isAgentCheckRun,
+  latestTestRun,
+  overallCheck,
+  type AgentCheckResult,
   formatSuccessRate,
   DEFAULT_STATS_DAYS,
   type StatRow,
@@ -496,6 +501,8 @@ function testRows(project: Project): TestRow[] {
 const FEATURE_LABEL: Record<string, string> = { confirmed: tc('feature', '確かめた'), failed: tc('feature', '落ちた'), unverified: tc('feature', '確かめられなかった') };
 const UNIT_LABEL: Record<string, string> = { passed: tc('unit', '通った'), failed: tc('unit', '落ちた'), notRun: tc('unit', 'やっていない') };
 
+const CHECK_LABEL: Record<AgentCheckResult, string> = { passed: tc('check', '通った'), failed: tc('check', '違った'), unverified: tc('check', '確かめられなかった') };
+const CHECK_MARK: Record<AgentCheckResult, string> = { passed: '✓', failed: '✗', unverified: '−' };
 function featureMark(status: string | undefined): string {
   return status === 'confirmed' ? '✓' : status === 'failed' ? '✗' : status === 'unverified' ? '−' : '·';
 }
@@ -1328,7 +1335,7 @@ function writeCiOutputs(project: Project, summary: RunSummary, flags: Record<str
 function cmdRuns(project: Project, flags: Record<string, string | true>): void {
   const runs = project.listRuns();
   if (flagBool(flags, 'json')) {
-    json({ runs });
+    json({ runs: runs.map((r) => (isAgentCheckRun(r) ? { ...r, kind: 'agent-check' } : r)) });
     return;
   }
   if (runs.length === 0) {
@@ -1336,6 +1343,12 @@ function cmdRuns(project: Project, flags: Record<string, string | true>): void {
     return;
   }
   for (const r of runs) {
+    if (isAgentCheckRun(r)) {
+      const items = r.cases.flatMap((c) => project.readCaseResult(r.runId, c.caseId)?.checks ?? []);
+      const result = overallCheck(items);
+      out(`  ${CHECK_MARK[result]} ${r.runId}  ${r.startedAt}  ` + t('agent send の確かめ: {result}（{passed}/{n} 件）', { result: CHECK_LABEL[result], passed: items.filter((i) => i.result === 'passed').length, n: items.length }));
+      continue;
+    }
     const failed = r.cases.filter((c) => c.status === 'failed').length;
     out(
       `  ${failed === 0 ? '✓' : '✗'} ${r.runId}  ${r.startedAt}  ` +
@@ -1523,10 +1536,11 @@ async function appForProject(project: Project, explicitApp: string | undefined):
  */
 async function cmdDiagnose(project: Project, flags: Record<string, string | true>): Promise<void> {
   const runs = project.listRuns();
-  const runId = flagString(flags, 'run') ?? runs[0]?.runId;
+  const runId = flagString(flags, 'run') ?? latestTestRun(runs)?.runId;
   if (!runId) fail(t('実行履歴がありません'));
   const manifest = runs.find((r) => r.runId === runId);
   if (!manifest) fail(t('実行 "{runId}" が見つかりません（gnosis-echo runs で一覧）', { runId }));
+  if (isAgentCheckRun(manifest)) fail(t('これは agent send の確かめの記録で、テストの失敗ではありません（gnosis-echo show --run {runId} で見る）', { runId }));
   const wanted = flagString(flags, 'case');
   const caseIds = wanted ? [wanted] : manifest.cases.filter((c) => c.status === 'failed').map((c) => c.caseId);
   if (caseIds.length === 0) fail(t('この実行に失敗はありません'));
@@ -1552,7 +1566,7 @@ async function cmdDiagnose(project: Project, flags: Record<string, string | true
 /** extra = --json の答えに足すもの（app run --wait の飛ばしたテストなど） */
 function cmdShow(project: Project, flags: Record<string, string | true>, extra: Record<string, unknown> = {}): void {
   const runs = project.listRuns();
-  const runId = flagString(flags, 'run') ?? runs[0]?.runId;
+  const runId = flagString(flags, 'run') ?? latestTestRun(runs)?.runId;
   if (!runId) fail(t('実行履歴がありません'));
   const manifest = runs.find((r) => r.runId === runId);
   if (!manifest) fail(t('実行 "{runId}" が見つかりません（gnosis-echo runs で一覧）', { runId }));
@@ -1574,6 +1588,7 @@ function cmdShow(project: Project, flags: Record<string, string | true>, extra: 
       ...(result?.units ? { units: result.units } : {}),
       ...(result?.features ? { features: result.features } : {}),
       ...(result?.values ? { values: result.values } : {}),
+      ...(result?.checks ? { result: overallCheck(result.checks), checks: result.checks.map((c) => ({ ...c, ...(c.shot ? { shot: path.resolve(dir, c.shot) } : {}) })) } : {}),
       ...(result?.diagnosis ? { diagnosis: result.diagnosis } : {}),
       ...(result?.diagnosisError ? { diagnosisError: result.diagnosisError } : {}),
       ...(result?.videos ? { videos: Object.fromEntries(Object.entries(result.videos).map(([a, v]) => [a, path.resolve(dir, v)])) } : {}),
@@ -1588,7 +1603,17 @@ function cmdShow(project: Project, flags: Record<string, string | true>, extra: 
   out(t('実行ID: {runId}  対象: {url}  開始: {startedAt}', { runId, url: manifest.baseUrl, startedAt: manifest.startedAt }));
   for (const d of details) {
     out('');
-    out(`${statusMark(d.status)} ${d.caseId}  ${d.title}`);
+    // agent send の確かめは 3 通りの結果で出す（status は確かめられなかったも failed になる）
+    out(`${d.result ? CHECK_MARK[d.result] : statusMark(d.status)} ${d.caseId}  ${d.title}${d.result ? `  ${CHECK_LABEL[d.result]}` : ''}`);
+    if (d.checks && !manifest.finishedAt) out(t('   まだ終わっていません（結果の無い項目は確かめられなかったものとして出しています）'));
+    for (const c of d.checks ?? []) {
+      out(`   ${CHECK_MARK[c.result]} ${c.title}: ${CHECK_LABEL[c.result]}`);
+      out(t('       期待: {expected}', { expected: c.expected }));
+      if (c.observed) out(t('       見たもの: {observed}', { observed: c.observed }));
+      if (c.url) out(`       URL: ${c.url}`);
+      if (c.shot) out(t('       写真: {path}', { path: c.shot }));
+      else if (c.noShot) out(t('       写真なし: {reason}', { reason: c.noShot }));
+    }
     if (d.diagnosis) {
       out(
         t('   失敗の判定: {category}', { category: FAILURE_CATEGORY_LABEL[d.diagnosis.category] }) +
@@ -2937,7 +2962,7 @@ async function cmdApp(positional: string[], flags: Record<string, string | true>
     cmdShow(project, { ...(asJson ? { json: true } : {}), ...(runId ? { run: runId } : {}) }, { skipped, ...(summary?.cancelled ? { cancelled: true } : {}) });
     if (!asJson) for (const x of skipped) out(t('{mark} {caseId}  飛ばしました: {reason}', { mark: statusMark('skipped'), caseId: x.caseId, reason: x.reason }));
     // 全部成功でなければ終了コード 1（失敗・飛ばした・中止・1 件も走らなかった）
-    const manifest = project.listRuns().find((m) => m.runId === (runId ?? project.listRuns()[0]?.runId));
+    const manifest = project.listRuns().find((m) => m.runId === (runId ?? latestTestRun(project.listRuns())?.runId));
     const cases = manifest?.cases ?? [];
     if (cases.length === 0 || cases.some((c) => c.status !== 'passed') || skipped.length > 0 || summary?.cancelled) process.exitCode = 1;
     return;
@@ -3603,7 +3628,8 @@ async function cmdAgent(positional: string[], flags: Record<string, string | tru
     }
   }
   // 待った send は、終わって返事をしたときだけ 0（get・cancel・--no-wait は頼めたら 0。状態は出力で見る）
-  if (wait && task.state !== 'completed') process.exitCode = 1;
+  // 確かめの記録があれば、その結果も終了コードにする（違った = 1、確かめられなかった = 3）
+  if (wait) process.exitCode = task.state !== 'completed' ? 1 : task.check?.result ? CHECK_EXIT_CODE[task.check.result] : 0;
   if (asJson) return json(toA2aTask(task));
   out(taskOut(task));
 }
@@ -3625,6 +3651,16 @@ const taskOut = (task: ControlTask) => {
     else if (e.kind === 'question') lines.push('', t('質問: {text}', { text: e.text }), ...e.choices.map((c) => `  - ${c}`));
     else lines.push('', e.text);
   }
+  if (task.check) {
+    const c = task.check;
+    lines.push('', c.result ? t('確かめの結果: {result}', { result: CHECK_LABEL[c.result] }) : t('確かめの途中'));
+    for (const i of c.items) lines.push(`  ${i.result === 'pending' ? '…' : CHECK_MARK[i.result]} ${i.title}: ${i.result === 'pending' ? t('まだ') : CHECK_LABEL[i.result]}${i.observed ? ` — ${i.observed}` : ''}`);
+    lines.push(
+      c.runId
+        ? t('→ 画面の写真と詳しい結果は gnosis-echo show --run {runId} --project "{root}"（人はアプリの会話で見られる）', { runId: c.runId, root: c.projectRoot })
+        : t('→ 確かめの記録を残せませんでした: {error}', { error: c.error ?? '' }),
+    );
+  } else if (task.check === null && task.state === 'completed') lines.push('', t('確かめの記録はありません'));
   if (task.state === 'input-required') lines.push('', t('→ 答えは gnosis-echo agent send --task {id} "<答え>"（人がアプリの会話で答えてもよい）', { id: task.id }));
   if (task.state === 'auth-required') lines.push('', task.message, t('→ 人がアプリでログインし終えると続きます。様子は gnosis-echo agent get {id}', { id: task.id }));
   if (task.state === 'unknown' && task.message) lines.push('', task.message);

@@ -1,3 +1,4 @@
+import type { AgentCheckResult } from './agent-check';
 import type { EchoMailRequest, EchoMailResult, MailAccessReason, MailAccessRequest, MailProviderConfig, MailWorkspace } from './mail-access';
 import type { ReleaseFlow } from './release-candidate';
 import { t } from './i18n';
@@ -281,6 +282,20 @@ export type ControlTask = {
   /** 考えているテスト先の名前 */
   project: string | null;
   updatedAt: string;
+  /** 確かめの記録。確かめなかった依頼（質問・調べもの）では null。この欄を知らないアプリの答えには無い */
+  check?: ControlTaskCheck | null;
+};
+/**
+ * agent send の確かめの結果。写真は返さず、記録の番号と見方（gnosis-echo show --run <runId>）を返す。
+ * result は確かめが終わるまで null。項目の pending はまだ確かめていない
+ */
+export type ControlTaskCheck = {
+  /** 記録の番号。残せなかったら null（error に理由） */
+  runId: string | null;
+  projectRoot: string;
+  result: AgentCheckResult | null;
+  items: Array<{ title: string; expected: string; result: AgentCheckResult | 'pending'; observed: string; url?: string }>;
+  error?: string;
 };
 
 /**
@@ -307,7 +322,7 @@ export function toA2aTask(task: ControlTask): Record<string, unknown> {
       parts: parts(e.text),
       metadata: { echo: e },
     })),
-    metadata: { echo: { title: task.title, project: task.project } },
+    metadata: { echo: { title: task.title, project: task.project, ...(task.check !== undefined ? { check: task.check } : {}) } },
   };
 }
 

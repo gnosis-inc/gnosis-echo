@@ -530,7 +530,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'agent_send',
     cli: 'agent send',
-    description: 'Ask the AI in echo\'s chat to do a task (it can see and operate echo\'s browser, tests and transition map). Returns the task at once; poll agent_get. With taskId, answers a question the task asked. When this server was started inside a project, the app refuses unless it has that same project open.',
+    description: 'Ask the AI in echo\'s chat to do a task (it can see and operate echo\'s browser, tests and transition map). Returns the task at once; poll agent_get. With taskId, answers a question the task asked. When the task checks something on screen, the result comes back in check (see agent_get). When this server was started inside a project, the app refuses unless it has that same project open.',
     readOnly: false,
     properties: { text: { type: 'string' }, taskId: { type: 'string' }, title: { type: 'string' } },
     required: ['text'],
@@ -549,7 +549,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'agent_get',
     cli: 'agent get',
-    description: 'State and messages of a task sent with agent_send.',
+    description: 'State and messages of a task sent with agent_send. state completed only means the AI replied; the outcome is in check: result (passed / failed / unverified = could not be checked, null while checking) and one entry per item. check is null when the task checked nothing on screen. Screenshots are kept in the run record: gnosis-echo show --run <check.runId> --project <check.projectRoot> --json gives their paths.',
     readOnly: true,
     properties: { taskId: { type: 'string' } },
     required: ['taskId'],

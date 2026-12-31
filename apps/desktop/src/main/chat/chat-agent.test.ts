@@ -606,3 +606,71 @@ test('アカウントの材料に、ログイン状態とパスワードの保�
   assert.match(text, /- viewer: 閲覧者（まだログインが保存されていない）（パスワードは echo に保存してある）/);
   assert.match(text, /- admin: 管理者\n/);
 });
+
+test('会話: 確かめの道具は記録の口があるときだけ出し、最後に見た画面の写真と URL を結果に添える', async () => {
+  const plain = fakeAi([{ text: 'はい' }]);
+  await runChatAgent(input, harness(plain).deps);
+  assert.ok(!plain.seen[0].tools.some((x) => x.name.startsWith('check_')));
+
+  type Item = { title: string; expected: string; result?: 'passed' | 'failed' | 'unverified' };
+  const items: Item[] = [];
+  const puts: Array<Record<string, unknown>> = [];
+  const ai = fakeAi([
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: 'x' })] },
+    { calls: [call('check_start', { items: [{ title: '件数', expected: '12' }] })] },
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: '見ずに合格' })] },
+    { calls: [call('check_result', { no: 1, result: 'failed', observed: '見ずに不合格' })] },
+    { calls: [call('check_result', { no: 1, result: 'unverified', observed: '開けない' })] },
+    { calls: [call('browser_read')] },
+    { calls: [call('check_result', { no: 2, result: 'passed', observed: '12' })] },
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: ' ' })] },
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: '12' })] },
+    { text: '終わり' },
+  ]);
+  let shots = 0;
+  const page: ChatPage = {
+    read: async () => ({ url: 'https://example.test/d', title: 'd', outline: '' }),
+    act: async () => ({ ok: true }) as never,
+    // 読んだ後に画面が変わっても、残すのは読んだ時の写真
+    shot: async () => `SHOT${++shots}`,
+  };
+  const h = harness(ai, {
+    page,
+    check: {
+      start: (x) => (items.push(...x), items),
+      items: () => items,
+      put: (no, r) => {
+        items[no - 1]!.result = r.result;
+        puts.push({ no, ...r });
+      },
+    },
+  });
+  await runChatAgent({ ...input, fromAgent: true }, h.deps);
+  assert.equal(puts.length, 2, '項目を決める前・無い番号・見たものの無い結果・画面を見ていない passed / failed は書かない');
+  assert.equal(puts[0]!.result, 'unverified');
+  assert.equal(puts[0]!.shot, undefined);
+  assert.ok(puts[0]!.noShot, '画面を見ていなければ、写真の代わりに理由');
+  assert.deepEqual(puts[1], { no: 1, result: 'passed', observed: '12', url: 'https://example.test/d', shot: 'SHOT1' });
+  assert.equal(shots, 1);
+});
+
+test('会話: browser_tab で開いたタブの画面も、確かめの根拠（写真と URL）になる', async () => {
+  const items: Array<{ title: string; expected: string }> = [];
+  const puts: Array<Record<string, unknown>> = [];
+  const ai = fakeAi([
+    { calls: [call('check_start', { items: [{ title: '件数', expected: '12' }] })] },
+    { calls: [call('browser_tab', { action: 'open', url: '/files' })] },
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: '12' })] },
+    { text: '終わり' },
+  ]);
+  const view = { url: 'https://example.test/files', title: 'f', outline: '' };
+  const page: ChatPage = {
+    read: async () => null,
+    act: async () => ({ ok: true }) as never,
+    tabs: { list: async () => [], open: async () => view, use: async () => view, own: () => true },
+    shot: async () => 'SHOT',
+  };
+  const h = harness(ai, { page, check: { start: (x) => (items.push(...x), items), items: () => items, put: (no, r) => void puts.push({ no, ...r }) } });
+  await runChatAgent({ ...input, fromAgent: true }, h.deps);
+  assert.deepEqual(puts, [{ no: 1, result: 'passed', observed: '12', url: view.url, shot: 'SHOT' }]);
+});

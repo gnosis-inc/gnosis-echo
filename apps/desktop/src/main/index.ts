@@ -65,6 +65,8 @@ import {
   importFileInto,
   placeFileInto,
   imageType,
+  isAgentCheckRun,
+  latestTestRun,
   listFilesIn,
   receivedDir,
   renameProjectFile,
@@ -272,6 +274,7 @@ import { judgeProgress } from '@gnosis-echo/ai';
 import { judgeCheck } from '@gnosis-echo/ai';
 import { TaskAgents, type TaskPrompt } from '@gnosis-echo/core';
 import { diagnoseFailure, resolveDiagnosis } from '@gnosis-echo/ai';
+import { secretOnShot } from './browser/totp-qr';
 import { SqliteRunRecorder } from './run/record-writer';
 import { Scheduler, nextFireOf, resolveTarget, scheduleBy, scheduleSelection, scheduleStorage, testsWithTags, type Schedule, type ScheduleBy, type ScheduleOutcome, type ScheduleTest } from './run/scheduler';
 import { pickDriveFiles } from './app/drive-picker.ts';
@@ -5152,6 +5155,21 @@ const chats = new ChatController({
   // 考えている間に別のテスト先へ切り替えたら、見えているタブはそのテスト先のものなので触らない
   page: (project, stopped, chatId) => {
     const shown = () => currentProject()?.root === project.root;
+    // 確かめの結果に添える写真は、AI が最後に見たタブのもの（人が別のタブに切り替えていても）
+    let readTab: string | null = null;
+    /** AI に見せる画面を読む（id が無ければ見えているタブ）。どのタブを見せたかを控える */
+    const look = async (id?: string) => {
+      const tab = id ?? browserHost.host?.activeTabId ?? null;
+      const v = await (id ? pageDrive.read(id) : pageDrive.readShown());
+      readTab = v ? tab : null;
+      return v;
+    };
+    // ログイン・コードは順番を待ってから触る。待つ前に控えると、変更の確認が開いている間のタブを写しかねないので、触る直前に控える
+    const holdTab = () => {
+      const taken = chatTabTaken();
+      if (!taken) readTab = browserHost.host?.activeTabId ?? null;
+      return taken;
+    };
     const by = tc('ai-kind', '操作');
     const target = new ChatTarget({ exists: (id) => browserHost.hasTab(id) });
     const used = new Set<string>();
@@ -5186,20 +5204,24 @@ const chats = new ChatController({
           if (!id) throw new Error(t('開けませんでした'));
           chatTabs.add(chatId, id);
           target.set(id);
-          return pageDrive.read(id);
+          return look(id);
         },
         use: async (id) => {
           if (!shown()) throw new Error(notShownTarget(project.root));
           if (id !== null && !listed().some((x) => x.id === id)) throw new Error(t('そのタブはありません。browser_tab の list で確かめてください'));
           target.set(id);
-          return id ? pageDrive.read(id) : pageDrive.readShown();
+          return look(id ?? undefined);
         },
         own: () => target.id !== undefined,
       },
       read: async () => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        const id = target.id;
-        return id ? pageDrive.read(id) : pageDrive.readShown();
+        return look(target.id);
+      },
+      shot: async () => {
+        if (!readTab || !shown()) return null;
+        const url = await browserHost.hostOfTab(readTab)?.screenshot(readTab);
+        return url?.replace(/^data:[^,]*,/, '') ?? null;
       },
       act: async (step) => {
         if (!shown()) return { ok: false, reason: notShownTarget(project.root) };
@@ -5215,13 +5237,13 @@ const chats = new ChatController({
       login: async () => {
         if (!shown()) throw new Error(notShownTarget(project.root));
         onlyShown();
-        return pageDrive.login(by, stopped, chatTabTaken);
+        return pageDrive.login(by, stopped, holdTab);
       },
       savedLogin: async () => (shown() && !target.id ? browserHost.savedLoginHere() : null),
       totp: async (key?: string) => {
         if (!shown()) throw new Error(notShownTarget(project.root));
         onlyShown();
-        return pageDrive.totp(by, stopped, key, chatTabTaken);
+        return pageDrive.totp(by, stopped, key, holdTab);
       },
       end: () => {
         for (const id of used) pageDrive.end(id);
@@ -5230,6 +5252,19 @@ const chats = new ChatController({
     };
   },
   agent: agentDepsFor,
+  checks: {
+    begin: (ws, input) => runRecords.begin(ws, input),
+    // 確かめだけを使う人の証拠も、保存容量の上限で片付ける（テストの実行中なら、その終わりに片付く）
+    // いま閉じた記録と、最新のテストの実行の証拠は残す
+    recorded: (ws, runId) => {
+      const quota = mbToBytes(runsQuotaMB());
+      if (controller.busy || !(quota > 0)) return;
+      const latest = latestTestRun(ws.listRuns())?.runId;
+      const r = pruneRuns(ws.runsDir, quota, [runId, ...(latest ? [latest] : [])]);
+      if (r.deleted.length > 0) runRecords.evidenceDeleted(ws, r.deleted);
+    },
+    secretShown: (shot, text) => secretOnShot(nativeImage.createFromBuffer(Buffer.from(shot, 'base64')), text, true),
+  },
   git: {
     canPush: async (project) => Boolean((await gitStatus(project.root))?.remote),
     reserve: (project, wanted) => gitFreeBranchName(project.root, wanted),
@@ -7520,7 +7555,8 @@ function registerIpc(): void {
   // ---- 実行と結果 ----
 
   // 実行履歴は記録 DB から（誰が・どこで・どの定義で つき）。runs/ の manifest はもう読まない
-  ipcMain.handle('runs:list', () => withProject([], (p) => runRecords.listRunViews(p)));
+  // テストの結果を引くための一覧なので、agent send の確かめは入れない（会話のカードで見る）
+  ipcMain.handle('runs:list', () => withProject([], (p) => runRecords.listRunViews(p).filter((r) => !isAgentCheckRun(r))));
   ipcMain.handle('runs:stats', () => withProject(null, (p) => runRecords.stats(p)));
 
   ipcMain.handle('result:load', (_e, runId: string, caseId: string) =>
@@ -7562,7 +7598,8 @@ function registerIpc(): void {
     withProject(null, (p) => {
       const sp = path.join(p.caseResultDir(runId, caseId), rel);
       if (!fs.existsSync(sp)) return null;
-      return `data:image/png;base64,${fs.readFileSync(sp).toString('base64')}`;
+      const buf = fs.readFileSync(sp);
+      return `data:${imageType(buf) ?? 'image/png'};base64,${buf.toString('base64')}`;
     }),
   );
 

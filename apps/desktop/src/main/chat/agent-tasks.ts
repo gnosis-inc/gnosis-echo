@@ -1,4 +1,4 @@
-import { redactSecretText, type ControlTask, type ControlTaskEntry, type ControlTaskState } from '@gnosis-echo/core';
+import { overallCheck, redactSecretText, type ControlTask, type ControlTaskCheck, type ControlTaskEntry, type ControlTaskState } from '@gnosis-echo/core';
 import type { ChatView } from './chat-types.ts';
 import { t } from '../i18n.ts';
 
@@ -49,7 +49,26 @@ export function taskOf(view: ChatView, live: boolean, project: string | null): C
   else if (view.lastEnd === 'done') state = 'completed';
   // 終わり方が分からない（返事を考えたことが無い）なら、終わったと言わない
   else state = 'unknown';
-  return redactTask({ id: view.id, title: view.title, state, message, entries, project, updatedAt: view.updatedAt });
+  return redactTask({ id: view.id, title: view.title, state, message, entries, project, updatedAt: view.updatedAt, check: checkOf(view, from, state) });
+}
+
+/**
+ * 今の依頼の確かめ。質問をまたいだ確かめはカードが依頼より前にあるので、位置だけでなく
+ * 「まだ開いている」「依頼の後に閉じた」でも今のものと見る（前の依頼の結果は返さない）
+ */
+function checkOf(view: ChatView, from: number, state: ControlTaskState): ControlTaskCheck | null {
+  const asked = view.messages[from - 1]?.at ?? '';
+  const card = view.messages.flatMap((m, i) => (m.card?.kind === 'check' && (i >= from || !m.card.finishedAt || m.card.finishedAt >= asked) ? [m.card] : [])).at(-1);
+  if (!card) return null;
+  // 終わったのに閉じられていない（途中で落ちた）確かめも、結果の無い項目は確かめられなかったものとして返す
+  const ended = Boolean(card.finishedAt) || state === 'completed' || state === 'failed' || state === 'canceled';
+  return {
+    runId: card.error ? null : card.runId,
+    projectRoot: card.root,
+    result: ended ? overallCheck(card.items) : null,
+    items: card.items.map((i) => ({ title: i.title, expected: i.expected, result: i.result ?? (ended ? 'unverified' : 'pending'), observed: i.observed ?? '', ...(i.url ? { url: i.url } : {}) })),
+    ...(card.error ? { error: card.error } : {}),
+  };
 }
 
 /** 外へ返す文字列を全部伏せる（題・状態の文・道具の行と URL・質問と答えの候補・計画の題） */
@@ -60,6 +79,9 @@ function redactTask(task: ControlTask): ControlTask {
     title: r(task.title),
     message: r(task.message),
     project: task.project === null ? null : r(task.project),
+    ...(task.check
+      ? { check: { ...task.check, items: task.check.items.map((i) => ({ ...i, title: r(i.title), expected: r(i.expected), observed: r(i.observed), ...(i.url ? { url: r(i.url) } : {}) })) } }
+      : {}),
     entries: task.entries.map((e) =>
       e.kind === 'tool'
         ? { ...e, text: r(e.text), ...(e.url ? { url: r(e.url) } : {}) }

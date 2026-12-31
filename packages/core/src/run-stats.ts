@@ -4,7 +4,9 @@
  *
  * 成功率 = 成功 / (成功 + 失敗)。人が止めたものは分母に入れず、件数と理由にだけ出す（止めたのは壊れたからとは限らない。
  * runs.ts の newlyFailedCases と同じ扱い）。走らせなかったもの（skipped）は数えない。
+ * agent send の確かめ（agent-check.ts）もテストではないので数えない。
  */
+import { isAgentCheckId } from './agent-check';
 import { deviceLabel, runItemKey } from './device';
 import { FAILURE_REASONS, FAILURE_REASON_LABEL, classifyFailure, type FailureReason } from './failure-reasons';
 import type { RecordStore } from './record-store';
@@ -130,7 +132,7 @@ export function recordStats(
   const days = opts.days ?? DEFAULT_STATS_DAYS;
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const rows = store.listRecordsSince(project, since, opts.trigger).map((r): StatInput => {
+  const rows = store.listRecordsSince(project, since, opts.trigger).filter((r) => !isAgentCheckId(r.test)).map((r): StatInput => {
     const reason =
       r.reason ??
       classifyFailure(r.status === 'failed' ? opts.readResult(r.runId, runItemKey(r.test, r.device)) : null, r.status);

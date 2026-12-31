@@ -2,6 +2,7 @@ export * from './schema';
 export * from './number';
 export * from './argv';
 export * from './failure-types';
+export * from './agent-check';
 export * from './failure-reasons';
 export * from './run-stats';
 export * from './device';
