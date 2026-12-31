@@ -797,8 +797,8 @@ const api = {
   browserState: (): Promise<BrowserState> => ipcRenderer.invoke('browser:state'),
   /** 右のペイン（B）のいまの状態（テスト先を替えたあと、裏から戻した B を読み直す） */
   browserPaneState: (): Promise<PaneState> => ipcRenderer.invoke('browser:paneState'),
-  /** このブランチだけの対象 URL（手元の上書き、_local）。null で消す */
-  setLocalUrl: (url: string | null): Promise<string | null> => ipcRenderer.invoke('config:setLocalUrl', url),
+  /** このブランチだけの対象 URL（手元の上書き、_local）を消す。置くのは CLI の changes start --url だけ */
+  clearLocalUrl: (): Promise<void> => ipcRenderer.invoke('config:clearLocalUrl'),
   useElectronApp: (): Promise<unknown> => ipcRenderer.invoke('config:useElectronApp'),
   /** 人が触るために echo の中で開いた Electron のアプリ（テスト先がアプリでなければ null） */
   appWindowState: (): Promise<AppWindowState | null> => ipcRenderer.invoke('app:windowState'),

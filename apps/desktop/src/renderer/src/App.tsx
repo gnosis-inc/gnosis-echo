@@ -245,7 +245,7 @@ type SecretsStatus = {
 type ProjectConfigView = {
   name: string;
   baseUrl: string;
-  /** このブランチだけの対象 URL（手元の上書き）。無ければ null */
+  /** このブランチだけの対象 URL（CLI の changes start --url が置く手元の上書き）。無ければ null */
   localBaseUrl?: string | null;
   browser: string;
   stepTimeoutMs: number;
@@ -1193,14 +1193,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** baseUrl の編集中の値（null = 未編集）。 */
   const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const [urlOriginChecked, setUrlOriginChecked] = useState(false);
-  const [localOriginChecked, setLocalOriginChecked] = useState(false);
-  /** このブランチだけの URL の編集中の値（null = 未編集） */
-  const [localUrlDraft, setLocalUrlDraft] = useState<string | null>(null);
   const [originBump, setOriginBump] = useState(0);
   const newUrlConfirmed = useOriginConfirmed(baseUrlDraft.trim(), originBump);
   const projectOriginConfirmed = useOriginConfirmed(project?.baseUrl ?? '', originBump);
   const urlDraftConfirmed = useOriginConfirmed((urlDraft ?? '').trim(), originBump);
-  const localDraftConfirmed = useOriginConfirmed((localUrlDraft ?? '').trim(), originBump);
   /** 参照の追加フォーム。mode は追加メニューでの選択（保存時は git / web の kind に落ちる）。 */
   const [refDraft, setRefDraft] = useState<{
     mode: 'local' | 'git' | 'notion' | 'gdrive' | 'web';
@@ -5959,78 +5955,26 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         </span>
                       </div>
                     )}
-                    <div className="set-row">
-                      <span className="set-k">{t('このブランチだけの URL')}</span>
-                      <input
-                        className="set-input"
-                        value={localUrlDraft ?? config?.localBaseUrl ?? ''}
-                        onChange={(e) => {
-                          setLocalUrlDraft(tidyUrlInput(e.target.value));
-                          setLocalOriginChecked(false);
-                        }}
-                        spellCheck={false}
-                      />
-                    </div>
-                    {localUrlDraft !== null && localUrlDraft !== (config?.localBaseUrl ?? '') && localDraftConfirmed === false && (
+                    {config?.localBaseUrl && (
                       <div className="set-row">
-                        <span className="set-k" />
-                        <OriginCheck url={localUrlDraft ?? ''} checked={localOriginChecked} onChange={setLocalOriginChecked} />
-                      </div>
-                    )}
-                    {((localUrlDraft !== null && localUrlDraft !== (config?.localBaseUrl ?? '')) || config?.localBaseUrl) && (
-                      <div className="set-row">
-                        <span className="set-k" />
-                        <span className="s-btns">
-                          {localUrlDraft !== null && localUrlDraft !== (config?.localBaseUrl ?? '') && (
-                            <>
-                              <button
-                                className="primary"
-                                disabled={
-                                  !/^https?:\/\/.+/.test(localUrlDraft.trim()) ||
-                                  localDraftConfirmed === null ||
-                                  (localDraftConfirmed === false && !localOriginChecked)
-                                }
-                                onClick={() =>
-                                  void (async () => {
-                                    try {
-                                      if (localOriginChecked) await window.echo.confirmOrigin(localUrlDraft.trim());
-                                      await window.echo.setLocalUrl(localUrlDraft.trim());
-                                      setLocalOriginChecked(false);
-                                      setOriginBump((b) => b + 1);
-                                      setLocalUrlDraft(null);
-                                      await loadSettingsPanel();
-                                      await refresh();
-                                      setUiError(null);
-                                    } catch (e) {
-                                      setUiError(stripIpcError(e instanceof Error ? e.message : String(e)));
-                                    }
-                                  })()
-                                }
-                              >
-                                {t('保存')}
-                              </button>
-                              <button onClick={() => setLocalUrlDraft(null)}>{t('取消')}</button>
-                            </>
-                          )}
-                          {config?.localBaseUrl && (
-                            <button
-                              onClick={() =>
-                                void (async () => {
-                                  try {
-                                    await window.echo.setLocalUrl(null);
-                                    setLocalUrlDraft(null);
-                                    await loadSettingsPanel();
-                                    await refresh();
-                                  } catch (e) {
-                                    setUiError(stripIpcError(e instanceof Error ? e.message : String(e)));
-                                  }
-                                })()
+                        <span className="set-k">{t('このブランチだけの URL')}</span>
+                        <span className="set-v">{config.localBaseUrl}</span>
+                        <button
+                          onClick={() =>
+                            void (async () => {
+                              try {
+                                await window.echo.clearLocalUrl();
+                                await loadSettingsPanel();
+                                await refresh();
+                                setUiError(null);
+                              } catch (e) {
+                                setUiError(stripIpcError(e instanceof Error ? e.message : String(e)));
                               }
-                            >
-                              {t('上書きをやめる')}
-                            </button>
-                          )}
-                        </span>
+                            })()
+                          }
+                        >
+                          {t('上書きをやめる')}
+                        </button>
                       </div>
                     )}
                     </>)}

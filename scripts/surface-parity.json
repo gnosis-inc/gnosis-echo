@@ -334,7 +334,7 @@
     "browserBookmarkMenu": { "screen": "右クリック・⋯ のメニューを出す" },
     "browserState": { "cli": "browser status", "ai": "browser_read" },
     "browserPaneState": { "cli": "browser tabs" },
-    "setLocalUrl": { "cli": "changes start" },
+    "clearLocalUrl": {},
     "useElectronApp": { "cli": "app config electron" },
     "appWindowState": {},
     "appWindowOpen": {},

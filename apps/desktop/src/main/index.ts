@@ -7533,19 +7533,14 @@ function registerIpc(): void {
   // URL を入れる代わりに、リポジトリの Electron のアプリを試すテスト先にする（人が選んだときだけ。起動は初めて実行するときに確かめる）
   ipcMain.handle('config:useElectronApp', () => useElectronAppNow());
 
-  ipcMain.handle('config:setLocalUrl', async (_e, url: string | null) => {
+  // このブランチだけの URL を消す（置くのは CLI の changes start --url だけ。別の URL を試すなら別のテスト先にする）
+  ipcMain.handle('config:clearLocalUrl', async () => {
     const p = currentProject();
     if (!p) throw new Error(t('テスト先を開いていません'));
-    if (p.readProjectConfig().target.kind !== 'web') throw new Error(NO_APP_BROWSER);
-    if (typeof url === 'string' && url.trim()) {
-      requireConfirmedOrigin(url);
-      onboarding.confirmOrigin(url);
-    }
-    writeLocalTarget(p.root, typeof url === 'string' && url.trim() ? url : null);
+    writeLocalTarget(p.root, null);
     // 開いているブラウザは前の URL で開いているので閉じる（次に開くとき新しい URL。前の並びも前の URL なので消す）。共通のセッションは対象と関係ないので残す
     await panes.closeAll({ forget: true, keepCommon: true });
     win?.webContents.send('project:changed', { path: '_local/targets.json' });
-    return p.localBaseUrl();
   });
   ipcMain.handle('config:set', (_e, config: unknown) => setConfigNow(config));
 
