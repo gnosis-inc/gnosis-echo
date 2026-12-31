@@ -332,7 +332,7 @@ export default {
   '{name}の設定': '{name} settings',
   '{name}のメニュー': '{name} menu',
   '{name}を一覧から外す': 'Remove {name} from the list',
-  '新しい変更 {n} 件': 'New changes: {n}',
+  '確認が終わった変更 {n} 件': 'Checked changes to review: {n}',
   'git の追跡': 'Git tracking',
   'AI の確認': 'AI checks',
   '追跡': 'Track',

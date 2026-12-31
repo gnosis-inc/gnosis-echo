@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { catchUpTips, fetchForCatchUp } from '@gnosis-echo/core';
-import { AWAY_LIMIT, AwayWatch, awayCount, seeAway, type AwayDeps } from './away-watch.ts';
+import { AWAY_LIMIT, AwayWatch, seeAway, unreadCount, type AwayDeps } from './away-watch.ts';
 import { ChangeFlow, type ChangeFlowDeps } from './change-flow.ts';
 import { listChanges } from './changes.ts';
 import { commitsBetween, readCommitReview } from './commit-source.ts';
@@ -37,6 +37,8 @@ function setup(t: TestContext) {
   }, 0);
   return { base, mine, other, git, commit, calls, make, open: (root: string | null) => { current = root; } };
 }
+/** まだ一覧で見ていない、見つけた変更の数 */
+const awayCount = (root: string) => listChanges(root).filter((c) => c.away === 'new' && !c.superseded).length;
 const titles = (root: string) => listChanges(root).filter((c) => !c.superseded).map((c) => c.title).sort();
 
 test('開いていないテスト先: リモートに入った取り込みを 1 つずつ行にし、作業フォルダは動かさない', async (t) => {
@@ -51,6 +53,8 @@ test('開いていないテスト先: リモートに入った取り込みを 1 
   assert.deepEqual(titles(r.mine), ['second', 'third']);
   assert.equal(awayCount(r.mine), 2);
   assert.deepEqual(r.calls.found, [r.mine]);
+  // 見つけただけでは、左上のアイコンに数を出さない（#1750）
+  assert.equal(unreadCount(r.mine), 0);
   assert.equal(r.git(r.mine, 'rev-parse', 'HEAD'), before);
   assert.equal(fs.existsSync(path.join(r.mine, 'second')), false);
   assert.ok(listChanges(r.mine).every((c) => c.branch === 'main' && c.trigger === 'watch'));

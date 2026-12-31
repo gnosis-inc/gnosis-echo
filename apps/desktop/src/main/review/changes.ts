@@ -39,10 +39,12 @@ export type ReviewChange = {
   /** 人が「見た」とした変わった画面（確認の target id）。見たかどうかは人の印で、確認の結果とは別 */
   seen?: string[];
   /**
-   * 開いていない間・席を外している間に見つけたコミット（#1688）。new = まだ一覧で見ていない（アイコンの件数に数える）、
+   * 開いていない間・席を外している間に見つけたコミット（#1688）。new = まだ一覧で見ていない、
    * seen = AI の確認の番を待っている（開いた・戻ったら始める）。流し始めると消える
    */
   away?: 'new' | 'seen';
+  /** 開いていない間に裏で確かめ終わり（#1750）、まだ一覧で見ていない。左上のアイコンの件数に数える */
+  unread?: true;
   /** AI の確認が使ったトークン（入力と出力。流し直した分も足す） */
   tokens?: number;
   /**
@@ -98,13 +100,14 @@ export function validateChange(input: unknown): ReviewChange {
   if (c.superseded !== undefined && (!SHA.test(c.superseded.head) || !date(c.superseded.at))) invalid();
   if (c.seen !== undefined && (!Array.isArray(c.seen) || c.seen.length > 500 || !c.seen.every((x) => text(x, 200) && x))) invalid();
   if (c.away !== undefined && c.away !== 'new' && c.away !== 'seen') invalid();
+  if (c.unread !== undefined && c.unread !== true) invalid();
   if (c.tokens !== undefined && !(Number.isSafeInteger(c.tokens) && c.tokens >= 0)) invalid();
   if (c.pending !== undefined && (!c.pending || !date(c.pending.at) || typeof c.pending.auto !== 'boolean' || (c.pending.account !== undefined && !text(c.pending.account, 200)) || (c.pending.tries !== undefined && !Number.isSafeInteger(c.pending.tries)))) invalid();
   if (c.batch !== undefined && (!Array.isArray(c.batch) || c.batch.length > 50 || !c.batch.every((x) => text(x, 40) && x))) invalid();
   return {
     id: c.id, at: c.at, url: c.url, head: c.head, label: c.label, title: c.title, branch: c.branch, root: c.root, baseUrl: c.baseUrl, trigger: c.trigger,
     ...(c.run ? { run: c.run } : {}), ...(c.error ? { error: c.error } : {}), ...(c.superseded ? { superseded: { head: c.superseded.head, at: c.superseded.at } } : {}),
-    ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}),
+    ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}), ...(c.unread ? { unread: true as const } : {}),
     ...(c.pending ? { pending: { at: c.pending.at, auto: c.pending.auto, ...(c.pending.account ? { account: c.pending.account } : {}), ...(c.pending.tries ? { tries: c.pending.tries } : {}) } } : {}),
     ...(c.batch?.length ? { batch: [...c.batch] } : {}), ...(c.tokens ? { tokens: c.tokens } : {}),
   };
