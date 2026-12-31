@@ -241,7 +241,9 @@ test('開き直し: 順番待ちは最初から、途中の確認は残りから
   w.finish();
   await until(() => w.calls.start.length === 4, '待っていた 1 件が始まる');
   while (w.running.size) { w.finish(); await tick(10); }
-  assert.deepEqual(w.flow.list().map((c) => c.state), ['idle', 'done', 'done', 'done', 'done']);
+  // 一覧は作った時刻の順。同じ 1 ミリ秒に作られると順番は決まらないので、番号で見る
+  const states = new Map(w.flow.list().map((c) => [c.head, c.state]));
+  assert.deepEqual([1, 2, 3, 4, 5].map((i) => states.get(sha(BASE + i))), ['done', 'done', 'done', 'done', 'idle']);
 });
 
 test('開き直し: まとめて確かめていた分は 1 回だけ続ける。自動で確かめる設定を切にしたら、自動で始まった分は続けない', async (t) => {
