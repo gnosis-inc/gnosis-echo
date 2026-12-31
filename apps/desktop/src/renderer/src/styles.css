@@ -7068,6 +7068,25 @@ body.over .pip:not(.wait, .done) { border-color: color-mix(in srgb, var(--muted)
   gap: 2px;
   font-size: 12px;
 }
+/* Issue の送り先（Slack・Discord・Notion）を足す欄。Issue を書く画面と 設定 → 接続 で同じ */
+.dest-add {
+  margin-top: 12px;
+}
+.is-dest-add {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.dest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+.dest-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .is-label {
   color: var(--muted);
 }
@@ -7230,7 +7249,9 @@ body.over .pip:not(.wait, .done) { border-color: color-mix(in srgb, var(--muted)
   font-size: 12px;
   color: var(--muted);
 }
+
 .is-error {
+  white-space: pre-line;
   font-size: 12px;
   color: var(--ng);
 }

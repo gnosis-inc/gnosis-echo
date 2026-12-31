@@ -21,7 +21,7 @@ import { aiAtWork, PAGE_AI_ROW, type AiWorkRow } from './lib/ai-at-work';
 import { BookmarkBar, type BookmarkFolderRow, type BookmarkRow } from './BookmarkBar';
 import { UpdateNotice } from './UpdateNotice';
 import { ReportPanel } from './ReportPanel';
-import { EMPTY_ISSUE_DRAFT, IssueScreen, type IssueDraft } from './IssueScreen';
+import { EMPTY_ISSUE_DRAFT, IssueScreen, issueNotes, sentLine, type IssueDraft } from './IssueScreen';
 import type { IssueCapture } from '../../preload/index.ts';
 import { StoragePanel } from './StoragePanel';
 import { NetworkPanel } from './NetworkPanel';
@@ -34,6 +34,7 @@ import { clock, currentSection, type HistoryItem } from './lib/history-rows.js';
 import type { BrowserState } from '../../main/browser/browser-host';
 import { useAiAttachments } from './AiAttachments';
 import { AiConnections } from './AiConnections';
+import { IssueDestsSection } from './IssueDests';
 import { readLater } from './lib/read-later';
 import { ServiceConnections, type ConnectionStatus } from './ServiceConnections';
 import { SignInPanel } from './SignInPanel';
@@ -4633,10 +4634,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             onClose={closeIssue}
             onSent={(r) => {
               closeIssue();
-              const made = r.number ? t('Issue #{n} を作りました', { n: r.number }) : t('Issue を作りました');
-              setIssueDone(
-                [made, r.masked ? t('（秘密らしい値 {n} 件を伏せました）', { n: r.masked }) : '', r.dropped ? t('（付けられませんでした: {list}）', { list: r.dropped.join(', ') }) : ''].join(''),
-              );
+              const made = !r.created ? '' : r.number ? t('Issue #{n} を作りました', { n: r.number }) : t('Issue を作りました');
+              setIssueDone(`${[made, ...(r.sent ?? []).map(sentLine)].filter(Boolean).join(' / ')}${issueNotes(r)}`);
             }}
           />
         </div>
@@ -6888,6 +6887,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     setSettingsOpen(false);
                   }}
                 />
+                <IssueDestsSection flash={flashProps} />
               </>}
 
               {settingsTab === 'prompts' && <PromptsPanel flash={flashProps} />}

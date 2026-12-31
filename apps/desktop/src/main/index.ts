@@ -364,7 +364,7 @@ import { HistoryReflector } from './map/map-reflect';
 import { NetInsightWriter, type NetObservation } from './map/net-insights';
 import { NetRuleBook } from './browser/net-rule-book';
 import { appBuildMissing, callerLabel, cleanCaller, resolveAppCwd, useMemoryKeyring } from '@gnosis-echo/core';
-import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TestBrowser, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, gitCreateIssue, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
+import { applySharedLoginChange, sharedCookies, carrySitesFor, carrySitesFrom, normalizeCarrySite, claimFreshStash, tidyKeptAccounts, dropKeptAccount, forgetFreshStash, readSavedLogin, freshSessionIdOf, keptStashIds, unkeepAllAccounts, listKeptAccounts, SUPPORT_EMAIL, asTrackerMode, resolveTrackers, type TestBrowser, type TrackerMode, type TrackerSettings, freshSessionPath, newFreshSessionId, pruneFreshSessions, prepareSessionKey, sealStoredSessions, sessionKeyState, NETWORK_PRESETS, addBookmark, COMMON_START_URL, DEFAULT_COMMON_ID, migrateCommonSessions, bookmarkIconPath, updateBookmark, commonSessionPath, bookmarksDir, defaultReportTitle, deviceLabel, listBookmarks, readBrowserLayout, readCommonLayout, withCommonLayout, writeCommonLayout, removeBookmark, writeBrowserLayout, addBookmarkFolder, bookmarkOrder, bookmarkTree, changeBookmarks, listBookmarkFolders, moveBookmark, removeBookmarkFolder, renameBookmarkFolder, setBookmarkIcon, gitIssueOptions, gitIssueRemoteUrl, gitCreateIssue, addIssueDest, listIssueDests, pickIssueDests, removeIssueDest, sendIssueToDests, type IssueDestInput, type IssueSent, forgeKindOf, maskSecrets, remoteWebUrl, type Conditions, type DataFlavor, describeRule, formatBytes, formatDuration, timingMs, historyDir, isDevice, issueUrl, readHistory, reportSteps, writeLocalTarget, type BrowserLog, type HistoryEntry, type Report, type ReportStep } from '@gnosis-echo/core';
 import { readOtherTargetLayouts, writeOtherTargetLayouts } from '@gnosis-echo/core';
 import { Updater } from './app/updater';
 import { restorableState, type WindowState } from './app/window-state';
@@ -6609,17 +6609,30 @@ function registerIpc(): void {
     return o && { ...o, assignees: await withAvatarData(o.assignees) };
   });
   // 書いた Issue を、テスト先の push 先のリポジトリに作る。作れなければ写しをクリップボードに入れ、題と本文の入った作成画面を開く
-  ipcMain.handle('issue:submit', async (_e, input: { title: string; body: string; shorter?: string[]; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => {
+  ipcMain.handle('issue:submit', async (_e, input: { title: string; body: string; shorter?: string[]; png?: string | null; fields?: IssueFields; to?: string[]; issueUrl?: string }): Promise<IssueOpened> => {
     const root = needProject();
     const title = String(input?.title ?? '');
     const body = String(input?.body ?? '');
     const shorter = Array.isArray(input?.shorter) ? input.shorter.map(String) : [];
     const b64 = typeof input?.png === 'string' ? input.png.replace(/^data:image\/png;base64,/, '') : '';
     const png = b64 ? Buffer.from(b64, 'base64') : null;
+    const to = (Array.isArray(input?.to) ? input.to : []).filter((x): x is string => typeof x === 'string');
+    // Slack・Discord・Notion へ送るのは、GitHub・GitLab にできた Issue の複製（リンクつき）。Issue ができていなければ送らない
+    // 送り先が読めない・消えているなら、Issue を作る前に止める（作った後に転ぶと、押し直しで Issue が二重になる）
+    if (to.length > 0) pickIssueDests(to);
+    const copyTo = async (issueUrl: string) => (to.length > 0 ? sendIssueToDests(to, { title, body, png, issueUrl }) : { sent: [] as IssueSent[], masked: 0 });
+    // 届かなかった複製だけを送り直す（Issue は作り直さない）
+    if (input?.issueUrl !== undefined) {
+      const issueUrl = String(input.issueUrl);
+      if (!/^https?:\/\//.test(issueUrl)) throw new Error(t('Issue の URL ではありません'));
+      const { sent, masked } = await copyTo(issueUrl);
+      return { created: false, opened: false, copied: false, sent, masked };
+    }
     const r = await gitCreateIssue(root, { title, body, shorter, fields: input?.fields, ...(png ? { image: { png, name: t('画面の写し') } } : {}) }, undefined, undefined, forgeNetFor);
     if (r.state === 'created' && r.url) {
+      const { sent } = await copyTo(r.url);
       await shell.openExternal(r.url);
-      return { created: true, opened: true, copied: false, url: r.url, ...(r.number ? { number: r.number } : {}), masked: r.masked, ...(r.dropped ? { dropped: r.dropped } : {}) };
+      return { created: true, opened: true, copied: false, sent, url: r.url, ...(r.number ? { number: r.number } : {}), masked: r.masked, ...(r.dropped ? { dropped: r.dropped } : {}) };
     }
     // 入れられたときだけ「クリップボードに入っている」と案内する
     const imageCopied = png
@@ -6628,6 +6641,10 @@ function registerIpc(): void {
     if (r.url) await shell.openExternal(r.url);
     return { created: false, opened: Boolean(r.url), copied: false, imageCopied, reason: r.reason, masked: r.masked, ...(r.fullBody ? { fullBody: r.fullBody } : {}) };
   });
+  // Issue の送り先（Slack・Discord・Notion）。Webhook の URL は受け取るだけで、画面には返さない
+  ipcMain.handle('issue:dests', () => listIssueDests());
+  ipcMain.handle('issue:dests:add', (_e, input: IssueDestInput) => addIssueDest({ kind: input?.kind, name: String(input?.name ?? ''), url: String(input?.url ?? '') }));
+  ipcMain.handle('issue:dests:rm', (_e, id: string) => removeIssueDest(String(id)));
   // 対象のページ（preload）から。送り主がこのブラウザのページのときだけ受ける
   ipcMain.on('browser:step', (e, raw: unknown, meta?: { ok?: boolean; filePath?: string; secretValue?: string; otp?: boolean; typed?: boolean; box?: { index: number; total: number }; loginScreen?: boolean; rect?: { x: number; y: number; width: number; height: number } } | null) => {
     const h = panes.ownerOf(e.sender);
@@ -8979,7 +8996,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; /** 出す前に伏せた秘密らしい値の数 */ masked?: number; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
+type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; /** 出す前に伏せた秘密らしい値の数 */ masked?: number; /** Slack・Discord・Notion へ送った複製の結果 */ sent?: IssueSent[]; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
 /** Issue の写し: 窓（PNG の data URL、ページの所は空）と、見えているページの写しと枠（CSS px）。width は窓の中の幅（CSS px） */
 type IssueCapture = {
   /** ページを映していないときだけ echo の窓の写し */

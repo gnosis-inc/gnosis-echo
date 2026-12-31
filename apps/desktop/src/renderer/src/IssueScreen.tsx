@@ -2,16 +2,19 @@
  * 右上の「Issue」で開く、いま見ている画面に書き込みながら Issue を書く画面（#1434）。
  * 写しは押したときに映していたページ（テスト先の画面）だけ。echo の窓は写さない（ページを映していないときだけ窓）。
  * ペン・四角・矢印・文字・隠す（黒塗り）で書き込み、「送る」でテスト先の push 先のリポジトリに、書き込んだ写しつきの Issue を作る。
+ * 出す先は必ずそのリポジトリ。できた Issue の複製を、選んだ Slack・Discord・Notion にも送る。
  * 本文の後ろには、そのページの URL・直前の操作（開いた URL・押したところ）・直近の console のエラー・警告・失敗した通信を足す（操作とログは外せる）。
  * モーダルにしない（外を触っても閉じない）。閉じるのはボタンだけ。閉じたら書きかけは捨てる（次に開くと空から。#1591）
  */
 import { useEffect, useRef, useState } from 'react';
 import type { IssueCapture, IssueOpened } from '../../preload/index.ts';
 import { issueBodies } from '@gnosis-echo/core/report';
-import type { IssueFields, IssueOptions } from '@gnosis-echo/core';
+import type { IssueDestView, IssueFields, IssueOptions } from '@gnosis-echo/core';
+import { DEST_LABEL, IssueDestForm } from './IssueDests';
 import { IssueFieldsForm } from './IssueFieldsForm';
 import { t } from './lib/i18n';
 import { keepKnown } from './lib/issue-choices';
+import { loadCopyTo, saveCopyTo, unsentCopies } from './lib/issue-dest-choice';
 import { composeIssueShot, drawIssueMarks, exportScale, type IssueMark, type IssueTool, type Pt } from './lib/issue-marks';
 
 const COLORS = ['#e5484d', '#f5a524', '#3f6ce0', '#1e9e63'] as const;
@@ -23,6 +26,14 @@ export const EMPTY_ISSUE_DRAFT: IssueDraft = { title: '', body: '', fields: {} }
 
 /** main が投げた理由だけを取り出す（class の名前つきの頭も落とす） */
 const ipcMessage = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
+
+/** 届いた複製の 1 行。本文を省いた・写しが付かなかったなどの注意も添える */
+export const sentLine = (s: { name: string; cut?: boolean; reason?: string }): string =>
+  `${t('{name} に送りました', { name: s.name })}${s.cut ? t('（本文は途中まで）') : ''}${s.reason ? `: ${s.reason}` : ''}`;
+
+/** できた Issue に添える注意（伏せた値・付けられなかった項目） */
+export const issueNotes = (r: Pick<IssueOpened, 'masked' | 'dropped'>): string =>
+  [r.masked ? t('（秘密らしい値 {n} 件を伏せました）', { n: r.masked }) : '', r.dropped ? t('（付けられませんでした: {list}）', { list: r.dropped.join(', ') }) : ''].join('');
 
 export function IssueScreen(p: {
   capture: IssueCapture;
@@ -52,6 +63,30 @@ export function IssueScreen(p: {
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const fields = options ? keepKnown(p.draft.fields, options) : {};
   const titleRef = useRef<HTMLInputElement>(null);
+  const [dests, setDests] = useState<IssueDestView[]>([]);
+  const [copyTo, setCopyTo] = useState(() => loadCopyTo(p.capture.repo));
+  /** できた Issue。届かなかった複製があるときだけ画面が残り、次に押すと複製だけを送り直す */
+  const [madeUrl, setMadeUrl] = useState<string | undefined>(undefined);
+  const [addingDest, setAddingDest] = useState(false);
+  // 消した送り先の覚えは数えない
+  const to = copyTo.filter((id) => dests.some((d) => d.id === id));
+  /** 人が選び直したら、その場で覚える（出さずに閉じても、次に開いたとき同じ選び方で始まる）。送り直しで減らした分は覚えない */
+  const choose = (next: string[]) => {
+    setCopyTo(next);
+    if (!madeUrl) saveCopyTo(p.capture.repo, next);
+  };
+  const slackPicked = dests.some((d) => d.kind === 'slack' && to.includes(d.id));
+
+  useEffect(() => {
+    let live = true;
+    window.echo.issueDests().then(
+      (l) => live && setDests(l),
+      (e) => live && setError(ipcMessage(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // 候補は画面を出してから読む（読めなくても、題と本文だけで出せる）
   useEffect(() => {
@@ -187,10 +222,28 @@ export function IssueScreen(p: {
         }
       }
       const [body, ...shorter] = issueBodies(p.draft.body, { urls: p.capture.pages.map((x) => x.url), steps: p.capture.steps, console: p.capture.console, requests: p.capture.requests }, { logs: withLogs, steps: withSteps });
-      const r = await window.echo.issueSubmit({ title, body, shorter, png, fields });
-      if (r.created) p.onSent(r);
-      else if (r.opened) setResult(r);
-      else setError(r.reason ?? t('Issue を作れませんでした'));
+      const r = await window.echo.issueSubmit({ title, body, shorter, png, fields, to, ...(madeUrl ? { issueUrl: madeUrl } : {}) });
+      if (!madeUrl && !r.created) {
+        // Issue ができていないので、複製も送られていない
+        if (r.opened) setResult(r);
+        else setError(r.reason ?? t('Issue を作れませんでした'));
+        return;
+      }
+      if (r.created) {
+        setMadeUrl(r.url);
+      }
+      const left = unsentCopies(to, r.sent);
+      if (left.length === 0) return p.onSent(r);
+      // 届いた先は外す（もう一度押しても二重に届かない）
+      setCopyTo(left);
+      const sent = r.sent ?? [];
+      setError(
+        [
+          ...sent.filter((x) => !x.ok).map((x) => `${x.name}: ${x.reason ?? ''}`),
+          ...(r.created ? [`${t('Issue を作りました')}${issueNotes(r)}`] : []),
+          ...sent.filter((x) => x.ok).map(sentLine),
+        ].join('\n'),
+      );
     } catch (e) {
       setError(ipcMessage(e));
     } finally {
@@ -266,6 +319,30 @@ export function IssueScreen(p: {
             <span className="is-label">{t('出す先')}</span>
             <span className="is-repo">{p.capture.repo ?? t('リモートがありません')}</span>
           </div>
+          <div className="is-dest">
+            <span className="is-label">{t('複製を送る先')}</span>
+            {dests.map((d) => (
+              <label key={d.id} className="is-check" data-testid="issue-dest">
+                <input type="checkbox" checked={to.includes(d.id)} onChange={(e) => choose(e.target.checked ? [...to, d.id] : to.filter((x) => x !== d.id))} />
+                <span className="is-repo">{d.name}</span>
+                <span className="is-label">{DEST_LABEL[d.kind]}</span>
+              </label>
+            ))}
+            {addingDest ? (
+              <IssueDestForm
+                onAdded={(l) => {
+                  // 足したばかりのものは、送るつもりなので選んでおく
+                  const added = l.filter((d) => !dests.some((x) => x.id === d.id)).map((d) => d.id);
+                  setDests(l);
+                  choose([...to, ...added]);
+                  setAddingDest(false);
+                }}
+                onCancel={() => setAddingDest(false)}
+              />
+            ) : (
+              <button className="is-dest-add" onClick={() => setAddingDest(true)}>{t('＋ 送り先')}</button>
+            )}
+          </div>
           <input
             ref={titleRef}
             className="is-input"
@@ -281,12 +358,13 @@ export function IssueScreen(p: {
             value={p.draft.body}
             onChange={(e) => p.onDraft({ ...p.draft, body: e.target.value })}
           />
-          {options && <IssueFieldsForm options={options} fields={fields} onChange={(f) => p.onDraft({ ...p.draft, fields: f })} />}
-          {optionsError && <div className="is-note">{optionsError}</div>}
+          {!madeUrl && options && <IssueFieldsForm options={options} fields={fields} onChange={(f) => p.onDraft({ ...p.draft, fields: f })} />}
+          {!madeUrl && optionsError && <div className="is-note">{optionsError}</div>}
           <label className="is-check">
             <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
             {t('写しを添える')}
           </label>
+          {attach && slackPicked && <div className="is-note">{t('Slack には写しが付きません')}</div>}
           {p.capture.steps.length > 0 && (
             <label className="is-check" data-testid="issue-steps">
               <input type="checkbox" checked={withSteps} onChange={(e) => setWithSteps(e.target.checked)} />
@@ -303,7 +381,7 @@ export function IssueScreen(p: {
           {error && <div className="is-error">{error}</div>}
           {result && (
             <div className="is-note">
-              {[result.reason, result.masked ? t('秘密らしい値 {n} 件を伏せました', { n: result.masked }) : null, result.imageCopied ? t('作成画面を開きました。写しはクリップボードに入っているので貼り付けてください') : t('作成画面を開きました'), result.fullBody ? t('本文は長いので一部を省きました') : null]
+              {[result.reason, result.masked ? t('秘密らしい値 {n} 件を伏せました', { n: result.masked }) : null, result.imageCopied ? t('作成画面を開きました。写しはクリップボードに入っているので貼り付けてください') : t('作成画面を開きました'), result.fullBody ? t('本文は長いので一部を省きました') : null, to.length > 0 ? t('Issue ができていないので、複製は送っていません') : null]
                 .filter(Boolean)
                 .join(' / ')}
             </div>
@@ -313,8 +391,8 @@ export function IssueScreen(p: {
               {bodyCopied ? t('コピーしました') : t('本文の全文をコピー')}
             </button>
           )}
-          <button className="primary is-send" disabled={busy || !p.capture.repo || !p.draft.title.trim()} onClick={() => void send()}>
-            {busy ? t('送っています…') : t('Issue を出す')}
+          <button className="primary is-send" disabled={busy || !p.capture.repo || (madeUrl !== undefined && to.length === 0) || !p.draft.title.trim()} onClick={() => void send()}>
+            {busy ? t('送っています…') : madeUrl ? t('複製を送り直す') : t('Issue を出す')}
           </button>
         </aside>
       </div>

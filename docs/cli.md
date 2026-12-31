@@ -871,7 +871,9 @@ gnosis-echo git commit --message "古い形の操作を消す"  # プロジェ�
 gnosis-echo git push --json                       # { branch, pullRequestUrl }
 gnosis-echo git pr --title "古い形の操作を消す" --body "- …" --json  # { branch, state, url, reason? }
 gnosis-echo git issue --options --json            # 選べる { assignees, labels, milestones, types }
-gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --json  # { state, url, number, reason?, dropped?, bodyCut? }
+gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --json  # { state, url, number, reason?, dropped?, bodyCut?, sent? }
+gnosis-echo git issue --title "保存で 500" --to "開発チーム" --json  # できた Issue の複製を Slack・Discord・Notion にも送る（Issue ができなければ送らない）。sent は [{ id, name, kind, ok, url?, reason?, cut? }]
+gnosis-echo git issue --dests --json              # 送り先の一覧 [{ id, kind, name }]（足すのはアプリの 設定 → 接続。Webhook の URL は返さない）
 ```
 
 - アプリの会話の AI の git の道具と同じ（`packages/core/src/git-sync.ts` の `projectGitStatus` / `gitCommitProject` / `gitPushWithPr` / `gitOpenPullRequest`）

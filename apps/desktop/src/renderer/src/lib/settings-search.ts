@@ -160,6 +160,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     keywords: ['google', 'drive', 'docs', 'sheets', 'oauth', 'ログイン', 'service account', 'サービスアカウント', '認証', '接続', 'connection', 'auth'],
   },
   {
+    id: 'connections.issueDests',
+    tab: 'connections',
+    title: t('Issue の送り先'),
+    description: t('書いた Issue を Slack・Discord・Notion にも送る'),
+    keywords: ['issue', 'slack', 'discord', 'notion', 'webhook', '送り先', '通知', '接続'],
+  },
+  {
     id: 'login.accounts',
     tab: 'materials',
     title: t('ログイン状態'),

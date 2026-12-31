@@ -269,7 +269,7 @@ const TARGET = {
   getStorage: { quotaMB: 2000, usedMB: 120, runs: 2 },
   getIdentity: { name: '', hostLabel: '' },
   authStatus: { configured: true, user: null },
-  originConfirmed: true, connectionsStatus: [], listRefs: [], updateStatus: null,
+  originConfirmed: true, connectionsStatus: [], issueDests: [], listRefs: [], updateStatus: null,
   aiConnections: [], getTelemetry: { optedIn: false, enabled: false }, commonLogins: [], netList: [],
   // きっかけ「手元のコミット」が on（設定の「きっかけ」の行と、左の欄の見出しの数）
   changeAuto: { auto: true },
@@ -687,7 +687,7 @@ export const SCENES = [
   ...[undefined, 640].map((width) => ({ name: width ? `settings-ai-${width}` : 'settings-ai', width, echo: {
     ...TARGET,
     aiUsage: {},
-    connectionsStatus: SERVICES,
+    connectionsStatus: SERVICES, issueDests: [{ id: 'd1', kind: 'slack', name: '#dev' }, { id: 'd2', kind: 'notion', name: 'Bugs' }],
     aiConnections: [
       { id: 'c1', label: 'Claude API', kind: 'anthropic', model: 'claude-opus-5', hasKey: true, isDefault: true },
       { id: 'c2', label: 'OpenAI API', kind: 'openai', model: 'gpt-5.6', hasKey: true, isDefault: false },
@@ -707,7 +707,7 @@ export const SCENES = [
   ...[undefined, 640].map((width) => ({ name: `settings-services${width ? `-${width}` : ''}`, width, echo: {
     ...TARGET,
     aiUsage: {},
-    connectionsStatus: SERVICES,
+    connectionsStatus: SERVICES, issueDests: [{ id: 'd1', kind: 'slack', name: '#dev' }, { id: 'd2', kind: 'notion', name: 'Bugs' }],
     aiConnections: [{ id: 'c1', label: 'Claude API', kind: 'anthropic', model: 'claude-opus-5', hasKey: true, isDefault: true }],
   }, run: async (page) => {
     await page.evaluate(() => {
@@ -735,7 +735,7 @@ export const SCENES = [
   ...[undefined, 640].flatMap((width) => ['connect', 'list'].map((step) => ({ name: `repo-import-${step}${width ? `-${width}` : ''}`, width, echo: {
     ...TARGET,
     aiUsage: {},
-    connectionsStatus: SERVICES,
+    connectionsStatus: SERVICES, issueDests: [{ id: 'd1', kind: 'slack', name: '#dev' }, { id: 'd2', kind: 'notion', name: 'Bugs' }],
   }, run: async (page) => {
     await page.evaluate((services) => {
       const original = window.echo;
@@ -768,7 +768,7 @@ export const SCENES = [
   { name: 'settings-ai-echo', echo: {
     ...TARGET,
     aiUsage: {},
-    connectionsStatus: SERVICES,
+    connectionsStatus: SERVICES, issueDests: [{ id: 'd1', kind: 'slack', name: '#dev' }, { id: 'd2', kind: 'notion', name: 'Bugs' }],
     aiConnections: [
       { id: 'echo-org_demo', label: 'echo', kind: 'echo', model: 'claude-opus-5-5', workspace: 'org_demo', hasKey: true, isDefault: true, blocked: 'no_credits',
         models: [{ id: 'claude-opus-5-5', api: 'anthropic', label: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', api: 'anthropic', label: 'Claude Sonnet 5.5' }, { id: 'gemini-3.5-flash', api: 'openai', label: 'Gemini 3.5 Flash' }] },

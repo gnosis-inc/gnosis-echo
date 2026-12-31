@@ -26,6 +26,7 @@ export * from './echo-box';
 export * from './session-crypt';
 export * from './refs';
 export * from './connections';
+export * from './issue-dests';
 export * from './service-cli';
 export * from './glab';
 export * from './google-oauth';
