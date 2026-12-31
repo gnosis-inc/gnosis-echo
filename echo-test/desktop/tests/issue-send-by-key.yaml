@@ -1,0 +1,75 @@
+id: issue-send-by-key
+title: ⌘⏎ で Issue を出す
+purpose: Issue を書く画面で ⌘⏎（Windows・Linux は
+  Ctrl+Enter）を押すと、本文の欄からでも、写しに書き込んだあとでも、「Issue を出す」と同じに出せる。題が空なら題を求める（外には何も送らない）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: no-title
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 右上の Issue を押す
+        role: button
+        name: Issue を書く
+      - action: fill
+        describe: 題を書かずに本文だけ書く
+        role: textbox
+        name: 本文
+        value: 保存のボタンが反応しない
+      - action: press
+        describe: 本文の欄で ⌘⏎（Windows・Linux は Ctrl+Enter）を押す
+        role: textbox
+        name: 本文
+        key: ControlOrMeta+Enter
+  - id: asked
+    after:
+      - no-title
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 題を書くように出ている
+          text: 題を書いてください
+      causedBy: no-title
+  - id: send
+    after:
+      - asked
+    steps:
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: 題
+        value: ボタンが押せない
+      - action: click
+        describe: 写しを押して、入力欄から焦点を外す
+        selector: "[data-testid=issue-canvas]"
+      - action: press
+        describe: 入力欄の外で ⌘⏎ を押す
+        key: ControlOrMeta+Enter
+  - id: refused
+    after:
+      - send
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 出そうとして、GitHub・GitLab 以外のリモートなので出せない理由が出ている
+          text: GitHub・GitLab 以外のリモートなので
+      causedBy: send

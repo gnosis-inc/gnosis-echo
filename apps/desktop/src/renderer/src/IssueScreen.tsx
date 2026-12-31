@@ -11,6 +11,7 @@ import { issueBodies } from '@gnosis-echo/core/report';
 import type { IssueFields, IssueOptions } from '@gnosis-echo/core';
 import { IssueFieldsForm } from './IssueFieldsForm';
 import { t } from './lib/i18n';
+import { isSubmitKey } from './lib/shortcuts';
 import { keepKnown } from './lib/issue-choices';
 import { composeIssueShot, drawIssueMarks, exportScale, type IssueMark, type IssueTool, type Pt } from './lib/issue-marks';
 
@@ -31,6 +32,7 @@ export function IssueScreen(p: {
   onClose: () => void;
   onSent: (r: IssueOpened) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [base, setBase] = useState<HTMLCanvasElement | null>(null);
   const [marks, setMarks] = useState<IssueMark[]>([]);
@@ -198,6 +200,22 @@ export function IssueScreen(p: {
     }
   };
 
+  // ⌘⏎ / Ctrl+Enter で出す。写しを押したあとは焦点が body にあるので window で受ける（会話など、この画面の外の欄で押したものは見ない）。
+  // 先に受けて止めるのは、同じキーの「開いているテストを実行」を裏で動かさないため。
+  // 写しに文字を書いている間は、その文字の確定だけ（送る写しに入る前に出さない）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isSubmitKey(e) || typing) return;
+      const el = e.target as Node | null;
+      if (el !== document.body && !rootRef.current?.contains(el)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat && !busy && p.capture.repo) void send();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
   const tools: { id: IssueTool; label: string; icon: React.ReactNode }[] = [
     { id: 'pen', label: t('ペン'), icon: <path d="M4 20l4-1 11-11-3-3L5 16l-1 4z" /> },
     { id: 'rect', label: t('四角'), icon: <rect x="4" y="6" width="16" height="12" rx="1" /> },
@@ -207,7 +225,7 @@ export function IssueScreen(p: {
   ];
 
   return (
-    <div className="issue-screen" data-over-page="" data-testid="issue-screen">
+    <div ref={rootRef} className="issue-screen" data-over-page="" data-testid="issue-screen">
       <div className="is-bar">
         <span className="is-title">{t('Issue を書く')}</span>
         <span className="is-tools" role="toolbar">

@@ -9,6 +9,7 @@ import {
   detectOs,
   formatBinding,
   formatShortcut,
+  isSubmitKey,
   isTextInputTarget,
   matchShortcut,
 } from '../out-test/shortcuts.js';
@@ -111,4 +112,14 @@ test('ブラウザのタブのキーは matchShortcut が返さない（一覧�
   assert.equal(formatShortcut('tab-prev', 'mac'), '⌥⌘↑');
   assert.equal(formatShortcut('tab-next', 'win'), 'Ctrl+PageDown');
   assert.equal(formatShortcut('tab-nth', 'mac'), '⌘1–9');
+});
+
+test('送るキー: ⌘⏎ と Ctrl+Enter のどちらでも。変換の確定・ほかの組み合わせでは送らない', () => {
+  assert.equal(isSubmitKey(key('Enter', { metaKey: true })), true);
+  assert.equal(isSubmitKey(key('Enter', { ctrlKey: true })), true);
+  assert.equal(isSubmitKey(key('Enter')), false);
+  assert.equal(isSubmitKey(key('Enter', { metaKey: true, shiftKey: true })), false);
+  assert.equal(isSubmitKey(key('Enter', { ctrlKey: true, altKey: true })), false);
+  assert.equal(isSubmitKey(key('Enter', { metaKey: true, isComposing: true })), false);
+  assert.equal(isSubmitKey(key('s', { metaKey: true })), false);
 });
