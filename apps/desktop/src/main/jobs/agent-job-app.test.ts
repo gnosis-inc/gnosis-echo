@@ -21,7 +21,14 @@ const runner = path.join(repo, 'packages/runner/dist/index.js');
 const work = path.join(repo, 'apps/desktop/out-test');
 fs.mkdirSync(work, { recursive: true });
 const dir = fs.mkdtempSync(path.join(work, 'app-job-'));
-after(() => fs.rmSync(dir, { recursive: true, force: true }));
+// Windows では、閉じたばかりのアプリがしばらくフォルダを掴んでいて EBUSY になる。検査は済んでいるので、待っても消せなければ残して知らせる（out-test は git に入らない）
+after(async () => {
+  try {
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 500 });
+  } catch (e) {
+    console.error(`could not remove ${path.basename(dir)} (${(e as NodeJS.ErrnoException).code ?? 'error'}); left in place`);
+  }
+});
 
 const skip = process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY
   ? '画面が無い'
