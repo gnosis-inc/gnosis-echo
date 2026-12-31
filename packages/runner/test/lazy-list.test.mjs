@@ -6,8 +6,8 @@ import http from 'node:http';
 import { chromium } from 'playwright';
 import { execWebStep } from '../dist/drivers/web.js';
 
-// 1 回 20 件ずつ、下端の目印が見えたら 300ms 遅れて続きを足す一覧（全 total 件）。名前は「行 0」〜
-const listPage = (total) => `<!doctype html><html><body style="margin:0">
+// 1 回 20 件ずつ、下端の目印が見えたら delay ms 遅れて続きを足す一覧（全 total 件）。名前は「行 0」〜
+const listPage = (total, delay = 300) => `<!doctype html><html><body style="margin:0">
 <button id="dlg">ダイアログ</button>
 <div id="list" style="height:300px;overflow-y:auto">
   <ul id="items" style="margin:0"></ul><div id="sentinel" style="height:1px"></div>
@@ -18,15 +18,15 @@ const listPage = (total) => `<!doctype html><html><body style="margin:0">
   add();
   new IntersectionObserver((es) => {
     if (!es[0].isIntersecting || loading || n >= ${total}) return;
-    loading = true; setTimeout(() => { add(); loading = false; }, 300);
+    loading = true; setTimeout(() => { add(); loading = false; }, ${delay});
   }, { root: list }).observe(sentinel);
   dlg.onclick = () => setTimeout(() => dlg.remove(), 300);
 </script></body></html>`;
 
-async function withPage(total, fn) {
+async function withPage(total, fn, delay) {
   const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(listPage(total));
+    res.end(listPage(total, delay));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true });
@@ -64,6 +64,23 @@ test('上限までに読み終わらない一覧では「無い」と言い切�
   await withPage(100000, async (page) => {
     await assert.rejects(run(page, { action: 'expectHidden', text: '行 -1', exact: true }, 3000), /終わりまで読み込めず/);
   });
+});
+
+// 続きが 1.5 秒より遅く届く一覧（重い検索・遅い回線・負荷の高い CI）。伸びるのを 1 回待ち切っただけで「終わり」と見ない（#677）
+test('続きが遅く届く一覧でも、上限までに読み終わらなければ「無い」と言い切らない', async () => {
+  await withPage(100000, async (page) => {
+    await assert.rejects(run(page, { action: 'expectHidden', text: '行 -1', exact: true }, 3000), /終わりまで読み込めず/);
+  }, 2000);
+});
+
+test('続きが遅く届く一覧も、終わりまで読んでから「無い」と言う。読み進めて出てきたら失敗', async () => {
+  await withPage(60, async (page) => {
+    await run(page, { action: 'expectHidden', text: '行 999', exact: true }, 30000);
+    assert.equal(await page.locator('#items li').count(), 60);
+  }, 2000);
+  await withPage(60, async (page) => {
+    await assert.rejects(run(page, { action: 'expectHidden', text: '行 45', exact: true }, 30000), /下まで読み込むと「行 45」が出てきました/);
+  }, 2000);
 });
 
 test('始めに見えていたものが消えるのを待つ確認では、一覧を読まない', async () => {
