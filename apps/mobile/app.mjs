@@ -5,6 +5,8 @@ import { SERVERS } from './config.mjs';
 import { account, signIn, finish, listen, signOut } from './account.mjs';
 import { load } from './store.mjs';
 import { scan, stop as stopScan } from './scan.mjs';
+import { approvalCard, changeCard, failedCard } from './work.mjs';
+import { canApprove, offerKey } from './approve.mjs';
 
 await load(['echo.auth.v1', 'echo.account.v1']);
 
@@ -89,6 +91,12 @@ async function refreshPcs(current) {
       const sig = JSON.stringify(items.map(i => [i.id, i.site, i.user, i.secret, i.digits, i.period, i.algorithm]));
       view.state.textContent = items.length ? '' : 'PC の echo に認証アプリの鍵がありません。';
       view.keys = items;
+      if (canApprove() && !view.offered) {
+        // 生体認証が使えない端末では置けない（承認のカードに理由を出す）
+        view.offered = true;
+        await offerKey(entry).catch(() => {});
+        if (current !== generation) return;
+      }
       await refreshCalls(entry, view, current);
       if (current !== generation) return;
       if (sig === view.sig) continue;
@@ -123,36 +131,55 @@ function pcSection(entry) {
     await dropPc(entry);
   };
   el('pcs').append(section);
-  return { section, state, list: section.querySelector('div'), calls: section.querySelector('ol'), updates: [], sig: '', keys: [], callSig: '', sent: new Set() };
+  return { section, state, list: section.querySelector('div'), calls: section.querySelector('ol'), updates: [], sig: '', keys: [], callSig: '', cards: new Map(), offered: false, sent: new Set() };
 }
 
 // ---- PC からの呼び出し（#1439 の ④）: PC の echo が人を待っているものに、その場で答える ----
 // 答えは answers/<id>.json に置くだけ。PC は今も待っていて期限の内の答えだけを受け、受けたら呼び出しを消す
-const KIND = { question: 'AI の質問', consult: '相談', input: '入力を待っています', continue: '続けるか待っています', notice: 'お知らせ' };
+const KIND = { question: 'AI の質問', consult: '相談', input: '入力を待っています', continue: '続けるか待っています', notice: 'お知らせ', change: '変更の確認', failed: '落ちたテスト', approval: 'CI の承認' };
 async function refreshCalls(entry, view, current) {
   const items = (await list(entry, 'calls')).filter(i => i.name.endsWith('.json'));
   if (current !== generation) return;
   const sig = items.map(i => i.name + ':' + i.generation).join(',');
   // 変わったときだけ描き直す（書いている途中の答えを消さない）
   if (sig === view.callSig) return;
-  const calls = [];
+  // 前と同じ呼び出しは、読み直さず作り直さない（写真を何度も落とさない・書いている途中の答えを消さない）
+  const cards = new Map();
+  let missed = false;
   for (const item of items) {
-    try {
-      const got = await read(entry, item.name);
-      if (got?.value?.v === 1 && typeof got.value.id === 'string' && KIND[got.value.kind]) calls.push({ ...got.value, name: item.name, generation: item.generation });
-    } catch { /* 開けない呼び出しは出さない */ }
+    const key = item.name + ':' + item.generation;
+    let card = view.cards.get(key);
+    if (!card) {
+      try {
+        const got = await read(entry, item.name);
+        if (current !== generation) return;
+        if (got?.value?.v === 1 && typeof got.value.id === 'string' && KIND[got.value.kind]) {
+          const call = { ...got.value, name: item.name, generation: item.generation };
+          card = { at: call.at, li: callCard(entry, call, view) };
+        }
+      } catch (e) {
+        // 箱の鍵で開けない呼び出しは出さない。電波などで読めなかったものは、次の見回りで読み直す
+        if (e.message !== 'open') missed = true;
+      }
+    }
+    if (card) cards.set(key, card);
   }
   if (current !== generation) return;
-  view.callSig = sig;
-  view.calls.replaceChildren(...calls.sort((a, b) => b.at - a.at).map(call => callCard(entry, call, view)));
+  view.callSig = missed ? '' : sig;
+  for (const [key, card] of view.cards) if (!cards.has(key)) { card.li.remove(); card.li.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); }
+  view.cards = cards;
+  // 並びが変わるところだけ動かす（動かすと、書いている欄の入力が切れる）
+  [...cards.values()].sort((a, b) => b.at - a.at).forEach(({ li }, i) => { if (view.calls.children[i] !== li) view.calls.insertBefore(li, view.calls.children[i] ?? null); });
 }
 function callCard(entry, call, view) {
   const li = document.createElement('li');
-  li.innerHTML = '<small></small><h3></h3><p></p><div></div>';
+  li.innerHTML = '<small></small><h3></h3><p></p><section></section><div></div>';
   li.querySelector('small').textContent = KIND[call.kind] + (call.until ? '・' + new Date(call.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' まで' : '');
   li.querySelector('h3').textContent = call.title || '';
-  li.querySelector('p').textContent = call.text || '';
-  const act = li.querySelector('div');
+  // 変更の確認では、AI が見たことを期待と並べて出す
+  li.querySelector('p').textContent = call.kind === 'change' ? '' : call.text || '';
+  const body = li.querySelector('section');
+  const act = li.lastElementChild;
   const button = (label, onclick, primary) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -207,6 +234,12 @@ function callCard(entry, call, view) {
     button('続ける', () => send({ action: 'continue' }), true);
     // 止めるのは実行の全体（PC の中止ボタンと同じ）。並んでいるほかのテストも止まると分かるように
     button('実行を止める', () => window.confirm('PC の echo の実行を全部止めますか？ 並んでいるほかのテストも止まります。') && send({ action: 'stop' }));
+  } else if (call.kind === 'change') {
+    changeCard(call, body, { button, field, send });
+  } else if (call.kind === 'failed') {
+    failedCard(call, body, { button, send });
+  } else if (call.kind === 'approval') {
+    approvalCard(entry, call, body, { button, send, say });
   } else {
     button('見た', async () => {
       li.inert = true;

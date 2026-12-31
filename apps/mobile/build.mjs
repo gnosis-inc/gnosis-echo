@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 mkdirSync('dist', { recursive: true });
 // つなぐ PC の echo のサーバー（#1439）。手元で試すときは ECHO_MOBILE_SERVERS=http://127.0.0.1:8787 のように変える
 const servers = (process.env.ECHO_MOBILE_SERVERS || 'https://api.gnosis-echo.com').split(',').map(s => new URL(s.trim()).origin);
-const files = ['index.html','style.css','app.mjs','otp.mjs','vault.mjs','box.mjs','account.mjs','store.mjs','scan.mjs','manifest.webmanifest'];
+const files = ['index.html','style.css','app.mjs','otp.mjs','vault.mjs','box.mjs','account.mjs','store.mjs','scan.mjs','work.mjs','approve.mjs','manifest.webmanifest'];
 for (const file of files) copyFileSync(file, 'dist/' + file);
 writeFileSync('dist/config.mjs', `export const SERVERS = ${JSON.stringify(servers)};\n`);
 writeFileSync('dist/index.html', readFileSync('index.html', 'utf8').replace('__CONNECT__', [...servers, 'https://clerk.gnosis-echo.com'].join(' ')));
