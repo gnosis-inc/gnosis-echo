@@ -65,7 +65,7 @@ export type ChatDeps = {
    * model は会話で選んだモデル。使えた（接続が替わらなかった）ときだけ返りの model に入る
    */
   ai: (connectionId?: string, model?: string) => { provider: AiProvider; key: string; model?: string; allowsGoogleData: boolean } | null;
-  /** 「設定 → 接続」で Google ドライブが繋がっているか（送るたびに確かめる。切断は別プロセスの CLI からも来る） */
+  /** 「設定 → Notion・Google Drive」で Google ドライブが繋がっているか（送るたびに確かめる。切断は別プロセスの CLI からも来る） */
   googleDriveConnected: () => Promise<boolean>;
   /** 仕事の「止まったところからの控え」を消す（接続が替わって続きから回せないとき） */
   clearResume?: (project: Project, jobId: string) => void;

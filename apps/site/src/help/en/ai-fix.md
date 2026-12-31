@@ -8,7 +8,7 @@ keywords: AI, generate, fix, repair, API key, connection, Claude, OpenAI, Azure,
 related: references, record, results
 ---
 
-Before using AI, register a connection in **Settings → Connections** and set it as **Default**. Claude (Anthropic), OpenAI, Azure OpenAI, Amazon Bedrock, Vertex AI and OpenAI-compatible (Chat Completions) APIs are supported, as well as a ChatGPT plan (use your Plus / Pro allowance via Sign in with ChatGPT; no API key needed). You can check the settings with **Try It** on the connection screen. OpenAI and Azure OpenAI require a model that supports the Responses API and structured output. For OpenAI-compatible APIs, enter the URL up to `…/v1` as the endpoint. The model must support structured output (json_schema) and tool calling; for APIs that don't accept images or PDFs, those are left out when sending.
+Before using AI, register a connection in **Settings → AI Connections** and set it as **Default**. Claude (Anthropic), OpenAI, Azure OpenAI, Amazon Bedrock, Vertex AI and OpenAI-compatible (Chat Completions) APIs are supported, as well as a ChatGPT plan (use your Plus / Pro allowance via Sign in with ChatGPT; no API key needed). You can check the settings with **Try It** on the connection screen. OpenAI and Azure OpenAI require a model that supports the Responses API and structured output. For OpenAI-compatible APIs, enter the URL up to `…/v1` as the endpoint. The model must support structured output (json_schema) and tool calling; for APIs that don't accept images or PDFs, those are left out when sending.
 
 Amazon Bedrock supports Claude. Enter the region (e.g. `ap-northeast-1`), the model ID (e.g. `jp.anthropic.claude-opus-5-5`) and a Bedrock API key. Vertex AI supports Claude and Gemini. Enter the project ID and region (e.g. `my-project/global`), the model name and the credentials JSON (a service account key, or the contents of the file created by `gcloud auth application-default login`). Both connect through your computer's proxy settings, so keys limited to your company network work too. For a connection that CI also uses, enter the key of a dedicated service account that can only call Vertex AI (a personal login JSON also carries your permissions beyond AI).
 
@@ -50,7 +50,7 @@ If you write a URL in your request, choose **🔗 Load as Material** when it app
 
 **Notion and Google Drive need a connection first**
 
-Register them in **Settings → Connections**. Only what is shared with the connection can be read.
+Register them in **Settings → Notion & Google Drive**. Only what is shared with the connection can be read.
 
 - Notion: save an integration token, then add that integration to the pages you want read via "…" → "Connections"
 - Google Drive: connect your own account with **Sign in with Google**. To read shared drives and the like through a service account instead, open **service account**, save its JSON key, and share the folders or files you want read with that account's address

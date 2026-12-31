@@ -163,7 +163,7 @@ export async function syncNotion(url: string, dir: string): Promise<number> {
   const tok = await connectionToken('notion');
   if (!tok) {
     throw new Error(
-      t('Notion に未接続です。設定の「接続」で Integration トークンを保存し、読みたいページに Integration を招待してください'),
+      t('Notion に未接続です。設定の「Notion・Google Drive」で Integration トークンを保存し、読みたいページに Integration を招待してください'),
     );
   }
   const headers = {
@@ -238,7 +238,7 @@ const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024;
 export async function syncGdrive(url: string, dir: string): Promise<number> {
   // サービスアカウントだけ。プロジェクトに書かれた URL を、本人のログインで読みに行かない
   const access = await driveServiceAccountToken();
-  if (!access) throw new Error(t('Google Drive に未接続です。設定の「接続」でサービスアカウントの JSON キーを保存し、読みたいフォルダをそのアドレスに共有してください'));
+  if (!access) throw new Error(t('Google Drive に未接続です。設定の「Notion・Google Drive」でサービスアカウントの JSON キーを保存し、読みたいフォルダをそのアドレスに共有してください'));
   const headers = { Authorization: `Bearer ${access}` };
   resetDir(dir);
   let count = 0;

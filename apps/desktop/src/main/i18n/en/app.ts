@@ -532,13 +532,13 @@ export default {
   "http / https の URL だけ開けます": "Only http / https URLs can be opened",
   "echo の AI は消せません。使わないときは、ほかの接続を既定にしてください": "echo AI cannot be removed. To stop using it, make another connection the default",
   "echo の AI に切り替えますか？": "Switch to echo AI?",
-  "このワークスペースでは、API キーなしで echo の AI（{models}）を使えます。使った分はワークスペースのクレジットから引かれます。送った内容は echo のサーバーと提供元（Google Cloud）を通ります。あとで 設定 → 接続 から切り替えられます。":
-    "This workspace can use echo AI ({models}) without an API key. Usage is deducted from the workspace credits. What you send passes through the echo server and its provider (Google Cloud). You can switch later in Settings → Connections.",
+  "このワークスペースでは、API キーなしで echo の AI（{models}）を使えます。使った分はワークスペースのクレジットから引かれます。送った内容は echo のサーバーと提供元（Google Cloud）を通ります。あとで 設定 → AI の接続 から切り替えられます。":
+    "This workspace can use echo AI ({models}) without an API key. Usage is deducted from the workspace credits. What you send passes through the echo server and its provider (Google Cloud). You can switch later in Settings → AI Connections.",
   "echo の AI に切り替える": "Switch to echo AI",
   "今のままにする": "Keep the current one",
   "echo の AI が使えなくなりました": "echo AI is no longer available",
   "ワークスペースで echo の AI を使えなくなったため、既定の AI の接続を「{label}」に戻しました。": "echo AI is no longer available in this workspace, so the default AI connection was switched back to \"{label}\".",
-  "ワークスペースで echo の AI を使えなくなりました。設定 → 接続 で接続を追加してください。": "echo AI is no longer available in this workspace. Add a connection in Settings → Connections.",
+  "ワークスペースで echo の AI を使えなくなりました。設定 → AI の接続 で接続を追加してください。": "echo AI is no longer available in this workspace. Add a connection in Settings → AI Connections.",
   "OK": "OK",
   // スマホとつなぐ（#1439）
   "このサーバーはスマホに対応していません": "This server does not support the phone app",

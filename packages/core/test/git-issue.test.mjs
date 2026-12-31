@@ -240,7 +240,7 @@ test('gitCreateIssue: 「接続」のトークンは、名前に github・gitlab
         const r = await gitCreateIssue(repoWithRemote(`https://${host}/o/r.git`), { title: '題' }, f, f);
         assert.equal(r.state, 'manual');
         assert.equal(calls.length, 0);
-        assert.doesNotMatch(r.reason, /設定 → 接続/);
+        assert.doesNotMatch(r.reason, /設定 → GitHub・GitLab/);
       }
     } finally {
       clearConnectionToken('github');
@@ -257,7 +257,7 @@ test('gitCreateIssue: ログインが無いときの作成画面には、写し�
     const { f, calls } = fakeFetch({});
     const withShot = await gitCreateIssue(dir, { title: '題', body: '本文', image }, f, f);
     assert.equal(withShot.state, 'manual');
-    assert.match(withShot.reason, /設定 → 接続/);
+    assert.match(withShot.reason, /設定 → GitHub・GitLab/);
     assert.equal(bodyOf(withShot), '本文\n\n（ここに画面の写しを貼り付けてください）');
     assert.equal(bodyOf(await gitCreateIssue(dir, { title: '題', body: '本文' }, f, f)), '本文');
     // 本文が URL に入り切らなくても、入る所までの本文と貼る場所が残る

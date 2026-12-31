@@ -384,7 +384,7 @@ async function notionHeaders(): Promise<Record<string, string>> {
   const tok = await connectionToken('notion');
   if (!tok) {
     throw new Error(
-      t('Notion に未接続です。「設定 → 接続」で Integration トークンを保存し、読みたいページに Integration を追加してください'),
+      t('Notion に未接続です。「設定 → Notion・Google Drive」で Integration トークンを保存し、読みたいページに Integration を追加してください'),
     );
   }
   return { Authorization: `Bearer ${tok.token}`, 'Notion-Version': NOTION_VERSION };
@@ -417,7 +417,7 @@ async function driveFileByHand(id: string): Promise<RemoteDoc> {
     }
   }
   const key = await driveServiceAccountToken();
-  if (!key) throw new Error(t('Google ドライブに未接続です。「設定 → 接続」で接続してください'));
+  if (!key) throw new Error(t('Google ドライブに未接続です。「設定 → Notion・Google Drive」で接続してください'));
   return readWithKey(await driveDocument(id, bearer(key)));
 }
 
@@ -465,6 +465,6 @@ function readWithKey(doc: RemoteDoc): RemoteDoc {
 /** Google ドライブの中を一覧する（選ぶ画面用）。 */
 export async function listDriveFiles(opts: { folderId?: string; query?: string } = {}): Promise<DriveEntry[]> {
   const token = (await driveServiceAccountToken()) ?? (await googleAccessToken());
-  if (!token) throw new Error(t('Google ドライブに未接続です。「設定 → 接続」で接続してください'));
+  if (!token) throw new Error(t('Google ドライブに未接続です。「設定 → Notion・Google Drive」で接続してください'));
   return driveList(opts, bearer(token));
 }

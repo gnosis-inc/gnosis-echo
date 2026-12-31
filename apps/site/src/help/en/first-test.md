@@ -20,7 +20,7 @@ To keep tests in the target service's repository, choose **Import from Repositor
 
 ## Create a test
 
-Both ways use AI, so first register a connection in **Settings → Connections** and set it as **Default**. Then, from **+ Create Test** in the **Tests** tab of the right panel, choose **⏺ Create by Recording** or **✨ Create with AI**.
+Both ways use AI, so first register a connection in **Settings → AI Connections** and set it as **Default**. Then, from **+ Create Test** in the **Tests** tab of the right panel, choose **⏺ Create by Recording** or **✨ Create with AI**.
 
 - **Create by Recording** — Operate echo's browser and have AI turn your actions into a test. For the steps, see [Create tests by recording](/en/help/record/).
 - **Create with AI** — Describe what you want to check. When the AI proposes check items, select the ones to create and choose **Start Creating N Items** (N is the number of selected items). The AI may ask about anything unclear. For details, see [Create and fix tests with AI](/en/help/ai-fix/).

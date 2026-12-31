@@ -242,7 +242,7 @@ export default {
   // refs-remote
   '取得先がキャッシュの外を指しています: {target}': 'The destination points outside the cache: {target}',
   'Notion のページ URL から id を読み取れません: {url}': 'Could not read an id from the Notion page URL: {url}',
-  'Notion に未接続です。設定の「接続」で Integration トークンを保存し、読みたいページに Integration を招待してください': 'Not connected to Notion. Save an integration token in Settings → "Connections" and invite the integration to the pages you want to read',
+  'Notion に未接続です。設定の「Notion・Google Drive」で Integration トークンを保存し、読みたいページに Integration を招待してください': 'Not connected to Notion. Save an integration token in Settings → "Notion & Google Drive" and invite the integration to the pages you want to read',
   '→ 子ページ: {title}': '→ Subpage: {title}',
   '（このページの {n} 個のデータベースは取得対象外）': '({n} databases on this page were not fetched)',
   'ページ数が上限（{max}）に達したため、{n} ページを取得していません': 'Reached the page limit ({max}); {n} pages were not fetched',
@@ -250,7 +250,7 @@ export default {
   '{name} の取得に失敗: {status}': 'Failed to fetch {name}: {status}',
   // refs
   '参照 "{id}" の URL スキーム（{protocol}）は取得できません。https / ssh の URL を指定してください': 'Reference "{id}" uses a URL scheme ({protocol}) that cannot be fetched. Use an https / ssh URL',
-  '参照 "{id}" の取得に失敗しました（{url}）。private リポジトリの場合、SSH 鍵・gh CLI のログイン・設定の「接続」のトークンのいずれかで到達できる必要があります。': 'Failed to fetch reference "{id}" ({url}). For a private repository, it must be reachable with an SSH key, a gh CLI login, or a token in Settings → "Connections".',
+  '参照 "{id}" の取得に失敗しました（{url}）。private リポジトリの場合、SSH 鍵・gh CLI のログイン・設定の「GitHub・GitLab」のトークンのいずれかで到達できる必要があります。': 'Failed to fetch reference "{id}" ({url}). For a private repository, it must be reachable with an SSH key, a gh CLI login, or a token in Settings → "GitHub & GitLab".',
   '参照 "{id}" は取得できない種類です（{service}。Web ページはブラウザで開いてください）': 'Reference "{id}" is a kind that cannot be fetched ({service}. Open web pages in the browser)',
   // repo
   '# gnosis-echo が書くもののうち、git に入れないもの': '# Files written by gnosis-echo that are not committed to git',
@@ -372,8 +372,8 @@ export default {
   'GitLab のリポジトリを読めませんでした（{status}）': 'Could not read your GitLab repositories ({status})',
   'リポジトリの URL を読めません: {url}': 'Cannot read the repository URL: {url}',
   '取り込めない URL です（https か ssh の git の URL を入れてください）': 'This URL cannot be imported (enter an https or ssh git URL)',
-  '取り込めませんでした（{url}）。private のリポジトリは、SSH 鍵・gh CLI のログイン・設定の「接続」のトークンのどれかで届く必要があります':
-    'Could not import ({url}). A private repository must be reachable with an SSH key, a gh CLI login, or a token in Settings → Connections',
+  '取り込めませんでした（{url}）。private のリポジトリは、SSH 鍵・gh CLI のログイン・設定の「GitHub・GitLab」のトークンのどれかで届く必要があります':
+    'Could not import ({url}). A private repository must be reachable with an SSH key, a gh CLI login, or a token in Settings → GitHub & GitLab',
   'gnosis-echo: テスト先を作る': 'gnosis-echo: create test target',
   'gnosis-echo: ワークスペースを外す前の変更': 'gnosis-echo: changes before removing the workspace',
   'ワークスペースの id が不正です': 'Invalid workspace id',
@@ -407,12 +407,12 @@ export default {
   "Google ドライブのファイルを選べませんでした: {error}": "Could not choose Google Drive files: {error}",
   "Google でのログインがやめられました": "Google sign-in was cancelled",
   "Google にログインできませんでした: {error}": "Could not sign in to Google: {error}",
-  "Google のログインが切れました。「設定 → 接続」でログインし直してください": "Your Google sign-in has expired. Sign in again in Settings → Connections",
+  "Google のログインが切れました。「設定 → Notion・Google Drive」でログインし直してください": "Your Google sign-in has expired. Sign in again in Settings → Notion & Google Drive",
   "Google のログインを更新できませんでした（{error}）": "Could not refresh your Google sign-in ({error})",
-  "Google ドライブに未接続です。「設定 → 接続」で接続してください": "Google Drive is not connected. Connect it in Settings → Connections",
+  "Google ドライブに未接続です。「設定 → Notion・Google Drive」で接続してください": "Google Drive is not connected. Connect it in Settings → Notion & Google Drive",
   "Google ドライブのファイルを読めませんでした。少し待ってからやり直してください（{status}）": "Could not read the Google Drive file. Wait a moment and try again ({status})",
   "このファイルはまだ echo で選ばれていないので読めません。添付の「Google ドライブ」から選んでください": "This file has not been chosen in echo yet, so it cannot be read. Choose it from \"Google Drive\" when attaching",
-  "Google Drive に未接続です。設定の「接続」でサービスアカウントの JSON キーを保存し、読みたいフォルダをそのアドレスに共有してください": "Google Drive is not connected. In Settings → Connections, save a service account JSON key and share the folders you want read with its address",
+  "Google Drive に未接続です。設定の「Notion・Google Drive」でサービスアカウントの JSON キーを保存し、読みたいフォルダをそのアドレスに共有してください": "Google Drive is not connected. In Settings → Notion & Google Drive, save a service account JSON key and share the folders you want read with its address",
   "お気に入り・フォルダ「{id}」はありません（browser bookmark の一覧で id を確かめる）": "No favorite or folder \"{id}\" (check ids with browser bookmark)",
   "フォルダ「{id}」はありません（browser bookmark の一覧で id を確かめる）": "No folder \"{id}\" (check ids with browser bookmark)",
   "URL として読めません: {url}": "Cannot read this as a URL: {url}",

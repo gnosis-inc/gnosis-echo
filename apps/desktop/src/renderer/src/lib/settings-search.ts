@@ -9,7 +9,9 @@ import { locale, t, tc } from './i18n.js';
 export type SettingsTab =
   | 'service'
   | 'refs'
+  | 'repos'
   | 'connections'
+  | 'sources'
   | 'materials'
   | 'triggers'
   | 'targets'
@@ -36,6 +38,8 @@ export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: Se
   { key: 'refs', label: t('参照'), section: 'project' },
   { key: 'materials', label: t('ログイン・秘密・受信口'), section: 'project' },
   { key: 'triggers', label: t('自動で確かめる'), section: 'project' },
+  // GitHub・GitLab は、変更を見る・PR を書く・テストを共有する土台なので、アプリの設定のいちばん上（#1735）
+  { key: 'repos', label: t('GitHub・GitLab'), section: 'app' },
   { key: 'general', label: t('一般'), section: 'app' },
   { key: 'account', label: tc('settings', 'アカウント'), section: 'app' },
   { key: 'plan', label: t('プラン'), section: 'app' },
@@ -46,7 +50,8 @@ export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: Se
   { key: 'run', label: t('実行'), section: 'running' },
   { key: 'storage', label: t('保存容量'), section: 'running' },
   { key: 'vpn', label: t('VPN'), section: 'running' },
-  { key: 'connections', label: t('接続'), section: 'link' },
+  { key: 'connections', label: t('AI の接続'), section: 'link' },
+  { key: 'sources', label: t('Notion・Google Drive'), section: 'link' },
   { key: 'phone', label: t('スマホ'), section: 'link' },
   { key: 'cli', label: t('コマンドライン'), section: 'link' },
   { key: 'prompts', label: t('プロンプト'), section: 'experimental' },
@@ -134,28 +139,28 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   },
   {
     id: 'connections.github',
-    tab: 'connections',
+    tab: 'repos',
     title: 'GitHub',
     description: t('GitHub にログインするか Personal Access Token で、private リポジトリ・Issue・PR を読み書きする'),
-    keywords: ['github', 'oauth', 'ログイン', 'token', 'pat', 'トークン', '認証', '接続', 'connection', 'auth'],
+    keywords: ['github', 'gh', 'oauth', 'ログイン', 'token', 'pat', 'トークン', '認証', '接続', 'connection', 'auth'],
   },
   {
     id: 'connections.gitlab',
-    tab: 'connections',
+    tab: 'repos',
     title: 'GitLab',
-    description: t('private リポジトリを参照として読むための Personal Access Token'),
-    keywords: ['gitlab', 'token', 'トークン', '認証', '接続', 'connection', 'auth', 'pat'],
+    description: t('glab CLI のログインか Personal Access Token で、private リポジトリ・Issue・MR を読み書きする'),
+    keywords: ['gitlab', 'glab', 'ログイン', 'token', 'トークン', '認証', '接続', 'connection', 'auth', 'pat'],
   },
   {
     id: 'connections.notion',
-    tab: 'connections',
+    tab: 'sources',
     title: 'Notion',
     description: t('Notion ページを参照として読むための Integration トークン'),
     keywords: ['notion', 'integration', 'token', 'トークン', '認証', '接続', 'connection', 'auth'],
   },
   {
     id: 'connections.gdrive',
-    tab: 'connections',
+    tab: 'sources',
     title: 'Google Drive',
     description: t('Google でログインして Drive のファイルを読む。CLI や自動実行にはサービスアカウント'),
     keywords: ['google', 'drive', 'docs', 'sheets', 'oauth', 'ログイン', 'service account', 'サービスアカウント', '認証', '接続', 'connection', 'auth'],

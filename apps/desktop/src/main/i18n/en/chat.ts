@@ -449,7 +449,7 @@ export default {
   "PR は既にありました": "The PR already existed",
   "PR を作れませんでした": "Could not create the PR",
   "この会話には Google でログインして読んだ資料があるので、この AI の接続には送りません。Claude・OpenAI・Azure・Bedrock・Vertex AI の接続に切り替えるか、新しい会話で続けてください。": "This conversation has material you read through Sign in with Google, so it won't be sent to this AI connection. Switch to a Claude, OpenAI, Azure, Bedrock, or Vertex AI connection, or continue in a new conversation.",
-  "この会話には Google でログインして読んだ資料があり、Google ドライブの接続が切れているので AI に送りません。「設定 → 接続」で接続し直すか、新しい会話で続けてください。": "This conversation has material you read through Sign in with Google, and Google Drive is disconnected, so it won't be sent to the AI. Reconnect in Settings → Connections, or continue in a new conversation.",
+  "この会話には Google でログインして読んだ資料があり、Google ドライブの接続が切れているので AI に送りません。「設定 → Notion・Google Drive」で接続し直すか、新しい会話で続けてください。": "This conversation has material you read through Sign in with Google, and Google Drive is disconnected, so it won't be sent to the AI. Reconnect in Settings → Notion & Google Drive, or continue in a new conversation.",
   "見えているタブが共通のセッションではありません（テスト先のアカウントは保存したログインで自動でログインします）": "The visible tab is not in the common session (test target accounts log in automatically with the saved login)",
   "いまログインを入れている最中です": "A login is being filled in right now",
   "コードの入力待ちです。人がコードを入れ終えるまで流し直しません": "Waiting for a person to enter the code. The saved login won't be filled in again until they finish",

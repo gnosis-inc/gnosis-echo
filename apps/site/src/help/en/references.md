@@ -24,7 +24,7 @@ Open **Settings → References** and choose a type from **+ Add…**.
 
 If the test target is inside the target service's Git repository, that repository is added as a reference automatically.
 
-Connect Notion and Google Drive first in **Settings → Connections**. For private GitHub / GitLab repositories, the SSH keys and Git credentials on this PC can be used. Notion, Google Drive, and Git tokens are stored in the OS keychain, not in the test target's files.
+Connect Notion and Google Drive first in **Settings → Notion & Google Drive**. For private GitHub / GitLab repositories, the SSH keys and Git credentials on this PC can be used. If there are none, connect in **Settings → GitHub & GitLab** (GitHub: Sign in with GitHub, `gh auth login` or a personal access token; GitLab: `glab auth login` or a personal access token; self-managed GitLab: `glab`). Notion, Google Drive, and Git tokens are stored in the OS keychain, not in the test target's files.
 
 ## What is read
 

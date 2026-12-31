@@ -38,7 +38,7 @@ export function openAiKey(stored: string, crypt: KeyCrypt | undefined, label: st
   } catch {
     // 下で知らせる
   }
-  if (plain === null) throw new Error(t('AI の接続「{label}」の API キーを読めません。設定 → 接続 で入れ直してください', { label }));
+  if (plain === null) throw new Error(t('AI の接続「{label}」の API キーを読めません。設定 → AI の接続 で入れ直してください', { label }));
   return plain;
 }
 

@@ -24,7 +24,7 @@ related: ai-fix, cli
 
 テスト先が対象サービスの Git リポジトリ内にある場合、そのリポジトリは自動で参照に追加されます。
 
-Notion と Google Drive は **「設定 → 接続」** で先に接続します。GitHub / GitLab の非公開リポジトリは、この PC の SSH 鍵や Git 認証を使えます。Notion・Google Drive・Git のトークンは OS のキーチェーンに保存され、テスト先のファイルには入りません。
+Notion と Google Drive は **「設定 → Notion・Google Drive」** で先に接続します。GitHub / GitLab の非公開リポジトリは、この PC の SSH 鍵や Git 認証を使えます。無ければ **「設定 → GitHub・GitLab」** でつなぎます（GitHub は「GitHub でログイン」・`gh auth login`・Personal Access Token、GitLab は `glab auth login`・Personal Access Token。自前の GitLab は `glab`）。Notion・Google Drive・Git のトークンは OS のキーチェーンに保存され、テスト先のファイルには入りません。
 
 ## 読み込み範囲
 

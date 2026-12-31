@@ -3,8 +3,8 @@ import { ipcErrorMessage } from './lib/attachments.js';
 import { t, tc } from './lib/i18n.js';
 
 /**
- * 設定 → 接続 の下半分。GitHub・GitLab・Notion・Google Drive（private な中身を読む・Issue や PR を書くための認証）。
- * 行の形は上の「AI の接続」（AiConnections）と同じ。トークンの欄は押したときだけ開く。
+ * GitHub・GitLab・Notion・Google Drive の接続の行（private な中身を読む・Issue や PR を書くための認証）。
+ * 設定の「GitHub・GitLab」と「Notion・Google Drive」・初回起動・リポジトリを選ぶ画面が、要るサービスだけを出す。行の形は「AI の接続」（AiConnections）と同じ。トークンの欄は押したときだけ開く。
  * GitHub と Google Drive は、使える版なら既定のブラウザでログインできる（GitHub は出たコードを GitHub の画面に入れる）。
  */
 
@@ -40,8 +40,8 @@ export function ServiceConnections({
   flash: (id: string, base: string) => Record<string, string>;
   list: ConnectionStatus[];
   onChange: (list: ConnectionStatus[]) => void;
-  /** このサービスの行だけを、見出しなしで出す（初回起動の画面・リポジトリを選ぶ画面の中でつなぐとき） */
-  only?: readonly Service[];
+  /** 出すサービス */
+  only: readonly Service[];
   /** つないだ GitHub・GitLab のリポジトリの一覧を開く */
   onRepos?: (service: 'github' | 'gitlab') => void;
 }) {
@@ -110,9 +110,8 @@ export function ServiceConnections({
 
   return (
     <section>
-      {!only && <h3 className="set-h">{t('外部サービス')}</h3>}
       <ul className="set-list ai-conn-list">
-        {list.filter((c) => !only || only.includes(c.service)).map((c) => {
+        {list.filter((c) => only.includes(c.service)).map((c) => {
           const s = c.service;
           const oauth = s === 'github' ? c.github : s === 'gdrive' ? c.google : undefined;
           const waiting = busy?.service === s && busy.what === 'signin';

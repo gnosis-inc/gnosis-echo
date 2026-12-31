@@ -64,7 +64,7 @@ export type ControlTotpKey = { id: string; name: string };
 /** typed = 打った、choose = 鍵が複数あって決まらない（keys から選んで key で頼み直す）、none = 鍵が無い・打てない、failed = 打てなかった */
 export type ControlTotpResult = { kind: 'typed' | 'choose' | 'none' | 'failed'; reason?: string; keys?: ControlTotpKey[] };
 
-/** app ai で足す・直す接続（画面の設定 → 接続 の欄と同じ）。id があればその接続を直す（キーが空なら今のキーのまま） */
+/** app ai で足す・直す接続（画面の設定 → AI の接続 の欄と同じ）。id があればその接続を直す（キーが空なら今のキーのまま） */
 export type ControlAiDraft = { id?: string; label?: string; kind?: string; apiKey?: string; model?: string; endpoint?: string };
 /** up / down: 使う順番で 1 つ上・下へ（既定より下で）。fallback: 上限に達したら次の接続へ切り替えるか（on を渡すと変える） */
 export const CONTROL_AI_ACTIONS = ['list', 'models', 'save', 'delete', 'default', 'test', 'usage', 'up', 'down', 'fallback'] as const;
@@ -178,7 +178,7 @@ export type ControlAsk =
    */
   | { op: 'authenticators'; action: ControlAuthenticatorAction; site?: string; key?: string; user?: string; id?: string }
   /**
-   * AI の接続（画面の設定 → 接続 と同じ）。キーの値は返さない。id は接続の id か名前。
+   * AI の接続（画面の設定 → AI の接続 と同じ）。キーの値は返さない。id は接続の id か名前。
    * models = その接続で選べるモデル（draft に Claude のキーを渡せば保存の前に読む）、test = draft のまま試す
    */
   | { op: 'ai'; action: ControlAiAction; id?: string; draft?: ControlAiDraft; on?: boolean }

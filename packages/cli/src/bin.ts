@@ -3479,7 +3479,7 @@ function aiKeyFromFlags(flags: Record<string, string | true>): string | undefine
 
 const AI_USAGE = (u: AiUsageTotals) => t('{n} 回（入力 {input}・出力 {output}）', { n: u.calls, input: u.input.toLocaleString('en-US'), output: u.output.toLocaleString('en-US') });
 
-/** app ai: 画面の設定 → 接続 と同じ。接続は id か名前で指す */
+/** app ai: 画面の設定 → AI の接続 と同じ。接続は id か名前で指す */
 async function cmdAppAi(appInfo: AppControlInfo, positional: string[], flags: Record<string, string | true>): Promise<void> {
   const asJson = flagBool(flags, 'json');
   const [action = 'list', ref] = positional;

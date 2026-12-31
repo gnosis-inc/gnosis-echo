@@ -285,7 +285,7 @@ export const USAGE_PAGES: Partial<Record<AiKind, string>> = {
 };
 
 /** AI の接続が無いときの文言（会話・修正・生成で揃える） */
-export const NO_AI_CONNECTION = t('AI の接続が登録されていません。「設定」→「接続」で追加してください');
+export const NO_AI_CONNECTION = t('AI の接続が登録されていません。「設定」→「AI の接続」で追加してください');
 
 /** この接続でモデルだけ替えたもの（会話・仕事ごとに選んだモデル）。空なら接続に登録したモデルのまま */
 export function withModel(conn: AiConnection, model?: string): AiConnection {

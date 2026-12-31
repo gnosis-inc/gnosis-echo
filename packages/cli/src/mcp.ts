@@ -391,7 +391,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: 'app_ai',
     cli: 'app ai',
     description:
-      'AI connections of the echo app (same as Settings → Connections). Key values are never returned. action: list (default) / usage (calls and tokens per connection) / models (models of a connection, or of a Claude key before saving) / save (add, or edit when id is given; an empty apiKey keeps the current key) / test (try a saved connection or a draft) / default / up / down (move a connection in the order of use; the default is always first) / fallback (whether to switch to the next connection in order when one hits its usage limit; pass on to change it) / delete. The list is in the order of use. id is a connection id or its name. ChatGPT plan connections need the sign-in on the screen.',
+      'AI connections of the echo app (same as Settings → AI Connections). Key values are never returned. action: list (default) / usage (calls and tokens per connection) / models (models of a connection, or of a Claude key before saving) / save (add, or edit when id is given; an empty apiKey keeps the current key) / test (try a saved connection or a draft) / default / up / down (move a connection in the order of use; the default is always first) / fallback (whether to switch to the next connection in order when one hits its usage limit; pass on to change it) / delete. The list is in the order of use. id is a connection id or its name. ChatGPT plan connections need the sign-in on the screen.',
     readOnly: false,
     properties: {
       action: { type: 'string', enum: [...CONTROL_AI_ACTIONS] },

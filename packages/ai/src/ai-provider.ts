@@ -127,7 +127,7 @@ export function describeAiError(label: string, e: unknown, opts: { plan?: boolea
   const status = typeof (e as { status?: unknown })?.status === 'number' ? (e as { status: number }).status : undefined;
   const raw = e instanceof Error ? e.message : String(e);
   const where = t('AI の接続「{label}」', { label });
-  const fix = t('設定 → 接続 で確かめてください');
+  const fix = t('設定 → AI の接続 で確かめてください');
   // ChatGPT のプランの経路の決まったエラー（https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery）
   const code = String((e as { code?: unknown })?.code ?? '');
   switch (code) {
@@ -145,10 +145,10 @@ export function describeAiError(label: string, e: unknown, opts: { plan?: boolea
       return new AiError(t('{where}: ChatGPT プランでは使えない機能が依頼に入っています（{raw}）', { where, raw: what }), false);
     }
     case 'subscription_sharing_invalid_user':
-      return new AiError(t('{where}: ChatGPT のログインを確かめられませんでした。設定 → 接続 でログインし直してください', { where }), false);
+      return new AiError(t('{where}: ChatGPT のログインを確かめられませんでした。設定 → AI の接続 でログインし直してください', { where }), false);
   }
   if (opts.plan && (status === 401 || status === 403)) {
-    return new AiError(t('{where}: ChatGPT のプランで呼べませんでした（{status}）。設定 → 接続 でログインし直してください: {raw}', { where, status, raw }), false);
+    return new AiError(t('{where}: ChatGPT のプランで呼べませんでした（{status}）。設定 → AI の接続 でログインし直してください: {raw}', { where, status, raw }), false);
   }
   if (opts.plan && status === 429) {
     return new AiError(t('{where}: ChatGPT プランの利用上限に達しました。ChatGPT の設定 → 利用状況（{url}）で確かめてください', { where, url: 'https://chatgpt.com/settings/usage' }), false, true);

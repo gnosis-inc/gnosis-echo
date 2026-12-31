@@ -1,6 +1,6 @@
 # GitHub OAuth の管理メモ / GitHub OAuth notes
 
-「GitHub でログイン」（設定 → 接続、`gnosis-echo connect login github`）で使う OAuth アプリの管理メモです。
+「GitHub でログイン」（設定 → GitHub・GitLab、`gnosis-echo connect login github`）で使う OAuth アプリの管理メモです。
 トークンを貼る代わりに、出たコードを GitHub の画面に入れて許可します（デバイスフロー）。
 
 | 項目 | 値 |

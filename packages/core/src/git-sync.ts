@@ -1259,10 +1259,10 @@ function noLoginReason(h: PrHost): string {
   const how =
     h.kind === 'github'
       ? connect
-        ? t('echo の「設定 → 接続」で GitHub をつなぐか、ターミナルで gh auth login してください')
+        ? t('echo の「設定 → GitHub・GitLab」で GitHub をつなぐか、ターミナルで gh auth login してください')
         : t('ターミナルで gh auth login するか、git の credential helper にトークンを入れてください')
       : connect
-        ? t('echo の「設定 → 接続」で GitLab をつなぐか、ターミナルで glab auth login してください')
+        ? t('echo の「設定 → GitHub・GitLab」で GitLab をつなぐか、ターミナルで glab auth login してください')
         : t('ターミナルで glab auth login するか、git の credential helper にトークンを入れてください');
   return t('{host} のログインが見つかりませんでした（{how}）', { host: h.host, how });
 }

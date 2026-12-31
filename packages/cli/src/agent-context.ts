@@ -100,7 +100,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: 'app ai',
     usage: 'gnosis-echo app ai [list|usage|models|add|edit|test|default|up|down|fallback|delete] [<connection>|on|off] [--kind <kind>] [--label <name>] [--model <model>] [--endpoint <url>] [--key-env <NAME> | --key-stdin] [--json]',
-    summary: t('動いているアプリの AI の接続（設定 → 接続 と同じ）を見る・足す・直す・試す・既定にする・使う順を並べ替える・上限での切り替えを決める・消す。キーの値は出さない。キーは --key-env <環境変数の名前> か --key-stdin で渡す（コマンドの行に書かない）。エンドポイントや種類を変えるときはキーも入れ直す。ChatGPT プランは画面でログインしてから。'),
+    summary: t('動いているアプリの AI の接続（設定 → AI の接続 と同じ）を見る・足す・直す・試す・既定にする・使う順を並べ替える・上限での切り替えを決める・消す。キーの値は出さない。キーは --key-env <環境変数の名前> か --key-stdin で渡す（コマンドの行に書かない）。エンドポイントや種類を変えるときはキーも入れ直す。ChatGPT プランは画面でログインしてから。'),
     json: true,
     needsProject: false,
   },

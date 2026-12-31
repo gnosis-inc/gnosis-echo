@@ -8,7 +8,7 @@ keywords: AI, 生成, 修正, 直す, APIキー, 接続, Claude, OpenAI, Azure, 
 related: references, record, results
 ---
 
-AI を使う前に **「設定 → 接続」** で接続を登録し、「既定」に設定します。Claude（Anthropic）・OpenAI・Azure OpenAI・Amazon Bedrock・Vertex AI・OpenAI 互換（Chat Completions）の API と、ChatGPT プラン（Plus / Pro の枠を Sign in with ChatGPT で使う。API キーは要りません）に対応しています。接続画面の **「試す」** で設定を確認できます。OpenAI と Azure OpenAI では Responses API と構造化出力に対応したモデルが必要です。OpenAI 互換では、エンドポイントに `…/v1` までの URL を入れます。構造化出力（json_schema）と道具の呼び出しに対応したモデルが必要で、画像・PDF を受け付けない API では省いて送ります。
+AI を使う前に **「設定 → AI の接続」** で接続を登録し、「既定」に設定します。Claude（Anthropic）・OpenAI・Azure OpenAI・Amazon Bedrock・Vertex AI・OpenAI 互換（Chat Completions）の API と、ChatGPT プラン（Plus / Pro の枠を Sign in with ChatGPT で使う。API キーは要りません）に対応しています。接続画面の **「試す」** で設定を確認できます。OpenAI と Azure OpenAI では Responses API と構造化出力に対応したモデルが必要です。OpenAI 互換では、エンドポイントに `…/v1` までの URL を入れます。構造化出力（json_schema）と道具の呼び出しに対応したモデルが必要で、画像・PDF を受け付けない API では省いて送ります。
 
 Amazon Bedrock では Claude が使えます。リージョン（例: `ap-northeast-1`）、モデル ID（例: `jp.anthropic.claude-opus-5-5`）、Bedrock の API キーを入れます。Vertex AI では Claude と Gemini が使えます。プロジェクト ID とリージョン（例: `my-project/global`）、モデル名、認証の JSON（サービスアカウントのキーか、`gcloud auth application-default login` が作るファイルの中身）を入れます。どちらも PC のプロキシ設定を通して接続するので、会社のネットワークだけに絞ったキーも使えます。CI でも使う接続には、Vertex AI だけを呼べる専用のサービスアカウントのキーを入れてください（個人のログインの JSON は、AI 以外の権限も一緒に渡ります）。
 
@@ -50,7 +50,7 @@ Amazon Bedrock では Claude が使えます。リージョン（例: `ap-northe
 
 **Notion と Google ドライブは、先に接続が要ります**
 
-「設定 → 接続」で登録します。読めるのは、接続に見せてある範囲だけです。
+「設定 → Notion・Google Drive」で登録します。読めるのは、接続に見せてある範囲だけです。
 
 - Notion: Integration のトークンを保存し、読みたいページの「…」→「コネクト」でその Integration を追加する
 - Google ドライブ: **「Google でログイン」** で自分のアカウントをつなぐ。共有ドライブなどをサービスアカウントで読む場合は、「サービスアカウント」を開いて JSON キーを保存し、読みたいフォルダやファイルをそのアドレスに共有する

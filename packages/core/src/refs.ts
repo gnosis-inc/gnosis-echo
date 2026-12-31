@@ -159,7 +159,7 @@ async function syncGit(ref: Reference, dir: string): Promise<SyncResult> {
     }
     const stderr = (first as { stderr?: string }).stderr?.trim();
     throw new Error(
-      t('参照 "{id}" の取得に失敗しました（{url}）。private リポジトリの場合、SSH 鍵・gh CLI のログイン・設定の「接続」のトークンのいずれかで到達できる必要があります。', { id: ref.id, url: String(ref.url) }) +
+      t('参照 "{id}" の取得に失敗しました（{url}）。private リポジトリの場合、SSH 鍵・gh CLI のログイン・設定の「GitHub・GitLab」のトークンのいずれかで到達できる必要があります。', { id: ref.id, url: String(ref.url) }) +
         (stderr ? `\n${stderr.split('\n').slice(-3).join('\n')}` : ''),
     );
   }

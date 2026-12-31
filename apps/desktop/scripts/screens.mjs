@@ -516,7 +516,7 @@ const FILES_TAGGED = {
     notPulled: [{ rel: 'videos/onboarding-demo-recording-1080p.mp4', bytes: 734_003_200, uses: [{ kind: 'test', id: 'upload-video', title: '動画を上げる' }] }],
   },
 };
-/** 設定 → 接続 の外部サービス（main の connections:status の形） */
+/** 設定の「GitHub・GitLab」と「Notion・Google Drive」（main の connections:status の形） */
 const SERVICES = [
   { service: 'github', connected: false, via: null, hint: '', github: { available: true, signedIn: false } },
   { service: 'gitlab', connected: true, via: 'keychain', hint: '' },
@@ -753,14 +753,14 @@ export const SCENES = [
     ],
   }, run: async (page) => {
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(AI の接続|AI Connections|接続|Connections)$/ }).last().click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(AI の接続|AI Connections|接続|Connections)$/ }).click();
     await page.locator('.ai-conn').first().waitFor();
     await page.locator('.ai-conn-add').click();
     await page.getByRole('radio', { name: 'OpenAI API', exact: true }).check();
     await page.locator('.ai-kind.on').filter({ hasText: 'OpenAI API' }).waitFor();
     await page.locator('.ai-conn-form').scrollIntoViewIfNeeded();
   } })),
-  // 接続の下半分: 外部サービス。GitHub のログインを待つ間のコードと、開いたトークンの欄（#1571。狭い設定でも撮る）
+  // GitHub・GitLab（前の版との見比べでは、1 つだった「接続」を開く）。GitHub のログインを待つ間のコードと、開いたトークンの欄（#1571。狭い設定でも撮る）
   ...[undefined, 640].map((width) => ({ name: `settings-services${width ? `-${width}` : ''}`, width, echo: {
     ...TARGET,
     aiUsage: {},
@@ -772,12 +772,18 @@ export const SCENES = [
       window.echo = new Proxy(original, { get: (target, name) => (name === 'githubSignIn' ? () => new Promise(() => {}) : target[name]) });
     });
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(接続|Connections)$/ }).click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(GitHub・GitLab|GitHub & GitLab|接続|Connections)$/ }).click();
     await page.getByRole('button', { name: /^(GitHub でログイン|Sign in with GitHub)$/ }).click();
     await page.evaluate(() => window.__emit('onGithubCode', 'ABCD-1234'));
     await page.getByText('ABCD-1234', { exact: true }).waitFor();
-    await page.locator('[data-setting="connections.notion"]').getByRole('button', { name: /^(トークン|Token)$/ }).click();
+    await page.locator('[data-setting="connections.gitlab"]').getByRole('button', { name: /^(トークン|Token)$/ }).click();
   } })),
+  // AI が読む資料の接続は、GitHub・GitLab とは別の項目（#1735）
+  { name: 'settings-sources', echo: { ...TARGET, aiUsage: {}, connectionsStatus: SERVICES }, run: async (page) => {
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(Notion・Google Drive|Notion & Google Drive|接続|Connections)$/ }).click();
+    await page.locator('[data-setting="connections.notion"]').getByRole('button', { name: /^(トークン|Token)$/ }).click();
+  } },
   // 接続の確認が返らなくても、ほかの設定（名前）は出る（#1660）
   { name: 'settings-slow-connections', echo: { ...TARGET, aiUsage: {}, getIdentity: { name: 'Demo User', hostLabel: '' } }, run: async (page) => {
     await page.evaluate(() => {
@@ -788,7 +794,7 @@ export const SCENES = [
     await page.locator('.settings-nav-item').filter({ hasText: /^(一般|General)$/ }).click();
     await page.waitForFunction(() => document.querySelector('[data-setting="you.name"] input')?.value === 'Demo User');
   } },
-  // 接続からリポジトリの一覧へ。つないでいない GitHub は、一覧の画面の中でログインすると、そのまま一覧が出る（#1571）
+  // GitHub・GitLab の設定からリポジトリの一覧へ。つないでいない GitHub は、一覧の画面の中でログインすると、そのまま一覧が出る（#1571）
   ...[undefined, 640].flatMap((width) => ['connect', 'list'].map((step) => ({ name: `repo-import-${step}${width ? `-${width}` : ''}`, width, echo: {
     ...TARGET,
     aiUsage: {},
@@ -810,7 +816,7 @@ export const SCENES = [
       window.echo = new Proxy(original, { get: (target, name) => mock[name] ?? target[name] });
     }, SERVICES);
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(接続|Connections)$/ }).click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(GitHub・GitLab|GitHub & GitLab|接続|Connections)$/ }).click();
     await page.locator('[data-setting="connections.gitlab"]').getByRole('button', { name: /^(リポジトリを選ぶ|Choose repository)$/ }).click();
     await page.getByText('demo/shop', { exact: true }).waitFor();
     await page.getByRole('tab', { name: 'GitHub' }).click();
@@ -833,7 +839,7 @@ export const SCENES = [
     ],
   }, run: async (page) => {
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(AI の接続|AI Connections|接続|Connections)$/ }).last().click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(AI の接続|AI Connections|接続|Connections)$/ }).click();
     await page.locator('.ai-conn').first().waitFor();
     await page.locator('.ai-conn').first().getByRole('button', { name: /^(編集|Edit)$/ }).click();
     await page.locator('.ai-conn-form select').waitFor();

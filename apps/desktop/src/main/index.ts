@@ -682,7 +682,7 @@ const chatgptPlan = new ChatGptPlan({
   // 会社のプロキシ（PAC）を通すため Node の fetch ではなく Electron の net を使う
   fetch: (url, init) => net.fetch(url, init),
 });
-/** AI を使った量（設定 → 接続 に今日・7 日・今月を出す） */
+/** AI を使った量（設定 → AI の接続 に今日・7 日・今月を出す） */
 const aiUsage = new AiUsageLog(path.join(app.getPath('userData'), 'ai-usage'));
 /** 変更の AI の確認 1 件ごとの量（左上の「git の追跡」に出す） */
 const reviewMeter = new AiMeter();
@@ -3544,7 +3544,7 @@ function runAi(sealedReason: string): { ai: AiProvider | null; reason?: string }
 /** タスクの節のシステムプロンプト（そのプロジェクト・モデルの上書きを重ねた文） */
 const taskPromptFor = (root: string | null): TaskPrompt => (id, model) => systemPrompt(id, model, root);
 const taskAgents = new TaskAgents((onUsage) => {
-  const { ai, reason } = runAi(t('AI のキーをまだ読み込んでいないため、タスクの節を動かせません（echo の「設定 → 接続」で「試す」を押すと読み込みます。そのあと、もう一度流してください）'));
+  const { ai, reason } = runAi(t('AI のキーをまだ読み込んでいないため、タスクの節を動かせません（echo の「設定 → AI の接続」で「試す」を押すと読み込みます。そのあと、もう一度流してください）'));
   const s = readSettings();
   const conn = ai ? defaultConnection(s) : null;
   if (!ai || !conn) return { ai: null, reason };
@@ -4279,7 +4279,7 @@ function markHistory(title: unknown): HistoryEntry | null {
   return browserHost.mark(name || t('{time} の区切り', { time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }));
 }
 
-/** app ai（画面の設定 → 接続 と同じ処理）。接続は id か名前で指す */
+/** app ai（画面の設定 → AI の接続 と同じ処理）。接続は id か名前で指す */
 async function controlAi(req: Extract<ControlRequest, { op: 'ai' }>): Promise<ControlReply> {
   const list = () => connectionsView(readSettings());
   const ref = (req.id ?? req.draft?.id ?? '').trim();
@@ -8751,7 +8751,7 @@ async function askEchoAi(workspace: string): Promise<void> {
   const response = await echoAiBox({
     type: 'question',
     message: t('echo の AI に切り替えますか？'),
-    detail: t('このワークスペースでは、API キーなしで echo の AI（{models}）を使えます。使った分はワークスペースのクレジットから引かれます。送った内容は echo のサーバーと提供元（Google Cloud）を通ります。あとで 設定 → 接続 から切り替えられます。', { models }),
+    detail: t('このワークスペースでは、API キーなしで echo の AI（{models}）を使えます。使った分はワークスペースのクレジットから引かれます。送った内容は echo のサーバーと提供元（Google Cloud）を通ります。あとで 設定 → AI の接続 から切り替えられます。', { models }),
     buttons: [t('echo の AI に切り替える'), t('今のままにする')],
     defaultId: 0,
     cancelId: 1,
@@ -8767,7 +8767,7 @@ async function tellEchoAiGone(back: string): Promise<void> {
     message: t('echo の AI が使えなくなりました'),
     detail: back
       ? t('ワークスペースで echo の AI を使えなくなったため、既定の AI の接続を「{label}」に戻しました。', { label: back })
-      : t('ワークスペースで echo の AI を使えなくなりました。設定 → 接続 で接続を追加してください。'),
+      : t('ワークスペースで echo の AI を使えなくなりました。設定 → AI の接続 で接続を追加してください。'),
     buttons: [t('OK')],
   });
 }

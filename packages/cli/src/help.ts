@@ -156,7 +156,7 @@ const HELP_PARTS = [
       app job answer <仕事の id> <相談の id> "<返事>" で相談に答える（この項目をやめるなら --hold）。
       app job trace <仕事の id> は仕事の記録（--image <ファイル名> [--out <path>] でその画像）。browser ai は AI が裏で動かしているブラウザ。`),
   t(`  app ai [list|usage|models|add|edit|test|default|up|down|fallback|delete] [<接続の id か名前>] [--json]
-      **AI の接続**（画面の設定 → 接続 と同じ。キーの値は出さない）。list は使う順の一覧（★ が既定でいちばん上）、usage は今日・7 日・今月に使った量、
+      **AI の接続**（画面の設定 → AI の接続 と同じ。キーの値は出さない）。list は使う順の一覧（★ が既定でいちばん上）、usage は今日・7 日・今月に使った量、
       models <接続> は選べるモデル。add --kind <anthropic|openai|azure|compatible|bedrock|vertex> [--label] [--model] [--endpoint] で足し、
       edit <接続> で直す（キーを省けば今のまま）。キーは --key-env <環境変数の名前> か --key-stdin で渡す（コマンドの行に書かない）。
       test は保存した接続か下書きのまま試す。default で既定にし、up / down で使う順を 1 つ上・下へ、delete で消す。

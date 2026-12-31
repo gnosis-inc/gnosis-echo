@@ -7,7 +7,7 @@ import { AiLogo } from './AiLogo';
 import { openSettings } from './lib/open-settings.js';
 
 /**
- * 設定 → 接続。Claude API / OpenAI API / Azure OpenAI / OpenAI 互換 API / Amazon Bedrock / Vertex AI / ChatGPT プランの接続をいくつでも登録し、1 つを既定にする。
+ * 設定 → AI の接続。Claude API / OpenAI API / Azure OpenAI / OpenAI 互換 API / Amazon Bedrock / Vertex AI / ChatGPT プランの接続をいくつでも登録し、1 つを既定にする。
  * 一覧の並びが使う順番（既定がいちばん上、残りは ↑↓ で並べ替える）。上限に達したら次の接続へ切り替える（#1499、人が入れたときだけ。既定は off）。
  * 種類はロゴつきのカードから選ぶ（#1215）。API キーで使うものは「〜 API」と呼び、ChatGPT プランと見分ける。
  * キーの値は main から返ってこない（hasKey だけ）。編集でキーを空のままにすると今のキーを使う。
@@ -192,7 +192,6 @@ export function AiConnections({ flash, onSaved, startAdding = false }: { flash: 
 
   return (
     <section>
-      <h3 className="set-h">{t('AI の接続')}</h3>
       <p className="s-hint">
         {t(
           'AI を使うと、指示、検証対象の画面・スクリーンショット、テスト、添付・参照資料の内容が、この PC から選んだ接続先へ送られます。echo の AI では echo のサーバーと提供元（Google Cloud）を通り、それ以外では gnosis のサーバーは経由しません。検証の許可とは別に、個人情報や秘密情報をその接続先へ送る権限があるか確認してください。接続先の保存期間・学習利用・国外での取り扱いと、所属組織の規則を確認し、必要な情報だけを送ってください。',
