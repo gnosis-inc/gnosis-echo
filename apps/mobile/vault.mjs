@@ -1,13 +1,18 @@
 // 鍵の保管庫。中身はランダムな「中身の鍵」で暗号化し、中身の鍵を合言葉の鍵と（使うなら）生体認証の鍵の両方で包む（#1439 の B）。
-// 保存の形 v2: { v: 2, salt, wrap: 合言葉で包んだ中身の鍵, bio?: { id, salt, wrap }, iv, body }
+// 保存の形 v2: { v: 2, salt?, wrap?: 合言葉で包んだ中身の鍵, bio?: { id, salt, wrap }, device?: { wrap }, iv, body }
+// アプリ（iOS・Android）では、中身の鍵を端末の鍵（キーチェーン・Keystore。EchoKeys）で包み、合言葉なしで開く（N2）。
+// そのときは合言葉の包みを作らない。合言葉で作ってあった保管庫は、合言葉で一度開いたときに端末の鍵の包みを足す
 // 前の版（v1: { salt, iv, body } を合言葉の鍵で直接暗号化）は、合言葉で開いたときに v2 へ移す
+import { getItem, setItem } from './store.mjs';
 const encoder = new TextEncoder();
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 const name = 'echo.auth.v1';
-export const saved = () => localStorage.getItem(name);
+export const saved = () => getItem(name);
 const stored = () => JSON.parse(saved() ?? 'null');
 /** 生体認証で開けるようにしてあるか */
 export const hasBio = () => !!stored()?.bio;
+/** 端末の鍵で開けるようにしてあるか */
+export const hasDevice = () => !!stored()?.device;
 /** 生体認証が使えないときに投げる（端末やブラウザが PRF に対応していない） */
 export class NoBio extends Error {}
 
@@ -52,6 +57,7 @@ export async function openVault(password) {
     const header = { v: 2, salt: [...salt], wrap: await seal(await passwordKey(password, salt), dek) };
     return ready(header, dek, { items: [], pcs: [] }, snapshot, true);
   }
+  if (data.v === 2 && !data.wrap) throw Error('合言葉の包みがありません');
   const key = await passwordKey(password, new Uint8Array(data.salt));
   if (data.v === 2) {
     const dek = await unseal(key, data.wrap);
@@ -65,6 +71,27 @@ export async function openVault(password) {
   return ready(next, dek, Array.isArray(old) ? { items: old, pcs: [] } : { items: old.items ?? [], pcs: old.pcs ?? [] }, snapshot, true);
 }
 
+const deviceKeys = () => window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.EchoKeys : null;
+/** 端末の鍵で開けるか（アプリの中だけ） */
+export const deviceAvailable = () => !!deviceKeys();
+async function deviceKey() {
+  const { key } = await deviceKeys().key();
+  return aesKey(Uint8Array.from(atob(key), c => c.charCodeAt(0)));
+}
+/** 端末の鍵で開く。保管庫が無ければ作る（合言葉なし） */
+export async function openVaultDevice() {
+  const snapshot = saved();
+  const data = JSON.parse(snapshot);
+  const key = await deviceKey();
+  if (!data) {
+    const dek = random(32);
+    return ready({ v: 2, device: { wrap: await seal(key, dek) } }, dek, { items: [], pcs: [] }, snapshot, true);
+  }
+  if (!data.device) throw Error('端末の鍵で包んでいません');
+  const dek = await unseal(key, data.device.wrap);
+  return ready(header(data), dek, await content(dek, data), snapshot);
+}
+
 /** 生体認証で開く */
 export async function openVaultBio() {
   if (!bioAvailable()) throw new NoBio();
@@ -75,7 +102,7 @@ export async function openVaultBio() {
   return ready(header(data), dek, await content(dek, data), snapshot);
 }
 
-const header = data => ({ v: 2, salt: data.salt, wrap: data.wrap, ...(data.bio ? { bio: data.bio } : {}) });
+const header = data => ({ v: 2, ...(data.wrap ? { salt: data.salt, wrap: data.wrap } : {}), ...(data.bio ? { bio: data.bio } : {}), ...(data.device ? { device: data.device } : {}) });
 async function content(dek, data) {
   const value = JSON.parse(new TextDecoder().decode(await unseal(await aesKey(dek), data)));
   return { items: value.items ?? [], pcs: value.pcs ?? [] };
@@ -90,7 +117,7 @@ async function ready(head, dek, value, snapshot, write = false) {
     // ほかのタブが先に書いていたら上書きしない
     if (last !== saved()) throw Error();
     const text = JSON.stringify({ ...head, ...sealed });
-    localStorage.setItem(name, text);
+    await setItem(name, text);
     last = text;
     current = next;
   }
@@ -100,6 +127,13 @@ async function ready(head, dek, value, snapshot, write = false) {
     pcs: value.pcs,
     save,
     get bio() { return !!head.bio; },
+    get device() { return !!head.device; },
+    /** 端末の鍵でも包む（合言葉で作ってあった保管庫を、次から合言葉なしで開けるようにする） */
+    async enableDevice() {
+      head.device = { wrap: await seal(await deviceKey(), dek) };
+      try { await save(current); }
+      catch (e) { delete head.device; throw e; }
+    },
     /** この端末の生体認証で開けるようにする（パスキーを 1 つ作り、その PRF で中身の鍵を包む） */
     async enableBio() {
       if (!bioAvailable()) throw new NoBio();

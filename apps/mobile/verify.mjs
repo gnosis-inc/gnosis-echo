@@ -14,6 +14,37 @@ for (const algorithm of ['SHA1','SHA256','SHA512']) {
   }
 }
 for (const invalid of ['!', uri.replace('totp','hotp'), uri + '&period=0']) assert.throws(() => parse(invalid));
+// アプリは、サインインしていなければ最初に echo のサインインを出す。押すと PC の echo と同じ発行元へ PKCE つきで行く（#1439）。
+// ブラウザは戻り先を受け取れないので、サインインを求めず合言葉で開く
+{
+  const browser = await chromium.launch();
+  try {
+    const web = await browser.newPage();
+    web.setDefaultTimeout(8000);
+    await web.goto('http://127.0.0.1:47127/');
+    await web.waitForSelector('#unlock:not([hidden])');
+    assert(await web.isHidden('#signin'));
+    const page = await browser.newPage();
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+        EchoStore: { get: async () => ({ value: null }), set: async () => {}, remove: async () => {} },
+        Browser: { open: async ({ url }) => { window.opened = url; }, close: async () => {} },
+      } };
+    });
+    await page.goto('http://127.0.0.1:47127/');
+    await page.getByRole('heading', { name: 'echo にサインイン' }).waitFor();
+    assert(await page.isHidden('#unlock'));
+    await page.click('#signin-go');
+    const url = new URL(await (await page.waitForFunction(() => window.opened)).jsonValue());
+    assert.equal(url.origin + url.pathname, 'https://clerk.gnosis-echo.com/oauth/authorize');
+    const q = url.searchParams;
+    assert.equal(q.get('client_id'), 'WaR1SyaL8zamQJBX');
+    assert.equal(q.get('redirect_uri'), 'gnosis-echo://auth/callback');
+    assert.equal(q.get('code_challenge_method'), 'S256');
+    assert(q.get('code_challenge') && q.get('state'));
+  } finally { await browser.close(); }
+}
 for (const engine of [chromium, webkit]) {
   if (process.argv[2] && process.argv[2] !== engine.name()) continue;
   const browser = await engine.launch(engine === webkit ? { executablePath: process.env.WEBKIT_PATH } : {});
@@ -227,5 +258,47 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await page.isHidden('#bio'), true);
     }
     console.log(engine.name(), 'bio OK');
+  } finally { await browser.close(); }
+}
+// アプリ（iOS・Android）の動き（#1439 の N2）を、Capacitor のふりをしたブラウザで確かめる:
+// 前の版が localStorage に置いた保管庫とサインインを OS 側の置き場へ移し、合言葉で一度開くと端末の鍵でも包み、次から合言葉なしで開く
+{
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext(devices['Pixel 5']);
+    await context.addInitScript(() => {
+      const keep = k => 'native:' + k;
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+        EchoStore: {
+          get: async ({ key }) => ({ value: localStorage.getItem(keep(key)) }),
+          set: async ({ key, value }) => localStorage.setItem(keep(key), value),
+          remove: async ({ key }) => localStorage.removeItem(keep(key)),
+        },
+        EchoKeys: { key: async () => ({ key: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) }) },
+      } };
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', console.error);
+    const pass = 'demo-only-1439n';
+    await page.goto('http://localhost:47127/');
+    await page.evaluate(([v, a]) => { localStorage.clear(); localStorage.setItem('echo.auth.v1', v); localStorage.setItem('echo.account.v1', a); },
+      [await oldVault(pass, [parse(uri)]), JSON.stringify({ id: 'user_test', name: 'テスト', email: '' })]);
+    await page.reload();
+    await page.waitForSelector('#unlock:not([hidden])');
+    assert.equal(await page.evaluate(() => localStorage.getItem('echo.auth.v1')), null, '前の版の置き場から移す');
+    await page.fill('#password', pass);
+    await page.click('#enter');
+    await page.waitForSelector('.key output:not(:empty)');
+    const moved = JSON.parse(await page.evaluate(() => localStorage.getItem('native:echo.auth.v1')));
+    assert(moved.device && moved.wrap, '端末の鍵でも包む');
+    assert.equal(await page.isHidden('#lock'), true);
+    await page.reload();
+    await page.waitForSelector('.key output:not(:empty)');
+    assert.equal(await page.isHidden('#unlock'), true, '次からは合言葉なしで開く');
+    await page.click('#signout');
+    await page.getByRole('heading', { name: 'echo にサインイン' }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('native:echo.account.v1')), null);
+    console.log('chromium native OK');
   } finally { await browser.close(); }
 }

@@ -1,27 +1,41 @@
 import { parse, code } from './otp.mjs';
-import { openVault, openVaultBio, saved, hasBio, NoBio } from './vault.mjs';
+import { openVault, openVaultBio, openVaultDevice, deviceAvailable, hasDevice, saved, hasBio, NoBio } from './vault.mjs';
 import { parseLink, newPhoneKeys, openGrant, read, readRaw, write, remove as removeBlob, clear, list, Gone } from './box.mjs';
 import { SERVERS } from './config.mjs';
+import { account, signIn, finish, listen, signOut } from './account.mjs';
+import { load } from './store.mjs';
+import { scan, stop as stopScan } from './scan.mjs';
+
+await load(['echo.auth.v1', 'echo.account.v1']);
 
 const el = id => document.getElementById(id);
+// iOS・Android のアプリ（Capacitor）の中か。画面のファイルはアプリに入っているので service worker は要らない（#1439）
+const native = !!window.Capacitor?.isNativePlatform?.();
 const say = message => el('notice').textContent = message;
 let vault, generation = 0, timer, pcTimer;
 let updates = [];
 function show(id) {
   say('');
-  for (const view of ['unlock', 'home', 'register', 'connect']) el(view).hidden = id !== view;
-  el('lock').hidden = id === 'unlock';
+  for (const view of ['signin', 'unlock', 'home', 'register', 'connect']) el(view).hidden = id !== view;
+  // アプリで端末の鍵を使うときは、ロックしても合言葉なしで開き直すだけなので出さない
+  el('lock').hidden = id === 'unlock' || id === 'signin' || (deviceAvailable() && hasDevice());
+  el('signout').hidden = !native;
+  el('who').textContent = account()?.name || account()?.email || '';
   el('register').reset();
   el('connect').reset();
   el('list').replaceChildren();
   el('pcs').replaceChildren();
   clearInterval(timer);
   clearInterval(pcTimer);
+  stopScan();
+  el('video').hidden = el('pc-video').hidden = true;
   generation++;
+  if (id === 'register' || id === 'connect') camera(id);
   if (id === 'home') {
     el('empty').hidden = vault.items.length + vault.pcs.length > 0;
     el('search').value = '';
-    el('bio-setup').hidden = !window.PublicKeyCredential;
+    // アプリの中ではパスキーの PRF が使えない（生体認証は OS の仕組みに置き換える。N2）
+    el('bio-setup').hidden = native || !window.PublicKeyCredential;
     el('bio-setup').textContent = vault.bio ? '生体認証で開くのをやめる' : '生体認証で開けるようにする';
     updates = vault.items.map(item => card(item, el('list')));
     filter();
@@ -206,16 +220,29 @@ function lock() {
   vault = null;
   el('home').inert = el('register').inert = el('connect').inert = false;
   pcViews.clear();
+  // アプリは echo のアカウントでサインインしてから使う（#1439）。ブラウザは戻り先（gnosis-echo://）を受け取れないので、合言葉だけで開く
+  if (native && !account()) return show('signin');
+  // アプリでは、端末の鍵（キーチェーン・Keystore）で合言葉なしで開く（#1439 の N2）。合言葉で作ってあった保管庫は、合言葉で一度開く
+  if (deviceAvailable() && (!saved() || hasDevice())) return openDevice();
   show('unlock');
   el('unlock').reset();
   const exists = !!saved();
   el('again').hidden = el('warning').hidden = exists;
-  el('intro').textContent = !exists ? 'この端末で始める' : hasBio() ? 'ロックを解除' : '合言葉でロックを解除';
+  el('intro').textContent = !exists ? 'この端末の合言葉を決める' : hasBio() ? 'ロックを解除' : '合言葉でロックを解除';
   el('enter').textContent = exists ? '開く' : '始める';
   el('bio').hidden = !hasBio();
   el('enter').classList.toggle('primary', !hasBio());
 }
 el('lock').onclick = lock;
+el('signin-go').onclick = async () => {
+  try { if (await signIn()) lock(); }
+  catch (e) { if (e?.code !== 'CANCELLED') say(e?.message || 'サインインの画面を開けませんでした。'); }
+};
+listen(async url => {
+  try { if (await finish(url)) lock(); }
+  catch (e) { say(e.message); }
+});
+el('signout').onclick = async () => { await signOut(); lock(); };
 // ほかの認証アプリと同じく、コードを貼りに別のアプリへ行って戻るくらいではロックしない。離れて 1 分でロックする（#1439 の B）
 const GRACE = 60000;
 let hiddenAt = 0, hiddenTimer;
@@ -223,6 +250,9 @@ window.addEventListener('pagehide', lock);
 // 開いている途中（合言葉・生体認証の待ち）に離れても同じく測る。開き終えたのが離れて 1 分を過ぎた後なら、開かずにロックする
 document.addEventListener('visibilitychange', () => {
   clearTimeout(hiddenTimer);
+  // 離れている間はカメラを止め、戻ったら読み直す
+  if (document.hidden) stopScan();
+  else for (const id of ['register', 'connect']) if (!el(id).hidden && !el(id).inert && !el(id === 'connect' ? 'pc-code' : 'secret').value) camera(id);
   if (document.hidden) {
     hiddenAt = Date.now();
     hiddenTimer = setTimeout(lock, GRACE);
@@ -234,10 +264,22 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('storage', lock);
 function opened(result) {
-  if (document.hidden && Date.now() - hiddenAt >= GRACE) return lock();
+  // 端末の鍵で開くときは、ロックしても開き直すだけなので測らない（隠れたまま開き直すと繰り返すため）
+  if (!hasDevice() && document.hidden && Date.now() - hiddenAt >= GRACE) return lock();
   vault = result;
   el('unlock').reset();
   show('home');
+}
+async function openDevice() {
+  show('unlock');
+  el('unlock').hidden = true;
+  const current = generation;
+  try {
+    const result = await openVaultDevice();
+    if (generation === current) opened(result);
+  } catch {
+    if (generation === current) say('この端末の鍵で開けません。アプリを入れ直した場合は、鍵を登録し直してください。');
+  }
 }
 el('bio').onclick = async () => {
   const current = generation;
@@ -259,6 +301,8 @@ el('unlock').onsubmit = async e => {
   try {
     const result = await openVault(password);
     if (generation !== current) return;
+    // アプリでは、次から合言葉なしで開けるよう端末の鍵でも包む
+    if (deviceAvailable() && !result.device) await result.enableDevice().catch(() => {});
     opened(result);
   } catch { say('開けません。合言葉と端末の保存設定を確認してください。'); }
   finally { el('enter').disabled = false; }
@@ -409,6 +453,31 @@ el('pair').onclick = () => {
   el('phone-name').value = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'スマホ';
 };
 el('connect-cancel').onclick = () => show('home');
+/** QR を読む画面で、開いたらすぐカメラを映して読む（#1439）。カメラが使えなければ写真・文字で */
+function camera(id) {
+  const current = generation;
+  const video = el(id === 'connect' ? 'pc-video' : 'video');
+  el('pc-photo').hidden = true;
+  if (document.hidden) return;
+  if (!navigator.mediaDevices?.getUserMedia) return el('pc-photo').hidden = false;
+  video.hidden = false;
+  scan(video, text => {
+    if (current !== generation) return;
+    if (id === 'register') {
+      try { fill(text); } catch { say('認証用の QR ではありません。'); return false; }
+      video.hidden = true;
+      return;
+    }
+    try { parseLink(text, SERVERS); } catch { say('PC の echo の 設定 → スマホ で出る QR を読んでください。'); return false; }
+    video.hidden = true;
+    el('pc-code').value = text;
+    el('connect').requestSubmit();
+  }).catch(() => {
+    if (current !== generation) return;
+    video.hidden = true;
+    el('pc-photo').hidden = false;
+  });
+}
 /** 写真の QR を読む。読めなければ throw */
 async function readQr(file) {
   const image = await createImageBitmap(file);
@@ -484,6 +553,7 @@ el('register').onsubmit = e => {
   } catch { say('設定キーが正しくありません。'); }
 };
 lock();
-Promise.resolve().then(() => navigator.serviceWorker.register('./sw.js')).then(() => navigator.serviceWorker.ready)
+if (native) el('offline').hidden = true;
+else Promise.resolve().then(() => navigator.serviceWorker.register('./sw.js')).then(() => navigator.serviceWorker.ready)
   .then(() => el('offline').textContent = 'オフラインで利用できます')
   .catch(() => el('offline').textContent = 'オフラインの準備に失敗しました');

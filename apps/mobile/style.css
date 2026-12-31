@@ -46,3 +46,7 @@ footer,#notice,#beta-note{text-align:center}
 .calls div button:not(.primary){width:auto;background:#eff5ff}
 .calls textarea,.calls input{font:inherit;font-size:16px;border:1px solid #bccbda;border-radius:12px;padding:11px;width:100%}
 .calls .primary{margin-top:0}
+#who{font-size:13px;font-weight:400;letter-spacing:0;margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#who + button{margin-left:0}
+#signin .primary{margin-top:24px}
+video.scan{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:#0b1a2b;margin:14px 0 4px}
