@@ -138,8 +138,12 @@ export function describeAiError(label: string, e: unknown, opts: { plan?: boolea
     case 'subscription_sharing_usage_unavailable':
     case 'subscription_sharing_user_unavailable':
       return new AiError(t('{where}: ChatGPT プランの利用状況を確かめられませんでした。少し待ってから試してください', { where }), true);
-    case 'subscription_sharing_unsupported_capability':
-      return new AiError(t('{where}: ChatGPT プランでは使えない機能が依頼に入っています（{raw}）', { where, raw }), false);
+    case 'subscription_sharing_unsupported_capability': {
+      // どの項目が使えないかは param に入る（文に名前が無いことがあるので添える）
+      const param = (e as { param?: unknown })?.param;
+      const what = typeof param === 'string' && param && !raw.includes(param) ? `${raw}: ${param}` : raw;
+      return new AiError(t('{where}: ChatGPT プランでは使えない機能が依頼に入っています（{raw}）', { where, raw: what }), false);
+    }
     case 'subscription_sharing_invalid_user':
       return new AiError(t('{where}: ChatGPT のログインを確かめられませんでした。設定 → 接続 でログインし直してください', { where }), false);
   }
