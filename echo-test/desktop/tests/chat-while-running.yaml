@@ -1,0 +1,134 @@
+id: chat-while-running
+title: テストの実行中でも、会話の AI に頼めば返事が来る
+purpose: テストが動いている間に会話へ送っても断られず、AI が返事をする。その間もテストは止まらない（#1734）
+features:
+  - 会話
+  - テストの実行
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-small
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+  - id: run
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: 手を待つテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 手動の操作を待つ
+      - action: click
+        describe: 手を待つテストを実行する
+        role: button
+        name: 実行
+        exact: true
+  - id: waiting
+    after:
+      - run
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: 待っている案内が出ている
+          timeoutMs: 120000
+          text: 画面を確かめてから続けてください
+      causedBy: run
+  - id: ask
+    after:
+      - waiting
+    steps:
+      - action: fill
+        describe: 返事に時間がかかる頼みを書く
+        selector: textarea.chat-text
+        value: 書き足しの試験をしてください
+      - action: press
+        describe: 送る
+        selector: textarea.chat-text
+        key: Enter
+  - id: answered
+    after:
+      - ask
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: AI が返事をする
+          timeoutMs: 30000
+          text: 最初の返事です
+      causedBy: ask
+  - id: still
+    after:
+      - answered
+    check:
+      confirms: テストの実行
+      steps:
+        - action: expectVisible
+          describe: テストはまだ動いていて、手を待っている
+          text: 画面を確かめてから続けてください
+      causedBy: run

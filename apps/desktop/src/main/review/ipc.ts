@@ -49,9 +49,11 @@ export function registerReviewIpc(deps: {
   /**
    * read / act はタブの id を指す（人が別のタブを見ていても、PR の確認のタブだけを読む・操作する #733）。
    * hold = 触る直前の本物の部品を見て、いま起こさない理由を返す（起こしてよければ null）。
-   * busy = 確認のほかの AI・テストが動いている（確認が流したテストは含まない）
+   * busy = 確認のほかの AI・テストが動いている（確認が流したテストは含まない）。
+   * chatting = 会話の AI が考えている（新しい確認は始めるのを待つ。動いている・始めかけた確認は止めない #1734）
    */
   automatic: Pick<AutoDeps, 'context' | 'busy' | 'tests' | 'testResults' | 'cancelTests'> & {
+    chatting: () => boolean;
     endPage: (tabId?: string) => void;
     read: (tabId: string) => ReturnType<AutoDeps['read']>;
     act: (step: Parameters<AutoDeps['act']>[0], stopped: () => boolean, tabId: string, hold: (target: ActionTarget | null) => string | null) => Promise<PageActResult>;
@@ -82,7 +84,7 @@ export function registerReviewIpc(deps: {
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
   changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void; quitting: () => boolean };
-}): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow; phone: PhoneReview } {
+}): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; holdsTab: (tabId: string) => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow; phone: PhoneReview } {
   const handle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
     if (!deps.authorized(event)) throw new Error(t('この画面からレビューを操作できません'));
     // ブラウザを使うものは、AI の確認の間は断る。記録を書くだけのものは、AI がいま書いている確認だけを断る（確認が続く日でも、終わった分は人が見られる #1701）
@@ -354,6 +356,8 @@ export function registerReviewIpc(deps: {
   const automatic = {
     get busy() { return lanes.some((x) => x.review.busy); },
     owns: (id: string) => lanes.some((x) => x.review.owns(id)),
+    /** 動いている確認が使っているタブか（ほかの AI の操作を断るのはこのタブだけ） */
+    holdsTab: (tab: string) => lanes.some((x) => x.review.busy && (x.tab === tab || x.seat.active?.tab === tab)),
     /** key = 確認の id・縛ったタブの id・始めている最中の PR の URL。無ければ全部止める */
     stop: (key?: string, reason?: string) => {
       for (const x of lanes) if (key === undefined || x.review.owns(key) || (x.review.busy && (x.tab === key || x.starting === key))) x.review.stop(reason);
@@ -374,7 +378,7 @@ export function registerReviewIpc(deps: {
   };
   // 上限まで動いている間に頼まれた確認は断らずに並べ、空いたら始める（#1559 #1701）。確かめるタブは頼まれたときのもの。
   // 確認が既存のテストを流している間は、新しいタブを開かない（テストの画面の前後に割り込まない）
-  const turns = new ReviewTurns(() => deps.automatic.busy() || lanes.some((x) => x.review.testing), REVIEW_LANES, () => lanes.filter((x) => x.review.busy).length);
+  const turns = new ReviewTurns(() => deps.automatic.busy() || deps.automatic.chatting() || lanes.some((x) => x.review.testing), REVIEW_LANES, () => lanes.filter((x) => x.review.busy).length);
   const visibleTab = () => deps.state().tabs.find((x) => x.active)?.id;
   const sameTarget = () => {
     const root = deps.root(), epoch = deps.epoch();
@@ -618,5 +622,5 @@ export function registerReviewIpc(deps: {
         active.history.push({ action: step.action, describe: step.describe.slice(0, 4000) });
       }
     }
-  }, { busy: () => automatic.busy, stop: () => automatic.stop(), guide: guides.external.bind(guides), changes, phone });
+  }, { busy: () => automatic.busy, holdsTab: automatic.holdsTab, stop: () => automatic.stop(), guide: guides.external.bind(guides), changes, phone });
 }
