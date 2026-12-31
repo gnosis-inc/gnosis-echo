@@ -148,7 +148,7 @@ test('認証で失敗したら取得を休み、開いたら解く', async (t) =
   assert.equal(fetches, 2);
 });
 
-test('開いたとき: きっかけが on なら古い順に確かめ、別のテスト先に替わったら残りは次に回す。一覧を見ると件数から外れる', async (t) => {
+test('開いたとき: 自動で確かめる設定が入なら古い順に確かめ、別のテスト先に替わったら残りは次に回す。一覧を見ると件数から外れる', async (t) => {
   const r = setup(t), watch = r.make();
   await watch.check();
   for (const name of ['one', 'two', 'three']) r.commit(r.other, name);
@@ -174,16 +174,16 @@ test('開いたとき: きっかけが on なら古い順に確かめ、別の�
     root: () => r.mine, epoch: () => epoch, baseUrl: () => '', fetch: (ref: string, root: string) => readCommitReview(root, ref.replace('echo-change:', '')),
     openTab: async () => 't', showTab: () => false, activeTab: () => null, activateTab: () => {}, lookTab: async () => {},
     autoStart: async (url: string) => { started.push(url); if (started.length === 2) epoch++; return { id: `00000000-0000-4000-8000-00000000000${started.length}`, targets: [], unmapped: [] } as unknown as ReviewRun; },
-    auto: () => auto, setAuto: () => {}, owns: () => false, busy: () => false, stop: () => {}, readRun: () => null, changed: () => {},
+    auto: () => ({ merge: auto, commit: auto }), setAuto: () => {}, owns: () => false, busy: () => false, stop: () => {}, readRun: () => null, changed: () => {},
   } satisfies ChangeFlowDeps;
   const flow = new ChangeFlow(deps);
   await flow.opened(r.mine);
   assert.equal(started.join(), '');
   auto = true;
   // on なら、一覧を見ても確かめる番は残る
-  assert.equal(seeAway(r.mine, true), true);
+  assert.equal(seeAway(r.mine, () => true), true);
   assert.equal(awayCount(r.mine), 0);
-  assert.equal(seeAway(r.mine, true), false);
+  assert.equal(seeAway(r.mine, () => true), false);
   await flow.opened(r.mine);
   assert.equal(started.length, 2);
   assert.equal(listChanges(r.mine).filter((c) => c.away).length, 1);

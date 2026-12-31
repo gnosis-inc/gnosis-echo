@@ -40,7 +40,7 @@ Use **Network Speed** in the bar under the browser frame to simulate a slow conn
 
 ## Run at set times
 
-In **Settings → Triggers**, add a **Time** trigger and choose a repeat pattern (daily, weekdays, selected days of the week, every few hours) and a time to run all tests, selected tests, or tests with a tag.
+In **Settings → Auto-Check**, add a scheduled run and choose a repeat pattern (daily, weekdays, selected days of the week, every few hours) and a time to run all tests, selected tests, or tests with a tag.
 
 - When you choose a tag, the matching tests are listed; only the checked ones run. Tests that start matching later (pulled in, or re-tagged) are **held** and do not run until you press "Include" on the row.
 - If no test matches the tag, the run does not start and the row shows the reason in red.
@@ -49,10 +49,18 @@ In **Settings → Triggers**, add a **Time** trigger and choose a repeat pattern
 - While a run is in progress, the PC won't go to sleep from being idle (closing the lid or sleeping it manually still works). While a run is stopped waiting for a person, this hold is released.
 - If another run is in progress, it runs after that one finishes.
 - Since no one is assumed to be present, it doesn't ask you to log in. Tests for accounts without a saved login state are skipped, and tests whose login has expired fail. A test that stops at a manual step (needs action) fails instead of waiting.
-- Each time trigger row shows what actually happened on its last run. For example, "The 3:00 run, at 9:10" means it ran late (after sleep, for instance), "Once at 9:10 for the 3 runs since 3:00" means the backlog was run once, "No runnable tests" is why it could not start, and next to that are the passed and failed counts.
-- The settings apply to this PC only. Runs appear as **Time Trigger** in the run history.
-- Add a **Local Commit** trigger in the same **Triggers** settings to start an AI check of each commit in the background (without it, a row is only added under **Changes** in the left panel).
+- Each scheduled run row shows what actually happened on its last run. For example, "The 3:00 run, at 9:10" means it ran late (after sleep, for instance), "Once at 9:10 for the 3 runs since 3:00" means the backlog was run once, "No runnable tests" is why it could not start, and next to that are the passed and failed counts.
+- The settings apply to this PC only. Runs appear as **Scheduled Run** in the run history.
 - To run at set times while the PC is closed, wait for server-side runs (coming later).
+
+## Let AI check your changes
+
+Under **Check Changes with AI** in **Settings → Auto-Check**, choose when an AI check starts on its own. Both are off at first.
+
+- **When a PR / MR Is Merged**: checks each PR / MR merged into the branch shown on the right.
+- **When You Commit Locally**: checks each commit you make on this PC.
+
+Checks start in the background and the results appear under **Changes** in the left panel. When both are off, a row is only added there.
 
 ## View results
 

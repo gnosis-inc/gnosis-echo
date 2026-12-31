@@ -190,7 +190,7 @@ const api = {
   changeRemove: (id: string): Promise<void> => ipcRenderer.invoke('change:remove', id),
   /** デグレの疑いを Issue か PR / MR のコメントにする（#1497）。shots は写しを添える画面（確認の target id） */
   changeReport: (id: string, input: { to: 'issue' | 'comment'; title: string; body: string; shots: string[] }): Promise<{ created: boolean; url?: string; opened?: boolean; copied?: boolean; reason?: string; masked: number }> => ipcRenderer.invoke('change:report', id, input),
-  changeAuto: (on?: boolean): Promise<{ auto: boolean }> => ipcRenderer.invoke('change:auto', on),
+  changeAuto: (on?: boolean, kind?: 'merge' | 'commit'): Promise<{ auto: boolean; merge: boolean; commit: boolean }> => ipcRenderer.invoke('change:auto', on, kind),
   onChangeChanged: (cb: () => void): (() => void) => {
     const listener = () => cb();
     ipcRenderer.on('change:changed', listener);
@@ -558,10 +558,10 @@ const api = {
   /** 共通のログインのサイト（どのブラウザでも同じログインを使う） */
   carrySites: (): Promise<string[]> => ipcRenderer.invoke('settings:carrySites'),
   setCarrySites: (sites: string[]): Promise<string[]> => ipcRenderer.invoke('settings:setCarrySites', sites),
-  /** アプリ内の時刻のきっかけ（開いているプロジェクトの分） */
+  /** アプリ内の定期実行（開いているプロジェクトの分） */
   schedules: () => ipcRenderer.invoke('schedules:list') as Promise<ScheduleView[]>,
   saveSchedule: (input: ScheduleInput) => ipcRenderer.invoke('schedules:save', input) as Promise<ScheduleView[]>,
-  /** 保留のテストを時刻のきっかけに入れる（人が画面で確かめてから） */
+  /** 保留のテストを定期実行に入れる（人が画面で確かめてから） */
   acceptScheduleTests: (id: string, testIds: string[]) => ipcRenderer.invoke('schedules:accept', id, testIds) as Promise<ScheduleView[]>,
   removeSchedule: (id: string) => ipcRenderer.invoke('schedules:remove', id) as Promise<ScheduleView[]>,
   // 会話（AI と話しながら確認項目を作る）。状態は onChatUpdate で届く写し（ChatView）

@@ -38,7 +38,7 @@ for (const graph of [false, true]) for (const reason of [undefined, 'unattended'
     const result = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(result.status, 'failed');
     const text = JSON.stringify(result);
-    const want = { unattended: /時刻のきっかけでは人の操作が必要な手順を実行できません/, background: /裏の実行では人の操作が必要な手順を実行できません/ };
+    const want = { unattended: /定期実行では人の操作が必要な手順を実行できません/, background: /裏の実行では人の操作が必要な手順を実行できません/ };
     assert.match(text, reason ? want[reason] : /人が中止しました/);
     if (reason) assert.ok(!text.includes('人が中止しました'));
   });

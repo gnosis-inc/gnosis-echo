@@ -25,7 +25,7 @@ export function tagRule(): string {
 
 /**
  * テストに書いてあるタグを整える: 小文字にそろえ、重複は 1 つにし、形に合わないものと上限を超えた分は落として
- * issues に理由を出す。タグの書き間違いでそのテストが --all や時刻のきっかけから外れないよう、planGraph は issues を
+ * issues に理由を出す。タグの書き間違いでそのテストが --all や定期実行から外れないよう、planGraph は issues を
  * 注意（warnings）にする（走らせられる。test add / check / list / show が注意として出す）
  */
 export function normalizeTags(raw: readonly unknown[] | undefined): { tags: string[]; issues: string[] } {

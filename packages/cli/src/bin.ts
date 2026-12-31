@@ -2759,12 +2759,12 @@ async function cmdFiles(project: Project, positional: string[], flags: Record<st
   for (const f of got) out(`  ${f.rel}  ${f.bytes} B  ${f.mtime}`);
 }
 
-// ---- app（動いているアプリに頼む: 実行・探検・切り替え・時刻のきっかけ） ----
+// ---- app（動いているアプリに頼む: 実行・探検・切り替え・定期実行） ----
 
 /** 1 行 1 件: id・on/off・cron・どれで選んだか（tag:… / test:… / テスト全部）と件数・保留・エラーか次回 */
 const schedulesOut = (list: ControlSchedule[]) =>
   list.length === 0
-    ? t('時刻のきっかけはありません')
+    ? t('定期実行はありません')
     : list
         .map((x) => {
           const by = x.by === 'tags' ? `tag:${(x.tags ?? []).join(',')}` : (x.by === 'tests' || x.tests?.length) ? `test:${(x.tests ?? []).join(',')}` : t('テスト全部');
@@ -3063,7 +3063,7 @@ async function cmdApp(positional: string[], flags: Record<string, string | true>
     if (tests.length && tags.length) fail(t('テストの id とタグは同時に指定できません。どちらか一方にしてください'));
     if (tags.length) {
       const support = await askApp(appInfo, { op: 'schedules' });
-      if (support.op !== 'schedules' || !support.tagSelection) fail(t('このアプリはタグで選ぶ時刻のきっかけに対応していません。アプリを更新してください'));
+      if (support.op !== 'schedules' || !support.tagSelection) fail(t('このアプリはタグで選ぶ定期実行に対応していません。アプリを更新してください'));
     }
     req = { op: 'schedules', save: { cron, enabled: true, ...(tests.length ? { tests } : {}), ...(tags.length ? { tags } : {}) } };
   } else if (action === 'on' || action === 'off' || action === 'rm') {
@@ -3073,7 +3073,7 @@ async function cmdApp(positional: string[], flags: Record<string, string | true>
     else {
       const cur = await askApp(appInfo, { op: 'schedules' });
       const hit = cur.op === 'schedules' ? cur.schedules.find((x) => x.id === id) : undefined;
-      if (!hit) fail(t('時刻のきっかけ「{id}」はありません（app schedule で id を確かめる）', { id }));
+      if (!hit) fail(t('定期実行「{id}」はありません（app schedule で id を確かめる）', { id }));
       // 入/切だけを送る（対象や保留の状態は触らない）
       req = { op: 'schedules', save: { id, enabled: action === 'on', ...(cur.op !== 'schedules' || !cur.tagSelection ? { cron: hit.cron, ...(hit.tests ? { tests: hit.tests } : {}) } : {}) } };
     }
@@ -3083,7 +3083,7 @@ async function cmdApp(positional: string[], flags: Record<string, string | true>
   if (asJson) return json({ schedules: r.schedules });
   out(schedulesOut(r.schedules));
   // タグで足したものは、人がアプリの画面で確かめて入れるまで走らない
-  if (action === 'add' && req.save?.tags?.length) out(t('タグで足した時刻のきっかけは、合うテストが全部「保留」から始まります。アプリの「設定 → きっかけ」で確かめて入れるまで走りません'));
+  if (action === 'add' && req.save?.tags?.length) out(t('タグで足した定期実行は、合うテストが全部「保留」から始まります。アプリの「設定 → 自動で確かめる」で確かめて入れるまで走りません'));
 }
 
 /**
@@ -3686,7 +3686,7 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
       const r = installHook(file);
       if (asJson) return json({ file: r.file, added: r.added, command: HOOK_COMMAND });
       out(r.added ? t('Claude Code の hook を {file} に足しました。コミットの後に gnosis-echo changes start --auto が呼ばれます', { file: r.file }) : t('Claude Code の hook は {file} に入っています', { file: r.file }));
-      return out(t('AI を流すには、echo の設定「きっかけ」に「手元のコミット」を足す（gnosis-echo changes auto on）。無ければ変更の行を足すだけ'));
+      return out(t('AI を流すには、echo の設定「自動で確かめる」で「手元でコミットしたとき」を入れる（gnosis-echo changes auto on commit）。切なら変更の行を足すだけ'));
     }
     if (action === 'rm') {
       const r = removeHook(file);
@@ -3753,13 +3753,22 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
   let req: ControlAsk = { op: 'change-list', ...(old ? { old } : {}) };
   if (sub === 'auto') {
     const want = positional[1];
-    if (want !== undefined && want !== 'on' && want !== 'off') fail(t('changes auto [on|off]'));
-    req = { op: 'change-auto', ...(want ? { on: want === 'on' } : {}) };
+    const when = positional[2];
+    if ((want !== undefined && want !== 'on' && want !== 'off') || (when !== undefined && when !== 'merge' && when !== 'commit')) fail(t('changes auto [on|off] [merge|commit]'));
+    // 片方だけ変えられない前のアプリに頼むと、両方が変わってしまう。先に確かめる
+    if (when) {
+      const now = await askApp(appInfo, { op: 'change-auto' });
+      if (now.op !== 'changes' || !now.autos) fail(t('このアプリは取り込みとコミットを分けて変えられません。アプリを更新してください'));
+    }
+    req = { op: 'change-auto', ...(want ? { on: want === 'on' } : {}), ...(when ? { when } : {}) };
   }
   const r = await askApp(appInfo, req);
   if (r.op !== 'changes') return;
-  if (asJson) return json({ auto: r.auto, changes: r.changes });
-  out(r.auto ? t('きっかけ「手元のコミット」: on') : t('きっかけ「手元のコミット」: off'));
+  if (asJson) return json({ auto: r.auto, ...(r.autos ? { autos: r.autos } : {}), changes: r.changes });
+  const word = (on: boolean) => (on ? 'on' : 'off');
+  out(r.autos
+    ? t('自動で確かめる: 取り込み（merge）{merge}・コミット（commit）{commit}', { merge: word(r.autos.merge), commit: word(r.autos.commit) })
+    : t('自動で確かめる: {state}', { state: word(r.auto) }));
   if (r.changes.length === 0) return out(t('変更はありません（changes start で今のコミットを流す）'));
   for (const c of r.changes) out(changeOut(c));
 }

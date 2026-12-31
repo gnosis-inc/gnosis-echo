@@ -51,7 +51,7 @@ export type AppControlInfo = {
  * bookmarks = お気に入りとフォルダの並び（change があれば当ててから。add で url が無ければ見えているタブ）、diagnose = 失敗した実行をアプリの AI に判定させる（修正案は人が画面で当てる）、judge-check = CLI の実行の expectAi をアプリの AI に判断させる、task-turn = CLI の実行のタスクの節の次の手をアプリの AI に聞く、
  * app = アプリの様子（実行・人の手待ち・探検）、run = アプリで実行を始める（all = テスト全部、set = ids のテスト、
  * one = 遷移図の操作 1 件。tags があれば、そのタグを全部持つテストを選んで流し ids は見ない。0 件は断る。記録の trigger は cli）、run-continue / run-input / run-cancel = 人の手待ちに続行・値を渡す・中止、
- * explore / explore-cancel = 探検、open-project = 画面ごと切り替える、schedules = 時刻のきっかけ（save / remove があれば書いてから一覧）、
+ * explore / explore-cancel = 探検、open-project = 画面ごと切り替える、schedules = 定期実行（save / remove があれば書いてから一覧）、
  * telemetry = 利用状況の送信への同意（optedIn があれば本人の答えを書いてから今の状態。crashReports はクラッシュの要約を送るか）、
  * login = 見えている共通のセッションのタブに、そのサイトの保存したログインを入れる（人が枠の上の「ログインする」を
  * 押すのと同じ。値はアプリの中だけで使い、頼んだ側には渡さない）、
@@ -162,7 +162,7 @@ export type ControlAsk =
   | { op: 'explore-cancel' }
   | { op: 'open-project'; dir: string }
   /**
-   * 時刻のきっかけ。save の tests（id）と tags はどちらか一方（空ならぜんぶ）。無い項目は今の値のまま（on/off は enabled だけ送る）。
+   * 定期実行。save の tests（id）と tags はどちらか一方（空ならぜんぶ）。無い項目は今の値のまま（on/off は enabled だけ送る）。
    * タグで足したものは全部「保留」から始まり、人がアプリの画面で確かめて入れるまで走らない（入れる口はここに無い）
    */
   | { op: 'schedules'; save?: { id?: string; cron?: string; tests?: string[]; tags?: string[]; enabled?: boolean }; remove?: string }
@@ -232,14 +232,15 @@ export type ControlAsk =
   /**
    * 変更の流れ（開発中の自動起動。CLI の checks）。change-start = コミット（ref。省けば HEAD）か PR / MR の URL を変更にして AI を流し始める。
    * dir はその worktree のテスト先のフォルダ。いま開いているテスト先と違えば、switch のときだけ切り替えて始め、auto なら何もしない。
-   * auto = hook からの呼び出し（流すのはきっかけ「手元のコミット」が on のときだけ。off なら行を足すだけ。すぐ返す）
+   * auto = hook からの呼び出し（流すのは設定「自動で確かめる」が入のときだけ。切なら行を足すだけ。すぐ返す）
    */
   | { op: 'change-start'; dir?: string; ref?: string; auto?: boolean; switch?: boolean }
   | { op: 'change-list'; old?: number }
   | { op: 'change-stop'; id: string }
   | { op: 'change-takeover'; id: string }
   | { op: 'change-remove'; id: string }
-  | { op: 'change-auto'; on?: boolean }
+  /** 設定「自動で確かめる」の AI の確認。when = merge（PR / MR が取り込まれたとき）か commit（手元でコミットしたとき）。省けば両方 */
+  | { op: 'change-auto'; on?: boolean; when?: 'merge' | 'commit' }
   /** 変わった画面と「見た」の印。screen を渡せば on（既定 true）でその画面を見た・外す（画面の「見た」と同じ保存処理）。省けば読むだけ */
   | { op: 'change-seen'; id: string; screen?: string; on?: boolean }
   /** 左の欄の「変更の流れ」（リリース候補と変更ごとの確かめの状態）。select で候補（比較範囲の id）を選ぶ・null で外す。省けば読むだけ */
@@ -487,9 +488,9 @@ export type ControlRunSummary = {
 /** 準備の様子（app prepare の答え）。log は出力の終わりの数行（手元の場所は ~ に伏せてある）、error は最後に失敗した理由 */
 export type ControlPrepareState = { canPrepare: boolean; preparing: boolean; appOpen: boolean; log: string[]; error: string | null };
 /**
- * 時刻のきっかけ（開いているプロジェクトの分。next = 次に走る時刻）。by = どれで選んだか（all / tests / tags）、count = いま走る件数、
+ * 定期実行（開いているプロジェクトの分。next = 次に走る時刻）。by = どれで選んだか（all / tests / tags）、count = いま走る件数、
  * held = タグに合うが人がまだ画面で確かめていないテスト（走らない）、login = 対象が使うのにログインを保存していないアカウント
- * （時刻のきっかけでは頼めず、そのテストを飛ばす）、error = 書き方の誤り・いま走らせられない理由（0 件・全部保留）
+ * （定期実行では頼めず、そのテストを飛ばす）、error = 書き方の誤り・いま走らせられない理由（0 件・全部保留）
  */
 export type ControlSchedule = {
   id: string;
@@ -580,7 +581,8 @@ export type ControlReply =
   | { ok: true; op: 'task'; task: ControlTask }
   /** change = 変更（auto で別のブランチ・何もしなかったときは null と skipped）、started = いま流し始めたか */
   | { ok: true; op: 'change'; change: ControlChange | null; started: boolean; skipped?: string }
-  | { ok: true; op: 'changes'; auto: boolean; changes: ControlChange[] }
+  /** autos = 合図ごとの入・切（auto はどちらかが入）。片方だけ変えられない前のアプリは返さない */
+  | { ok: true; op: 'changes'; auto: boolean; autos?: { merge: boolean; commit: boolean }; changes: ControlChange[] }
   | { ok: true; op: 'change-screens'; change: ControlChange; screens: ControlChangeScreen[] }
   | { ok: true; op: 'review-flow'; flow: ReleaseFlow }
   | { ok: false; error: string };

@@ -40,7 +40,7 @@ import type { Vault, VaultAction, VaultStatus } from "./vault.ts";
  */
 
 /**
- * 共有する設定（settings.json の鍵）。PC ごとの事情（ウィンドウ・保存の上限・時刻のきっかけ・この PC の名前など）は入れない。
+ * 共有する設定（settings.json の鍵）。PC ごとの事情（ウィンドウ・保存の上限・定期実行・この PC の名前など）は入れない。
  * name（あなたの名前）だけは手元の置き場が identity.json（CLI と共有）で、main が読み書きを振り分ける
  */
 export const SYNCED_SETTINGS = [

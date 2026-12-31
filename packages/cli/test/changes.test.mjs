@@ -59,14 +59,16 @@ test('changes start --auto: テスト先が近くに無い・アプリが動い�
 test('changes start はテスト先のフォルダと参照を渡し、アプリの答えを出す。--auto は hook 向けに静かに頼む', async () => {
   const p = project('repo-a');
   const seen = [];
+  // 取り込みとコミットを分けられない前のアプリのふり
+  let old = false;
   const { close } = await core.serveControl({
     app: 'gnosis-echo-test',
     handle: async (req) => {
       seen.push(req);
       if (req.op === 'status') return { ok: true, op: 'status', app: 'gnosis-echo-test', projectRoot: p.dir, projectName: 'app', browserOpen: false, url: null, title: null };
       if (req.op === 'change-start') return { ok: true, op: 'change', change: CHANGE, started: !req.auto, ...(req.auto ? { skipped: 'この変更はもう確かめ始めています' } : {}) };
-      if (req.op === 'change-list') return { ok: true, op: 'changes', auto: false, changes: [CHANGE] };
-      if (req.op === 'change-auto') return { ok: true, op: 'changes', auto: req.on === true, changes: [] };
+      if (req.op === 'change-list') return { ok: true, op: 'changes', auto: false, autos: { merge: false, commit: false }, changes: [CHANGE] };
+      if (req.op === 'change-auto') return { ok: true, op: 'changes', auto: req.on === true, ...(old ? {} : { autos: { merge: req.on === true, commit: req.on === true && !req.when } }), changes: [] };
       if (req.op === 'change-stop' || req.op === 'change-takeover') return { ok: true, op: 'change', change: { ...CHANGE, state: 'stopped', message: '自動確認を停止しました' }, started: false };
       if (req.op === 'change-remove') return { ok: true, op: 'done' };
       if (req.op === 'change-seen') return { ok: true, op: 'change-screens', change: { ...CHANGE, seen: req.screen && req.on !== false ? [req.screen] : [] }, screens: [{ id: 'bulk', name: '一括編集', path: '/members/bulk', seen: Boolean(req.screen && req.on !== false) }] };
@@ -99,11 +101,22 @@ test('changes start はテスト先のフォルダと参照を渡し、アプリ
     assert.equal(seen.find((x) => x.op === 'change-start').auto, true);
 
     const list = await cli(['changes', 'list'], p.dir);
-    assert.match(list.out, /きっかけ「手元のコミット」: off/);
+    assert.match(list.out, /自動で確かめる: 取り込み（merge）off・コミット（commit）off/);
     assert.match(list.out, /AI が確認中: 設定/);
     const on = await cli(['changes', 'auto', 'on', '--json'], p.dir);
     assert.equal(JSON.parse(on.out).auto, true);
     assert.equal(seen.find((x) => x.op === 'change-auto').on, true);
+    const merge = await cli(['changes', 'auto', 'on', 'merge', '--json'], p.dir);
+    assert.deepEqual(JSON.parse(merge.out).autos, { merge: true, commit: false });
+    assert.equal(seen.findLast((x) => x.op === 'change-auto').when, 'merge');
+    // 前のアプリに片方だけ頼むと両方が変わるので、頼まずに断る
+    old = true;
+    seen.length = 0;
+    const older = await cli(['changes', 'auto', 'on', 'merge'], p.dir);
+    assert.notEqual(older.code, 0);
+    assert.ok(seen.every((x) => x.on === undefined));
+    old = false;
+    assert.equal((await cli(['changes', 'auto', 'on', 'push'], p.dir)).code, 2);
     const badAuto = await cli(['changes', 'auto', 'maybe'], p.dir);
     assert.equal(badAuto.code, 2);
     const stop = await cli(['changes', 'stop', CHANGE.id], p.dir);

@@ -73,7 +73,7 @@ export type ControllerEvent =
       newlyFailed: string[];
     };
 
-/** 人がいない前提で走らせる理由（schedule = 時刻のきっかけ、background = 開いていないテスト先を裏で） */
+/** 人がいない前提で走らせる理由（schedule = 定期実行、background = 開いていないテスト先を裏で） */
 export type Unattended = 'schedule' | 'background';
 
 /** 端末ごとに走らせた 1 件の名前（PC はテストの名前のまま） */
@@ -460,10 +460,10 @@ export class RunController {
   }
 
   /**
-   * @param opts.trigger 実行のきっかけ（記録に残す）。schedule（アプリ内の時刻のきっかけ）は人がいない前提なので、
+   * @param opts.trigger 実行のきっかけ（記録に残す）。schedule（アプリ内の定期実行）は人がいない前提なので、
    *   ログインを頼まない（保存が無ければ飛ばし、ログイン画面で止まればそのまま失敗にする）
    * @param opts.label 記録に残す名前（タグで回したときのタグ名など）
-   * @param opts.unattended 人がいない前提で走らせる理由。schedule（既定は trigger が schedule のとき）= 時刻のきっかけ、
+   * @param opts.unattended 人がいない前提で走らせる理由。schedule（既定は trigger が schedule のとき）= 定期実行、
    *   background = 画面で開いていないテスト先を CLI が裏で走らせる（#1196）。どちらもログインを頼まず、人の操作を待たない
    * @param opts.ownBrowser echo のタブを借りず、ランナー自前の見えないブラウザで走らせる（裏の実行）
    * @param opts.onStarted 始まった（queue:start を出した）ときに runId を渡す。準備を待ってから始まるので、
@@ -547,7 +547,7 @@ export class RunController {
           const names = t('「{names}」', { names: (who.length ? who : [c.account.label]).join(t('」「')) });
           const reason =
             unattended === 'schedule'
-              ? t('時刻のきっかけなので、{names}のログインを頼まずに飛ばしました', { names })
+              ? t('定期実行なので、{names}のログインを頼まずに飛ばしました', { names })
               : unattended === 'background'
                 ? t('裏の実行なので、{names}のログインを頼まずに飛ばしました。テスト先をアプリで開いてログインしてから、もう一度頼んでください', { names })
                 : t('{names}としてログインしなかったため実行しませんでした', { names });
@@ -726,7 +726,7 @@ export class RunController {
   /**
    * @param askLogin ログイン画面で止まったら知らせてもらう。その場合 run:end は流さずに
    *   heldEnd として返す（ログインしてやり直すなら、この失敗は無かったことになる）。
-   * @param unattended 人がいない（時刻のきっかけ・裏の実行）。awaitUser で止まったら待たずに、そのテストを理由つきで失敗にする
+   * @param unattended 人がいない（定期実行・裏の実行）。awaitUser で止まったら待たずに、そのテストを理由つきで失敗にする
    *   （夜中に待ち続けて次の回まで塞がないように。awaitUserInput は自分の時間切れで失敗する）
    */
   private runOne(
@@ -872,7 +872,7 @@ export class RunController {
               const why =
                 unattended === 'background'
                   ? t('裏の実行なので、人の手を待たずにこのテストを失敗にします: {message}', { message: event.message })
-                  : t('時刻のきっかけなので、人の手を待たずにこのテストを失敗にします: {message}', { message: event.message });
+                  : t('定期実行なので、人の手を待たずにこのテストを失敗にします: {message}', { message: event.message });
               this.emit({ type: 'log', message: `${c.caseId}: ${why}` });
               child.stdin?.write(encodeLine({ type: 'run:cancel', reason: unattended === 'background' ? 'background' : 'unattended' }));
               return;

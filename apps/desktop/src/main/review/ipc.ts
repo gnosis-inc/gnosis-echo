@@ -10,7 +10,7 @@ import { mayChangeData } from './action-policy.ts';
 import { DataGate } from './data-gate.ts';
 import type { ActionTarget } from '../browser/page-driver.ts';
 import type { PageActResult } from '../browser/page-steps.ts';
-import { continuesCommit } from './commit-source.ts';
+import { commitsBetween, continuesCommit } from './commit-source.ts';
 import type { ImpactContext } from './impact.ts';
 import { ChangeHighlights } from './highlights.ts';
 import { decideRelated, relatedRows, screensFromImpact, screensFromRun, type RelatedSource } from './related.ts';
@@ -29,7 +29,7 @@ import { ApprovalBoard } from './approval-board.ts';
 import type { Approval } from './approvals.ts';
 import { ChangeFlow, type ChangeFlowDeps } from './change-flow.ts';
 import { seeAway } from './away-watch.ts';
-import type { ChangeTrigger } from './changes.ts';
+import type { ChangeAuto, ChangeAutoKind, ChangeTrigger } from './changes.ts';
 import { readReviewChecklist, recordReviewCheck, saveReviewChecklist, suggestReviewChecks } from './checklist.ts';
 import { pendingVerdicts, type PastShots, type PendingVerdict } from './phone-verdict.ts';
 import { git, listRangeRefs, readReviewRange as readRangeFromGit } from './range.ts';
@@ -83,7 +83,7 @@ export function registerReviewIpc(deps: {
   flowChanged: () => void;
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
-  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => boolean; setAuto: (on: boolean) => void; quitting: () => boolean };
+  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => ChangeAuto; setAuto: (on: boolean, kind?: ChangeAutoKind) => void; quitting: () => boolean };
 }): ((step: Step, state: BrowserState, tabId?: string) => void) & { busy: () => boolean; holdsTab: (tabId: string) => boolean; stop: () => void; guide: ReviewGuides['external']; changes: ChangeFlow; phone: PhoneReview } {
   const handle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
     if (!deps.authorized(event)) throw new Error(t('この画面からレビューを操作できません'));
@@ -398,7 +398,7 @@ export function registerReviewIpc(deps: {
     tabIds: () => deps.state().tabs.map((x) => x.id), beginAutoTab: deps.changes.beginAutoTab, endAutoTab: deps.changes.endAutoTab,
     activeTab: () => deps.state().tabs.find((x) => x.active)?.id ?? null,
     autoStart: (url, tabId, source) => autoStart(url, undefined, true, tabId, source), autoResume,
-    auto: deps.changes.auto, setAuto: deps.changes.setAuto,
+    auto: deps.changes.auto, setAuto: deps.changes.setAuto, between: commitsBetween,
     owns: (id) => automatic.owns(id), busy: () => automatic.busy || deps.automatic.busy(), stop: (key, reason) => automatic.stop(key, reason), quitting: deps.changes.quitting, continues: continuesCommit,
     readRun: (root, id) => { try { return readReview(root, id); } catch { return null; } },
     changed: deps.changes.changed,
@@ -430,7 +430,7 @@ export function registerReviewIpc(deps: {
   handle('approval:open', (_e, id: number, which: 'plan' | 'job' | 'pipeline') => shell.openExternal(approvals.link(deps.root(), Number(id), which === 'plan' || which === 'pipeline' ? which : 'job')));
   // 一覧を開いた。開いていない間に見つけた変更（#1688）はここで「見た」になる
   handle('change:pick', () => {
-    if (seeAway(deps.root(), changes.settings().auto)) deps.changes.changed();
+    if (seeAway(deps.root(), (label) => changes.wants(label))) deps.changes.changed();
     return changes.pickRecent();
   });
   // 一覧に出す最近の PR / MR（GitHub の PR 一覧と同じ）。読めないとき（origin が GitHub / GitLab でない・ログインしていない）は理由を返し、一覧は手元の行だけ出す
@@ -524,7 +524,7 @@ export function registerReviewIpc(deps: {
     if (r.url) await shell.openExternal(r.url);
     return { created: false, opened: Boolean(r.url), copied: true, reason: r.reason ?? '', masked: r.masked };
   });
-  handle('change:auto', (_e, on?: boolean) => (typeof on === 'boolean' ? changes.setAuto(on) : changes.settings()));
+  handle('change:auto', (_e, on?: boolean, kind?: ChangeAutoKind) => (typeof on === 'boolean' ? changes.setAuto(on, kind === 'merge' || kind === 'commit' ? kind : undefined) : changes.settings()));
   handle('review:autoResume', (_e, id: string) => {
     const root = deps.root(), tab = visibleTab(), run = readReview(root, id);
     const work = turns.take(id, (claimed) => { const started = autoResume(id, tab).finally(() => deps.changes.changed()); claimed(); return started; }, sameTarget());

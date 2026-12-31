@@ -13,7 +13,7 @@ export default {
   "「{describe}」: 開いた先（{here}）に画面「{screen}」が出ませんでした。対象がこの画面を飛ばしたとみなし、{path} を開いて試し直します": "\"{describe}\": the screen \"{screen}\" did not appear at {here}. Treating it as skipped by the target and retrying after opening {path}",
   "画面「{screen}」を開く": "Open the screen \"{screen}\"",
   "画面「{screen}」（{path}）を開き直しても見つかりませんでした": "Not found even after reopening the screen \"{screen}\" ({path})",
-  "時刻のきっかけでは人の操作が必要な手順を実行できません": "Time trigger runs cannot perform steps that require a person",
+  "定期実行では人の操作が必要な手順を実行できません": "Scheduled runs cannot perform steps that require a person",
   "裏の実行では人の操作が必要な手順を実行できません。テスト先をアプリで開いて実行してください": "Background runs cannot perform steps that require a person. Open the test target in the app and run it there",
   "人が中止しました": "Stopped by the user",
   "「{target}」が {s} 秒待っても一度も出てきませんでした（処理が始まっていないか、一瞬で終わって見逃した可能性があります）": "\"{target}\" never appeared within {s} s (the processing may not have started, or it finished too quickly to be seen)",

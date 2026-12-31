@@ -7,7 +7,7 @@ import { t } from './i18n';
  * Claude Code の hook（開発中の自動起動 #758 の主なトリガー）。PostToolUse の Bash の後に、コミットらしい git の操作のときだけ
  * （見るのは JSON の tool_input から tool_response までの間 = 打ったコマンド。tool_response の出力（git status の「nothing to commit」など）では動かない）
  * `gnosis-echo changes start --auto` を呼ぶ。--auto はすぐ返り（Claude Code を待たせない）、いま開いているテスト先のブランチで
- * きっかけ「手元のコミット」が on のときだけ AI を流す（off なら左の欄に変更の行を足すだけ）。
+ * 設定「自動で確かめる」の「手元でコミットしたとき」が入のときだけ AI を流す（切なら左の欄に変更の行を足すだけ）。
  * 書く先は本人のユーザー設定（~/.claude/settings.json）だけ。プロジェクトの .claude に入れるとコミットされて他の人の環境で動く
  */
 export const HOOK_COMMAND =

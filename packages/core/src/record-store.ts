@@ -435,7 +435,7 @@ export class RecordStore {
 
   /**
    * 期間（since 以降に始まった実行）の記録を新しい順に。従来の runId つき（証拠の所在を引くため）。
-   * trigger を渡せば、そのきっかけの実行だけ（毎朝の時刻のきっかけ = schedule だけ、など）。
+   * trigger を渡せば、そのきっかけの実行だけ（毎朝の定期実行 = schedule だけ、など）。
    */
   listRecordsSince(project: string, since: string, trigger?: RunTrigger): Array<Record & { runId: string }> {
     const rows = this.db

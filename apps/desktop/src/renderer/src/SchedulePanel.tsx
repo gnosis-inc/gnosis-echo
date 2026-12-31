@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ScheduleView, TestSummary } from '../../main/index';
 import { cronPreview } from '@gnosis-echo/core/cron';
 import { DEFAULT_WHEN, HOUR_STEPS, WEEKDAYS, describeCron, describeOutcome, formatAt, fromCron, toCron, type When } from './lib/schedule-text.js';
+import { ipcErrorMessage } from './lib/attachments';
 import { t, tc } from './lib/i18n';
 import { filterByTags, tagCandidates, tagFromInput } from './lib/test-tags';
 import { TAG_MAX_LENGTH } from '@gnosis-echo/core/test-tags';
@@ -13,16 +14,18 @@ const KINDS: Array<{ kind: When['kind']; label: string }> = [
   { kind: 'hourly', label: t('数時間ごと') },
 ];
 
+const AUTO_KINDS = [
+  { kind: 'merge', label: t('PR / MR が取り込まれたとき') },
+  { kind: 'commit', label: t('手元でコミットしたとき') },
+] as const;
+
 /** 対象の選び方: ぜんぶ / テストを選ぶ / タグ（どれか 1 つ） */
 type By = ScheduleView['by'];
 
-/** きっかけの種類（Notion「きっかけ（何が来たら、何をするか）」）。時刻 = 旧「定期実行」、手元のコミット = 旧「コミットで自動で始める」 */
-type Kind = 'time' | 'commit';
-
 /**
- * 設定の「きっかけ」。何が来たら何をするかを行で並べる（この PC・開いているテスト先の分）。
- * 手元のコミット → AI の確認（change:auto。テスト先ごとに 1 つ・足すと on、消すと off）と、
- * 時刻 → テスト（以下、旧「定期実行」）。アプリ内で決めた時刻に実行する。
+ * 設定の「自動で確かめる」（この PC・開いているテスト先の分）。上に AI の確認が自動で始まる場面（PR / MR の取り込み・手元のコミット。
+ * change:auto）の入・切、下に定期実行。
+ * 定期実行はアプリ内で決めた時刻にテストを流す。
  * 行ごとに 入/切・いつ・対象（どれで選んだか）・次回かエラー。タグで選ぶ行は、合うのに人がまだ確かめていないテストを「保留」として
  * 2 行目に出し、「入れる」で走らせる側に入れる。対象が使うのにログインを保存していないアカウントは「ログイン」を並べる
  * （定期実行は人に頼めず、そのテストを飛ばすため）。その下に最後の回に実際に起きたこと（来ていた時刻と走らせた時刻・結果。
@@ -49,18 +52,19 @@ export function SchedulePanel(p: {
   /** 「タグ」で合うテストのうち、入れる（チェックを付けた）もの。外したものは保留のまま */
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
   const [now, setNow] = useState(() => new Date());
-  /** 手元のコミットのきっかけ（on なら行が 1 つ） */
-  const [commit, setCommit] = useState(false);
-  /** 足す欄で選んでいるきっかけ */
-  const [kind, setKind] = useState<Kind>('time');
+  /** AI の確認が自動で始まる場面（読めるまで null） */
+  const [auto, setAuto] = useState<{ merge: boolean; commit: boolean } | null>(null);
+  /** 取り込みを見ているブランチ（origin/main）。分からなければ出さない */
+  const [branch, setBranch] = useState<string | null>(null);
 
   useEffect(() => {
     void window.echo.schedules().then(setList);
     void window.echo.testsList().then(setTests);
-    const readCommit = () => void window.echo.changeAuto().then((v) => setCommit(v.auto)).catch(() => undefined);
-    readCommit();
-    // CLI（changes auto on|off）で変えたときも行を出し直す
-    const off = window.echo.onChangeChanged(readCommit);
+    const readAuto = () => void window.echo.changeAuto().then(setAuto).catch(() => undefined);
+    readAuto();
+    void window.echo.gitCatchUpState().then((v) => setBranch(v?.target ?? null)).catch(() => undefined);
+    // CLI（changes auto on|off）で変えたときも出し直す
+    const off = window.echo.onChangeChanged(readAuto);
     // 次回の表示を進める（待っている回が走ったかも拾う）
     const timer = setInterval(() => {
       setNow(new Date());
@@ -84,14 +88,13 @@ export function SchedulePanel(p: {
       p.onError(null);
       return true;
     } catch (e) {
-      p.onError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
+      p.onError(ipcErrorMessage(e));
       return false;
     }
   };
 
   const reset = () => {
     setEditing(null);
-    setKind('time');
     setWhen(DEFAULT_WHEN);
     setBy('all');
     setPicked(new Set());
@@ -103,7 +106,6 @@ export function SchedulePanel(p: {
   const edit = async (s: ScheduleView) => {
     try { setTests(await window.echo.testsList()); } catch (e) { p.onError(String(e)); return; }
     setEditing(s.id);
-    setKind('time');
     setWhen(fromCron(s.cron) ?? DEFAULT_WHEN);
     setBy(s.by);
     setPicked(new Set(s.tests ?? []));
@@ -139,19 +141,16 @@ export function SchedulePanel(p: {
 
   const canSave = !!cron && (by === 'all' || (by === 'tests' && picked.size > 0) || (by === 'tags' && tags.length > 0 && matched.length > 0));
 
-  /** 手元のコミットのきっかけを足す（on）・消す（off） */
-  const saveCommit = async (on: boolean) => {
+  const switchAuto = async (kind: 'merge' | 'commit', on: boolean) => {
     try {
-      setCommit((await window.echo.changeAuto(on)).auto);
+      setAuto(await window.echo.changeAuto(on, kind));
       p.onError(null);
-      if (on) reset();
     } catch (e) {
-      p.onError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
+      p.onError(ipcErrorMessage(e));
     }
   };
 
   const save = async () => {
-    if (kind === 'commit') return saveCommit(true);
     if (!canSave) return;
     const shown = matched.map((x) => x.id);
     const ok = await act(() =>
@@ -175,20 +174,19 @@ export function SchedulePanel(p: {
 
   return (
     <section>
+      <h3 className="set-h">{t('AI で変更を確かめる')}</h3>
+      <div {...p.rowProps('triggers.changes', 'set-rows')}>
+        {AUTO_KINDS.map((k) => (
+          <label key={k.kind} className="set-row auto-row">
+            <input type="checkbox" disabled={!auto} checked={auto?.[k.kind] ?? false} onChange={(e) => void switchAuto(k.kind, e.target.checked)} />
+            <span>{k.label}</span>
+            {k.kind === 'merge' && branch && <code className="auto-branch">{branch}</code>}
+          </label>
+        ))}
+      </div>
+
+      <h3 className="set-h">{t('定期実行')}</h3>
       <ul {...p.rowProps('triggers.list', 'set-list')}>
-        {commit && (
-          <li className="set-row sched-row">
-            {/* 手元のコミットは on の間だけ行がある（止める = 消す）。チェックは置かず、時刻の行と並びだけそろえる */}
-            <input type="checkbox" className="sched-gap" tabIndex={-1} aria-hidden="true" checked readOnly />
-            <span className="set-k sched-when">{t('手元のコミット')}</span>
-            <span className="set-v sched-target">{t('AI の確認')}</span>
-            <span className="sched-acts">
-              <button className="link" onClick={() => void saveCommit(false)}>
-                {t('消す')}
-              </button>
-            </span>
-          </li>
-        )}
         {list.map((s) => (
           <li key={s.id} className={`set-row sched-row ${editing === s.id ? 'on' : ''}`}>
             <input
@@ -251,31 +249,11 @@ export function SchedulePanel(p: {
             {s.last && <LastOutcome s={s} />}
           </li>
         ))}
-        {list.length === 0 && !commit && <li className="empty">{t('きっかけはありません')}</li>}
+        {list.length === 0 && <li className="empty">{t('定期実行はありません')}</li>}
       </ul>
 
-      <h3 className="set-h">{editing ? t('変える') : t('足す')}</h3>
+      <h3 className="set-h">{editing ? t('定期実行を変える') : t('定期実行を足す')}</h3>
       <div {...p.rowProps('triggers.add', 'set-rows sched-form')}>
-        {!editing && (
-          <div className="set-row">
-            <span className="set-k">{tc('form', 'きっかけ')}</span>
-            <span className="sched-seg">
-              <button className={kind === 'time' ? 'on' : ''} onClick={() => setKind('time')}>
-                {t('時刻')}
-              </button>
-              <button className={kind === 'commit' ? 'on' : ''} disabled={commit} onClick={() => setKind('commit')}>
-                {t('手元のコミット')}
-              </button>
-            </span>
-          </div>
-        )}
-        {kind === 'commit' ? (
-          <div className="set-row">
-            <span className="set-k">{t('すること')}</span>
-            <span className="set-v">{t('AI の確認')}</span>
-          </div>
-        ) : (
-        <>
         <div className="set-row">
           <span className="set-k">{t('くり返し')}</span>
           <span className="sched-seg">
@@ -421,10 +399,8 @@ export function SchedulePanel(p: {
             )}
           </>
         )}
-        </>
-        )}
         <div className="set-row">
-          <button disabled={kind === 'commit' ? commit : !canSave} onClick={() => void save()}>
+          <button disabled={!canSave} onClick={() => void save()}>
             {editing ? t('保存') : t('足す')}
           </button>
           {editing && (

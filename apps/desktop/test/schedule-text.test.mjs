@@ -1,4 +1,4 @@
-// 時刻のきっかけの「いつ」: 選ぶ形 ⇄ cron と、一覧の言い方。
+// 定期実行の「いつ」: 選ぶ形 ⇄ cron と、一覧の言い方。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { describeCron, describeOutcome, fromCron, toCron } from '../out-test/schedule-text.js';

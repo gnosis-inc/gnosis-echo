@@ -110,7 +110,7 @@ export function echoCliTool(deps: {
     name: 'echo',
     description:
       t('echo 自身の機能を使う（利用者が画面でするのと同じこと）。中身は gnosis-echo のコマンド。') +
-      t('テストの実行 app run・探検 app explore・時刻のきっかけ app schedule・設定 app settings・テスト先の設定 app config・AI の接続 app ai・更新 app update・アカウント app account・同期 app sync・仕事 app jobs / 実行の一覧と結果 runs・show・失敗の判定 diagnose / ') +
+      t('テストの実行 app run・探検 app explore・定期実行 app schedule・設定 app settings・テスト先の設定 app config・AI の接続 app ai・更新 app update・アカウント app account・同期 app sync・仕事 app jobs / 実行の一覧と結果 runs・show・失敗の判定 diagnose / ') +
       t('テスト list・test、遷移図 model、気づき notes、確認項目 review、変更 changes / 誰として使うか accounts、受信口 inbox、ファイル files、参照 ref、接続 connect・net、シークレットの名前 secret / ') +
       t('タブ・お気に入り・通信・条件・監査 browser、差分・取り込み・退避 git、手元の CI ci。') +
       t('書き方が分からないときは先に ["help", "<コマンド>"] を読む。app run と app explore は終わるまで待って結果を返す'),

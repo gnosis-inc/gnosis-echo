@@ -25,13 +25,22 @@ test('変更の保存: 書いて読み戻せ、壊れた・名前の違うもの
   const root = temp(t);
   // 許可はアプリの保存領域にテスト先の鍵で（プロジェクトのフォルダには置かない）
   const userData = path.join(root, 'userData');
-  assert.equal(readChangeAuto(userData, 'k1'), false);
-  assert.equal(writeChangeAuto(userData, 'k1', true), true);
-  assert.equal(readChangeAuto(userData, 'k1'), true);
-  assert.equal(readChangeAuto(userData, 'k2'), false);
-  assert.equal(readChangeAuto(userData, ''), false);
+  const off = { merge: false, commit: false }, both = { merge: true, commit: true };
+  assert.deepEqual(readChangeAuto(userData, 'k1'), off);
+  assert.deepEqual(writeChangeAuto(userData, 'k1', true), both);
+  assert.deepEqual(readChangeAuto(userData, 'k1'), both);
+  assert.deepEqual(readChangeAuto(userData, 'k2'), off);
+  assert.deepEqual(readChangeAuto(userData, ''), off);
+  assert.deepEqual(readChangeAuto(userData, 'constructor'), off);
+  // 片方だけ変える
+  writeChangeAuto(userData, 'k1', false, 'commit');
+  assert.deepEqual(readChangeAuto(userData, 'k1'), { merge: true, commit: false });
   writeChangeAuto(userData, 'k1', false);
-  assert.equal(readChangeAuto(userData, 'k1'), false);
+  assert.deepEqual(readChangeAuto(userData, 'k1'), off);
+  // 1 つの設定だった頃の保存（true）は両方とも入。片方を切っても、もう片方は入のまま
+  fs.writeFileSync(path.join(userData, 'changes-auto.json'), JSON.stringify({ k1: true }));
+  assert.deepEqual(readChangeAuto(userData, 'k1'), both);
+  assert.deepEqual(writeChangeAuto(userData, 'k1', false, 'merge'), { merge: false, commit: true });
   assert.equal(fs.existsSync(path.join(root, '_local', 'changes', 'settings.json')), false);
   const change = saveChange(root, newChange(commit(A), root, 'http://localhost:3000', 'hook'));
   assert.equal(change.label, 'aaaaaaa');
@@ -88,7 +97,7 @@ function fakeDeps(root: string, over: Partial<ChangeFlowDeps> = {}) {
   const calls = { looked: [] as string[], openTab: [] as string[], autoStart: [] as string[], pinned: [] as string[], stop: 0, activated: [] as string[], changed: 0 };
   let active = 't-human';
   let owned: string | null = null;
-  let auto = false;
+  let auto = { merge: false, commit: false };
   const deps: ChangeFlowDeps = {
     root: () => root, epoch: () => 1, baseUrl: () => 'http://localhost:3000',
     fetch: async (ref) => commit(ref.startsWith('echo-change:') ? ref.slice('echo-change:'.length) : ref, ref.includes(B) ? 'feat/x' : 'feat/x'),
@@ -97,7 +106,7 @@ function fakeDeps(root: string, over: Partial<ChangeFlowDeps> = {}) {
     activeTab: () => active,
     activateTab: (id) => { calls.activated.push(id); active = id; },
     autoStart: async (url, tabId) => { calls.autoStart.push(url); calls.pinned.push(tabId); const id = randomUUID(); const r = run(id, commit(url.slice('echo-change:'.length)), {}); runs.set(id, r); owned = id; return r; },
-    auto: () => auto, setAuto: (on) => { auto = on; },
+    auto: () => auto, setAuto: (on, kind) => { auto = kind ? { ...auto, [kind]: on } : { merge: on, commit: on }; },
     owns: (id) => owned === id, busy: () => false, stop: () => { calls.stop++; owned = null; },
     readRun: (_root, id) => runs.get(id) ?? null,
     lookTab: async (r, target) => { calls.looked.push(`${r.id}:${target.id}`); },
@@ -228,11 +237,11 @@ test('流れ: 取り込んだ PR / MR はそれぞれ別の変更なので、待
   assert.equal(flow.list().length, 3);
 });
 
-test('流れ: 開いていない間に見つけて確認の番を待つ PR / MR は、次の取り込みで置き換えない。きっかけが off なら置き換える（#1683）', async (t) => {
+test('流れ: 開いていない間に見つけて確認の番を待つ PR / MR は、次の取り込みで置き換えない。取り込みの確認が切なら置き換える（#1683）', async (t) => {
   for (const auto of [true, false]) {
     const root = temp(t);
     const fetch = async (ref: string) => { const pr = commit(ref.replace('echo-change:', ''), 'develop'); return { ...pr, change: { branch: 'develop', ref: pr.head === A ? '!1' : '!2' } }; };
-    const { deps } = fakeDeps(root, { continues: async () => true, auto: () => auto, fetch });
+    const { deps } = fakeDeps(root, { continues: async () => true, auto: () => ({ merge: auto, commit: !auto }), fetch });
     saveChange(root, { ...newChange(await fetch(A), root, '', 'watch'), away: 'new' });
     await new ChangeFlow(deps).start(B, 'watch', { flow: false });
     assert.equal(Boolean(listChanges(root).find((c) => c.head === A)?.superseded), !auto);
@@ -288,6 +297,64 @@ test('監視が拾ったコミットは今のテスト先のときだけ。on �
   for (let i = 0; i < 50 && calls.autoStart.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(calls.autoStart, [changeUrl(B)]);
   assert.deepEqual(flow.list().map((c) => c.head), [B]);
+});
+
+test('自動で確かめる: 取り込みとコミットを分ける。まとめて届いた取り込みは途中の PR / MR も 1 件ずつ古い順に流す', async (t) => {
+  const D = 'd'.repeat(40), refs: Record<string, string> = { [A]: '#1', [C]: '#3', [D]: '#4' };
+  const fetch = async (ref: string) => {
+    const head = ref.replace('echo-change:', ''), pr = commit(head, 'develop');
+    // 途中のコミットはどのブランチの先頭でもない
+    return { ...pr, change: { branch: head === D || head === B ? 'develop' : '', ...(refs[head] ? { ref: refs[head] } : {}) } };
+  };
+  const make = (kind: 'merge' | 'commit') => {
+    const root = temp(t), asked: string[] = [];
+    // 新しい順。B は PR / MR でないコミット
+    const made = fakeDeps(root, { fetch, continues: async () => true, busy: () => false, owns: () => false,
+      between: async (_root, from, to) => { asked.push(`${from}..${to}`); return [D, C, B, A].map((sha) => ({ sha })); } });
+    const flow = new ChangeFlow(made.deps);
+    flow.setAuto(true, kind);
+    return { ...made, root, asked, flow };
+  };
+  const settle = async (calls: { autoStart: string[] }, n: number) => { for (let i = 0; i < 100 && calls.autoStart.length < n; i++) await new Promise((r) => setTimeout(r, 10)); await new Promise((r) => setTimeout(r, 50)); };
+  const E = 'e'.repeat(40);
+
+  const merge = make('merge');
+  await merge.flow.detected(merge.root, D, E);
+  assert.deepEqual(merge.asked, [`${E}..${D}`]);
+  assert.deepEqual(listChanges(merge.root).map((c) => c.label).sort(), ['#1', '#3', '#4']);
+  assert.ok(listChanges(merge.root).every((c) => c.branch === 'develop' && !c.superseded));
+  await settle(merge.calls, 1);
+  assert.ok(merge.calls.autoStart.length > 0);
+  // 取り込みだけ入なら、手元のコミットは行だけ
+  const before = merge.calls.autoStart.length;
+  await merge.flow.detected(merge.root, B, null);
+  await settle(merge.calls, before + 1);
+  assert.ok(!merge.calls.autoStart.includes(changeUrl(B)));
+
+  // 監視より先に一覧が行を作っていても（changes list・「変更」を開いた）、途中の取り込みを流す。人が消した行は拾い直さない
+  const listed = make('merge');
+  listed.deps.recent = async () => [D, C, A].map((sha) => ({ sha, url: changeUrl(sha), at: new Date().toISOString() }));
+  await listed.flow.pickRecent();
+  assert.equal(listChanges(listed.root).length, 3);
+  listed.flow.remove(findChange(listed.root, changeUrl(A))!.id);
+  await listed.flow.detected(listed.root, D, E);
+  const rows = listChanges(listed.root);
+  assert.deepEqual(rows.map((c) => c.label).sort(), ['#3', '#4']);
+  assert.ok(rows.every((c) => c.branch === 'develop' && !c.superseded && (c.run || c.pending)));
+
+  const local = make('commit');
+  await local.flow.detected(local.root, D, E);
+  assert.deepEqual(local.asked, []);
+  await settle(local.calls, 1);
+  assert.deepEqual(local.calls.autoStart, []);
+  assert.deepEqual(listChanges(local.root).map((c) => c.label), ['#4']);
+  await local.flow.detected(local.root, B, D);
+  await settle(local.calls, 1);
+  assert.deepEqual(local.calls.autoStart, [changeUrl(B)]);
+  // hook（changes start --auto）も同じ決まり
+  const hook = await local.flow.start(C, 'hook', { flow: true, auto: true });
+  assert.equal(hook.started, false);
+  assert.match(hook.reason ?? '', /自動で確かめる/);
 });
 
 test('流れ: 確認項目を作っている最中に介入・止めると AI を止め、タブを引き取った後に AI が動き出さない', async (t) => {

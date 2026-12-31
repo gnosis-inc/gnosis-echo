@@ -235,7 +235,7 @@ test('テストがあるアカウントのログイン画面で止まったら�
   assert.equal(end.passed, 1);
 });
 
-test('時刻のきっかけはログインを頼まず、保存が無いアカウントのテストは飛ばして記録のきっかけを残す', async () => {
+test('定期実行はログインを頼まず、保存が無いアカウントのテストは飛ばして記録のきっかけを残す', async () => {
   const { server, ws, logFile } = await setup();
   const asked: string[] = [];
   const login = {
@@ -260,7 +260,7 @@ test('時刻のきっかけはログインを頼まず、保存が無いアカ�
   assert.deepEqual(triggers, ['schedule']);
   assert.equal(ws.listRuns().find((r) => r.runId === runId)?.trigger, 'schedule');
   const skipped = events.find((e) => e.type === 'run:skipped') as Extract<ControllerEvent, { type: 'run:skipped' }>;
-  assert.match(skipped.reason, /時刻のきっかけなので、「B」のログインを頼まずに/);
+  assert.match(skipped.reason, /定期実行なので、「B」のログインを頼まずに/);
 });
 
 // 無通信の時計は差し替えて、こちらで進める（負荷で子の起動が遅れても、起動の間に上限が過ぎたことにならない）。
@@ -490,7 +490,7 @@ test('ログインの依頼で止まっている間は眠らせない印を外�
   assert.equal(c.loginWanted, null);
 });
 
-test('時刻のきっかけ（人がいない）では awaitUser を待たず、そのテストを失敗にして次へ進む', async (t) => {
+test('定期実行（人がいない）では awaitUser を待たず、そのテストを失敗にして次へ進む', async (t) => {
   const { server, ws, logFile } = await setup();
   t.after(() => { server.close(); fs.rmSync(ws.root, { recursive: true, force: true }); });
   const events: ControllerEvent[] = [];
@@ -503,7 +503,7 @@ test('時刻のきっかけ（人がいない）では awaitUser を待たず、
   assert.equal(end.passed, 1);
   assert.ok(readLog(logFile).lines.some(([, what]) => what === 'cancel:unattended'));
   assert.ok(!events.some((e) => e.type === 'await:user'), '画面に対応待ちを出さない');
-  assert.ok(events.some((e) => e.type === 'log' && /時刻のきっかけなので、人の手を待たずに/.test(e.message)));
+  assert.ok(events.some((e) => e.type === 'log' && /定期実行なので、人の手を待たずに/.test(e.message)));
 });
 
 for (const failure of ['manifest', 'recorder'] as const) {

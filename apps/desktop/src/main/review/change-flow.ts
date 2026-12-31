@@ -8,8 +8,9 @@ import { t } from '../i18n.ts';
 import { changesDir } from './changes.ts';
 import { readSummary, writeSummary } from './summary-store.ts';
 import { assessFile, readAssessment, writeAssessment, type ChangeAssessment } from './assess.ts';
-import { addPicked, hasPicked, changeView, findChange, listChanges, newChange, readChange, removeChange, samePath, saveChange, type ChangeTrigger, type ReviewChange, type ReviewChangeView } from './changes.ts';
+import { addPicked, autoKind, hasPicked, changeView, findChange, listChanges, newChange, readChange, removeChange, samePath, saveChange, type ChangeAuto, type ChangeAutoKind, type ChangeTrigger, type ReviewChange, type ReviewChangeView } from './changes.ts';
 import type { ReviewPr, ReviewRun } from './types.ts';
+import { reviewLabel } from './state.ts';
 import type { SourceSpent } from './automatic.ts';
 import { ReviewTurns } from './turns.ts';
 import { AWAY_LIMIT } from './away-watch.ts';
@@ -49,9 +50,12 @@ export type ChangeFlowDeps = {
   autoResume?: (runId: string, tabId: string) => Promise<ReviewRun>;
   /** アプリを終わらせている最中か（終了でタブが消えて切れた確認を、終わったことにしない） */
   quitting?: () => boolean;
-  /** きっかけ「手元のコミット」（本人の許可。アプリの保存領域にテスト先ごと） */
-  auto: () => boolean;
-  setAuto: (on: boolean) => void;
+  /** 設定「自動で確かめる」（本人の許可。アプリの保存領域にテスト先ごと） */
+  auto: () => ChangeAuto;
+  /** kind を省けば両方 */
+  setAuto: (on: boolean, kind?: ChangeAutoKind) => void;
+  /** from の後から to までのコミット（新しい順。from が to の祖先でなければ to だけ） */
+  between?: (root: string, from: string, to: string, limit: number) => Promise<Array<{ sha: string }>>;
   owns: (runId: string) => boolean;
   busy: () => boolean;
   /** key = 確認の id か、縛ったタブの id。その確認だけを止める */
@@ -74,6 +78,10 @@ export type ChangeFlowDeps = {
 export type StartOptions = {
   /** AI を流す（false なら行を足すだけ） */
   flow: boolean;
+  /** 自動で始まった: 設定「自動で確かめる」で、その変更の合図（取り込み・コミット）が入のときだけ AI を流す。切なら行を足すだけ */
+  auto?: boolean;
+  /** 変更にブランチが付いていなければこれ（まとめて入った取り込みの途中のコミットは、どのブランチの先頭でもない） */
+  branch?: string;
   /** 行の時刻（拾ったコミットはコミットの時刻。一覧は新しい順なので、拾った順に並べない） */
   at?: string;
   /** 同じブランチの前の変更を置き換えない（過去のコミットを拾うとき。新しい方が置き換わって古いものを拾い直さない） */
@@ -127,8 +135,11 @@ export class ChangeFlow {
   planLimitMs = 4 * 60_000;
   constructor(deps: ChangeFlowDeps) { this.deps = deps; this.turns = deps.turns ?? new ReviewTurns(deps.busy); }
 
-  settings(): { auto: boolean } { return { auto: this.deps.auto() }; }
-  setAuto(on: boolean): { auto: boolean } { this.deps.setAuto(on); this.deps.changed(); return { auto: this.deps.auto() }; }
+  /** auto = どちらかが入 */
+  settings(): ChangeAuto & { auto: boolean } { const { merge, commit } = this.deps.auto(); return { auto: merge || commit, merge, commit }; }
+  setAuto(on: boolean, kind?: ChangeAutoKind): ChangeAuto & { auto: boolean } { this.deps.setAuto(on, kind); this.deps.changed(); return this.settings(); }
+  /** その変更（名前で見分ける）の AI の確認を、自動で始めてよいか */
+  wants(label: string): boolean { return this.settings()[autoKind(label)]; }
 
   list(): ReviewChangeView[] {
     const root = this.deps.root();
@@ -168,22 +179,24 @@ export class ChangeFlow {
     if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
     // 押した直後に画面が「変わったファイル」を取りに来る（files）。読んだばかりの同じ版を使わせる（#873）
     this.remember(pr);
+    const flow = opts.flow && (!opts.auto || this.wants(reviewLabel(pr)));
     let change = findChange(root, pr.url);
     if (!change) {
       change = newChange(pr, root, this.deps.baseUrl(), trigger);
+      if (opts.branch) change.branch ||= opts.branch.slice(0, 200);
       if (opts.at && Number.isFinite(Date.parse(opts.at))) change.at = new Date(opts.at).toISOString();
       // 先に保存する（置き換えを決めるあいだ git を待つ。その間に同じコミットが来ても行を 2 つ作らない）
       saveChange(root, change);
       if (!opts.keepOthers) await this.supersede(root, change, pr);
       this.deps.changed();
-    } else if (opts.flow && trigger === 'watch' && !change.superseded) {
+    } else if (flow && trigger === 'watch' && !change.superseded) {
       // 「拾う」が先に行にしただけの変更を監視が流すときも、同じブランチの古い変更を置き換える。監視が流すのは今の HEAD（そのブランチで一番新しい版）。
       // 行の at は拾った行ならコミットの時刻、ほかは行を作った時刻で、比べても前後は決まらないので使わない
       if (await this.supersede(root, change, pr)) this.deps.changed();
     }
     // 置き換えを決めるあいだ git を待つので、その間にテスト先が替わっていたら始めない
     if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
-    if (!opts.flow) return { change: this.view(root, change), started: false, reason: t('まだ確かめていません') };
+    if (!flow) return { change: this.view(root, change), started: false, reason: opts.flow ? t('設定「自動で確かめる」が切なので、変更の行を足すだけにしました') : t('まだ確かめていません') };
     if (this.planning.has(change.id)) return { change: this.view(root, change), started: false, reason: t('確認対象を準備中') };
     if (opts.onlyIfNew && change.run && !change.error) return { change: this.view(root, change), started: false, reason: t('この変更はもう確かめ始めています') };
     const alreadyRunning = change.run ? this.deps.readRun(root, change.run) : null;
@@ -191,6 +204,7 @@ export class ChangeFlow {
     // 置き換えを決める間に、もっと新しい版に替わっていたら始めない（保存を古い中身で上書きしない）
     change = readChange(root, change.id);
     if (change.superseded) return { change: this.view(root, change), started: false, reason: this.view(root, change).message };
+    if (opts.branch) change.branch ||= opts.branch.slice(0, 200);
     delete change.away;
     delete change.pending;
     const work = this.flow(root, epoch, change, pr, opts.foreground !== false, fetchSec);
@@ -223,7 +237,7 @@ export class ChangeFlow {
 
   /**
    * テスト先を開いた: 前に頼まれて終わっていない確認を古い順に続け（#1701）、開いていない間に見つけた変更（#1688）も、
-   * きっかけ「手元のコミット」が on なら古い順に並べる。別のテスト先に替わったらそこで止め、残りは次に開いたときに続ける
+   * 設定「自動で確かめる」が入なら古い順に並べる。別のテスト先に替わったらそこで止め、残りは次に開いたときに続ける
    */
   async opened(root: string): Promise<void> {
     try {
@@ -239,8 +253,9 @@ export class ChangeFlow {
         await this.restart(root, epoch, id, runs).catch(() => { /* 理由は変更の行に残る */ });
       }
       if (!this.settings().auto) return;
-      for (const { url } of listChanges(root).filter((c) => c.away && !c.superseded && !c.run && !c.pending).slice(0, AWAY_LIMIT).reverse()) {
-        if (!here() || !this.settings().auto) return;
+      for (const { url, label } of listChanges(root).filter((c) => c.away && !c.superseded && !c.run && !c.pending && this.wants(c.label)).slice(0, AWAY_LIMIT).reverse()) {
+        if (!here()) return;
+        if (!this.wants(label)) continue;
         // 待っている間に人が確かめた・消したものは飛ばす
         if (!findChange(root, url)?.away) continue;
         await this.start(url, 'ui', { flow: true, onlyIfNew: true, foreground: false, background: true }).catch(() => { /* 理由は変更の行に残る */ });
@@ -257,8 +272,8 @@ export class ChangeFlow {
   private async restart(root: string, epoch: number, id: string, runs: Set<string>): Promise<void> {
     const change = readChange(root, id), pending = change.pending;
     if (!pending || change.superseded || this.planning.has(id) || (change.run && runs.has(change.run))) return;
-    // きっかけを off にしたら、きっかけが始めた分は続けない（人が頼んだ分は続ける）
-    if (pending.auto && !this.settings().auto) return this.settle(root, change);
+    // 「自動で確かめる」を切にしたら、自動で始まった分は続けない（人が頼んだ分は続ける）
+    if (pending.auto && !this.wants(change.label)) return this.settle(root, change);
     const run = change.run ? this.deps.readRun(root, change.run) : null;
     if (change.run && (!run?.automation || run.ended || run.superseded || run.automation.status === 'done')) return this.settle(root, change);
     if (change.run) runs.add(change.run);
@@ -280,16 +295,37 @@ export class ChangeFlow {
     this.deps.changed();
   }
 
-  /** 監視が拾ったコミット。行を足し、きっかけ「手元のコミット」が on なら流す。人のタブは奪わない */
-  async detected(root: string, sha: string): Promise<void> {
+  /**
+   * 監視が拾ったコミット。行を足し、設定「自動で確かめる」が入なら流す。人のタブは奪わない。
+   * prev = 前に見た HEAD。取り込みが何件かまとめて届いたら、途中の PR / MR も 1 件ずつ古い順に流す
+   */
+  async detected(root: string, sha: string, prev?: string | null): Promise<void> {
     try {
       if (!samePath(root, this.deps.root())) return;
-      // もう行のある sha（ブランチの切り替え・rebase で戻った HEAD）は拾い直さない。新しい行を作るのは初めて見るコミットだけ
-      // （「拾う」が先に行にしただけで、まだ流していない行は、自動が on なら流す）
+      const auto = { flow: true, auto: true, onlyIfNew: true, background: true, foreground: false } as const;
+      if (prev && this.deps.between && this.settings().merge) {
+        const branch = (await this.deps.fetch(sha, root)).change?.branch;
+        const older = (await this.deps.between(root, prev, sha, AWAY_LIMIT)).filter((c) => c.sha !== sha).reverse();
+        for (const c of older) {
+          try {
+            const row = listChanges(root).find((x) => x.url === `${CHANGE_SCHEME}${c.sha}`);
+            if (row ? !this.unstarted(row) : hasPicked(root, c.sha)) continue;
+            if ((await this.deps.fetch(c.sha, root)).change?.ref) await this.start(c.sha, 'watch', { ...auto, branch });
+          } catch { /* 読めないコミットは飛ばす */ }
+        }
+      }
       const existing = findChange(root, `${CHANGE_SCHEME}${sha}`);
-      if (existing && !(existing.trigger === 'ui' && !existing.run && !existing.error && this.settings().auto)) return;
-      await this.start(sha, 'watch', { flow: this.settings().auto, onlyIfNew: true, background: true, foreground: false });
+      if (existing && !this.unstarted(existing)) return;
+      await this.start(sha, 'watch', auto);
     } catch { /* 読めないコミット・テスト先を閉じた・切り替え中。次のコミットで拾う */ }
+  }
+
+  /**
+   * もう行のある sha（ブランチの切り替え・rebase で戻った HEAD）は拾い直さない。ただし「拾う」が先に行にしただけで、
+   * まだ流していない行は、自動が入なら流す
+   */
+  private unstarted(row: ReviewChange): boolean {
+    return row.trigger === 'ui' && !row.superseded && !row.run && !row.error && this.wants(row.label);
   }
 
   /** 同じブランチの別の変更を置き換える。置き換えた数を返す。残すもの・止めるものはクラスの説明のとおり */
@@ -303,7 +339,7 @@ export class ChangeFlow {
       // git を待つ間に確認が始まる・行が消えることがあるので、読み直してから決める
       let old: ReviewChange;
       try { old = readChange(root, listed.id); } catch { continue; }
-      if (next && (this.checking(old) || (/^[#!]/.test(old.label) && (old.run || this.planning.has(old.id) || old.pending || (old.away && this.settings().auto))))) continue;
+      if (next && (this.checking(old) || (/^[#!]/.test(old.label) && (old.run || this.planning.has(old.id) || old.pending || (old.away && this.wants(old.label)))))) continue;
       this.cancel(old, t('同じブランチの別の版に替わったので、自動確認を止めました'));
       old.superseded = { head: pr.head, at: change.at };
       delete old.pending;

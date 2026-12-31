@@ -23,9 +23,10 @@ export class CommitWatch {
   private gen = 0;
   /** 走っている git（閉じた後もしばらく残る。Windows ではその間フォルダを掴んでいて消せない） */
   private readonly running = new Set<Promise<unknown>>();
-  private readonly onCommit: (root: string, sha: string) => void;
+  /** prev = 前に見た HEAD（何件かまとめて進んだとき、間のコミットを読むのに使う） */
+  private readonly onCommit: (root: string, sha: string, prev: string | null) => void;
   private readonly pollMs: number;
-  constructor(onCommit: (root: string, sha: string) => void, pollMs = 15_000) { this.onCommit = onCommit; this.pollMs = pollMs; }
+  constructor(onCommit: (root: string, sha: string, prev: string | null) => void, pollMs = 15_000) { this.onCommit = onCommit; this.pollMs = pollMs; }
 
   /** いま見ているテスト先と、最後に見た HEAD */
   get head(): string | null { return this.last; }
@@ -91,8 +92,9 @@ export class CommitWatch {
     if (!root) return;
     const sha = await this.headOf(root);
     if (gen !== this.gen || !sha || sha === this.last) return;
+    const prev = this.last;
     this.last = sha;
-    this.onCommit(root, sha);
+    this.onCommit(root, sha, prev);
   }
 
   private async gitDir(root: string): Promise<string | null> {

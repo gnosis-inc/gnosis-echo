@@ -153,7 +153,7 @@ export type RunnerCommand =
    * シグナルで殺さないのは、Playwright が SIGTERM を横取りしてブラウザだけ閉じ、
    * 入力待ちのランナーが残ってしまうため（録画も壊れる）。
    */
-  /** unattended = 時刻のきっかけ・background = 裏の実行で、人の操作が要る手に当たった（理由の文を分ける） */
+  /** unattended = 定期実行・background = 裏の実行で、人の操作が要る手に当たった（理由の文を分ける） */
   | { type: 'run:cancel'; reason?: 'unattended' | 'background' }
   /** 探検・移し替えモード: 画面を映すかどうか（人が AI の欄で見ている間だけ on） */
   | { type: 'map:live'; on: boolean }

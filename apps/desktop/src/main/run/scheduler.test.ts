@@ -1,4 +1,4 @@
-// `npm test -w @gnosis-echo/desktop`。アプリ内の時刻のきっかけの時計: 来た回だけ・空くまで待つ・溜まった回は 1 回だけ。
+// `npm test -w @gnosis-echo/desktop`。アプリ内の定期実行の時計: 来た回だけ・空くまで待つ・溜まった回は 1 回だけ。
 // 対象の決め方: ぜんぶ / テストの id / タグ（合うものが無い・全部保留なら走らせずエラー。保留は人が画面で入れるまで走らない）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

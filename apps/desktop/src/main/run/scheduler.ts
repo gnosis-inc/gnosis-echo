@@ -2,7 +2,7 @@ import { hasAllTags, nextCronTime, normalizeTag, parseCron, tagRule } from '@gno
 import { t } from '../i18n.ts';
 
 /**
- * アプリ内の時刻のきっかけ 1 件。この PC の設定（settings.json）に持ち、プロジェクトには入れない
+ * アプリ内の定期実行 1 件。この PC の設定（settings.json）に持ち、プロジェクトには入れない
  * （git に入れるとメンバー全員の PC で同じ時刻に走るため）。サーバー実行の定期とは別物。
  * 対象は「ぜんぶ / テストの id / タグ」のどれか 1 つ（tests と tags を両方は持たない）
  */
@@ -31,7 +31,7 @@ export type Schedule = {
 };
 
 /**
- * 時刻のきっかけの 1 回に実際に起きたこと。決まった説明文ではなく、起きたことだけを持つ
+ * 定期実行の 1 回に実際に起きたこと。決まった説明文ではなく、起きたことだけを持つ
  * （「3:00 の回を 9:10 に」「3 回分を 1 回」「空くのを待った」「0 件で始められなかった」「成功 3・失敗 1」）
  */
 export type ScheduleOutcome = {
@@ -65,7 +65,7 @@ export type ScheduleTest = { id: string; title: string; tags: string[]; task?: b
 /** 対象を決めた結果。run = 走らせる id、held = タグに合うが人が確かめていないテスト、error = 走らせられない理由 */
 export type ScheduleTarget = { by: ScheduleBy; run: string[]; held: Array<{ id: string; title: string }>; error?: string };
 
-/** 時刻のきっかけに保存するタグを整える（core の normalizeTag。空白だけは捨て、形に合わないものは断る・重複は 1 つ） */
+/** 定期実行に保存するタグを整える（core の normalizeTag。空白だけは捨て、形に合わないものは断る・重複は 1 つ） */
 export function scheduleTags(raw: readonly unknown[]): string[] {
   const out: string[] = [];
   for (const r of raw) {
@@ -85,7 +85,7 @@ export function testsWithTags<T extends ScheduleTest>(tests: readonly T[], tags:
 }
 
 /**
- * 時刻のきっかけの対象を、いまあるテストから決める。
+ * 定期実行の対象を、いまあるテストから決める。
  * - ぜんぶ: いまあるテスト全部。ただしタスクの節のあるものは除く（選んだときだけ）
  * - id: 指定のうち、いまもあるもの。1 つも無ければエラー
  * - タグ: 合うテストのうち known にあるもの。合うものが無い・全部保留ならエラー（黙って「ぜんぶ」や成功に化けさせない）
@@ -161,14 +161,14 @@ export type SchedulerDeps = {
 const TICK_MS = 20_000;
 
 /**
- * 時刻のきっかけの時計。時刻が来た回を走らせる。
+ * 定期実行の時計。時刻が来た回を走らせる。
  * - echo を閉じていた・スリープしていた・別のプロジェクトを開いていた間に来た回は、次に見たとき 1 回だけ走らせる
  * - 実行中などで始められなければ、空くまで待って走らせる（飛ばさない）。一度に 1 件
  */
 export class Scheduler {
   private timer: NodeJS.Timeout | null = null;
   private readonly deps: SchedulerDeps;
-  /** 時刻が来ていたのに、実行中などで始められずに待っている時刻のきっかけの id（起きたことに「待った」と残す） */
+  /** 時刻が来ていたのに、実行中などで始められずに待っている定期実行の id（起きたことに「待った」と残す） */
   private readonly held = new Set<string>();
 
   constructor(deps: SchedulerDeps) {
@@ -208,7 +208,7 @@ export class Scheduler {
         const error = scheduleError(e);
         const current = this.deps.list().find((x) => x.id === s.id);
         if (current?.last?.at === at) this.deps.save(s.id, { last: { ...last, error } });
-        this.deps.log(t('時刻のきっかけを始められませんでした: {error}', { error }));
+        this.deps.log(t('定期実行を始められませんでした: {error}', { error }));
       };
       try {
         const started = this.deps.start(s);
@@ -222,7 +222,7 @@ export class Scheduler {
   }
 }
 
-/** 数える回数の上限（数時間ごとの時刻のきっかけを何か月も閉じていても、ここで止める） */
+/** 数える回数の上限（数時間ごとの定期実行を何か月も閉じていても、ここで止める） */
 const COUNT_CAP = 1000;
 
 /**
@@ -272,6 +272,6 @@ export function nextFireOf(s: Schedule, now: Date = new Date()): string | null {
 
 /** 詳細がパスを含みうる OS・設定ファイルの例外には、利用者向けの理由だけを残す。 */
 function scheduleError(e: unknown): string {
-  if (e instanceof SyntaxError || (e instanceof Error && ('code' in e || e.name.startsWith('YAML')))) return t('時刻のきっかけの設定や記録を読み書きできませんでした');
+  if (e instanceof SyntaxError || (e instanceof Error && ('code' in e || e.name.startsWith('YAML')))) return t('定期実行の設定や記録を読み書きできませんでした');
   return e instanceof Error ? e.message : String(e);
 }

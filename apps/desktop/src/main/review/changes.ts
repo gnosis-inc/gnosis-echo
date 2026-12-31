@@ -140,34 +140,48 @@ export function newChange(pr: ReviewPr, root: string, baseUrl: string, trigger: 
   return { id: randomUUID(), at: new Date().toISOString(), url: pr.url, head: pr.head, label: reviewLabel(pr), title: pr.title.slice(0, 1000), branch: pr.change?.branch ?? '', root, baseUrl, trigger };
 }
 
+/** 自動で AI の確認を始める合図。merge = PR / MR が取り込まれたとき、commit = 手元でコミットしたとき（どちらも既定は切） */
+export type ChangeAuto = { merge: boolean; commit: boolean };
+export type ChangeAutoKind = keyof ChangeAuto;
+/** 変更がどちらの合図か。取り込んだ PR / MR は名前が番号（#12・!12）になる */
+export const autoKind = (label: string): ChangeAutoKind => (/^[#!]/.test(label) ? 'merge' : 'commit');
+
 /**
- * きっかけ「手元のコミット」（テスト先ごと。既定は off: 変更の行は足すが AI は流さない）。
+ * 設定「自動で確かめる」の AI の確認（テスト先ごと。既定は切: 変更の行は足すが AI は流さない）。
  * 本人の許可なので、プロジェクトのフォルダ（相手が配る物に _local ごと入りうる）ではなく、アプリの保存領域（userData）に
- * テスト先の鍵（sessionKeys の key）で持つ。鍵が無ければ常に off
+ * テスト先の鍵（sessionKeys の key）で持つ。鍵が無ければ常に切。
+ * 値が true のもの（1 つの設定で両方を動かしていた頃の保存）は、両方とも入と読む
  */
-export function readChangeAuto(userData: string, key: string): boolean {
+export function readChangeAuto(userData: string, key: string): ChangeAuto {
+  const off: ChangeAuto = { merge: false, commit: false };
   const file = path.join(userData, 'changes-auto.json');
-  if (!key || !fs.existsSync(file)) return false;
+  if (!key || !fs.existsSync(file)) return off;
   try {
     const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size > 1_000_000) return false;
-    const v = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-    return v && typeof v === 'object' && v[key] === true;
-  } catch { return false; }
+    if (!stat.isFile() || stat.size > 1_000_000) return off;
+    const all = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown> | null;
+    const v = all && typeof all === 'object' && Object.hasOwn(all, key) ? all[key] : null;
+    if (v === true) return { merge: true, commit: true };
+    if (!v || typeof v !== 'object') return off;
+    const { merge, commit } = v as Partial<Record<ChangeAutoKind, unknown>>;
+    return { merge: merge === true, commit: commit === true };
+  } catch { return off; }
 }
-export function writeChangeAuto(userData: string, key: string, on: boolean): boolean {
+/** kind を省けば両方 */
+export function writeChangeAuto(userData: string, key: string, on: boolean, kind?: ChangeAutoKind): ChangeAuto {
   if (!key) throw new Error(t('変更の保存データが正しくありません'));
+  const next: ChangeAuto = kind ? { ...readChangeAuto(userData, key), [kind]: on } : { merge: on, commit: on };
   const file = path.join(userData, 'changes-auto.json');
   let all: Record<string, unknown> = {};
   if (fs.existsSync(file)) {
     try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); if (v && typeof v === 'object' && !Array.isArray(v)) all = v; } catch { /* 書き直す */ }
   }
-  if (on) all[key] = true; else delete all[key];
+  if (next.merge || next.commit) all[key] = next; else delete all[key];
   fs.mkdirSync(userData, { recursive: true });
   const tmp = `${file}.${randomUUID()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
   fs.renameSync(tmp, file);
-  return on;
+  return next;
 }
 
 /** 確認の進み具合を、変更の行の数（AI が流した・人が触る・判定だけ・既存テスト）にする */

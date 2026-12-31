@@ -131,12 +131,13 @@ export class AwayWatch {
 /** まだ一覧で見ていない、開いていない間に見つけた変更の数 */
 export const awayCount = (root: string): number => listChanges(root).filter((c) => c.away === 'new' && !c.superseded).length;
 
-/** 一覧を見た: 件数から外す。keep = 開いたときに始める AI の確認の番を待つ印は残す。変わったら true */
-export function seeAway(root: string, keep: boolean): boolean {
+/** 一覧を見た: 件数から外す。keep = 開いたときに AI の確認を始める変更か（番を待つ印を残す）。変わったら true */
+export function seeAway(root: string, keep: (label: string) => boolean): boolean {
   let changed = false;
   for (const { away, ...change } of listChanges(root)) {
-    if (!away || (keep && away === 'seen')) continue;
-    saveChange(root, keep ? { ...change, away: 'seen' } : change);
+    const stay = keep(change.label);
+    if (!away || (stay && away === 'seen')) continue;
+    saveChange(root, stay ? { ...change, away: 'seen' } : change);
     changed = true;
   }
   return changed;

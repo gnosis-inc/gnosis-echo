@@ -1,0 +1,91 @@
+id: settings-auto-check
+title: PR / MR が取り込まれたときだけ、AI の確認を自動で始める設定にする
+purpose: 「変更」の「自動で確かめる」から設定が開き、取り込みと手元のコミットを別々に入・切できて、「変更」のボタンにも出る
+features:
+  - 設定
+  - 変更
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+      - action: click
+        describe: 「自動で確かめる」を押す
+        role: button
+        name: 自動で確かめる
+        exact: true
+  - id: opened
+    after:
+      - open
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 題が「自動で確かめる」
+          selector: .settings-head h2
+          text: 自動で確かめる
+        - action: expectVisible
+          describe: 取り込みの行に、見ているブランチの名前が出ている
+          selector: '[data-setting="triggers.changes"]'
+          text: origin/main
+        - action: expectVisible
+          describe: 定期実行の一覧がある
+          selector: '[data-setting="triggers.list"]'
+          text: 定期実行はありません
+      causedBy: open
+  - id: merge
+    after:
+      - opened
+    steps:
+      - action: click
+        describe: 「PR / MR が取り込まれたとき」を入れる
+        role: checkbox
+        name: PR / MR が取り込まれたとき
+  - id: merge-only
+    after:
+      - merge
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 取り込みが入になっている
+          selector: '[data-setting="triggers.changes"] label:nth-child(1) input:checked'
+        - action: expectVisible
+          describe: 手元のコミットは切のまま
+          selector: '[data-setting="triggers.changes"] label:nth-child(2)
+            input:not(:checked)'
+      causedBy: merge
+  - id: close
+    after:
+      - merge-only
+    steps:
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: shown
+    after:
+      - close
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 「変更」のボタンがオンになっている
+          role: button
+          name: "自動で確かめる: オン"
+      causedBy: merge

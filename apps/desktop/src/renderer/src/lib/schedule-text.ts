@@ -1,5 +1,5 @@
 /**
- * 時刻のきっかけの「いつ」を、人が選ぶ形（毎日・平日・曜日・数時間ごと＋時刻）と cron の間で行き来する。
+ * 定期実行の「いつ」を、人が選ぶ形（毎日・平日・曜日・数時間ごと＋時刻）と cron の間で行き来する。
  * 保存は cron のまま（main の時計が読む）。画面では cron を見せない。
  */
 
@@ -70,7 +70,7 @@ export function formatAt(iso: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS[d.getDay()]}) ${hh}:${mm}`;
 }
 
-/** 時刻のきっかけの 1 回に起きたこと（main の ScheduleOutcome と同じ形） */
+/** 定期実行の 1 回に起きたこと（main の ScheduleOutcome と同じ形） */
 export type Outcome = {
   due: string;
   at: string;
@@ -92,7 +92,7 @@ export type OutcomeText = {
 const ON_TIME_MS = 60_000;
 
 /**
- * 時刻のきっかけの行に出す「実際に起きたこと」。決まった説明文は作らず、来ていた時刻・走らせた時刻・回数・結果だけを言う。
+ * 定期実行の行に出す「実際に起きたこと」。決まった説明文は作らず、来ていた時刻・走らせた時刻・回数・結果だけを言う。
  * 一文はまるごと t() の雛形（英語で語順が変わるので、助詞を別々に訳さない）
  */
 export function describeOutcome(last: Outcome, state: { running?: boolean; waiting?: 'login' | 'continue' | 'input' } = {}): OutcomeText {

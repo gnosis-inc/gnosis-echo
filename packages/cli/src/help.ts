@@ -94,11 +94,11 @@ const HELP_PARTS = [
       書けなくても run の結果と終了コードは変わらない。`),
   t(`  runs [--json]
       過去の実行の一覧。`),
-  t(`  runs stats [--days <日数>] [--trigger <きっかけ>] [--json]
+  t(`  runs stats [--days <日数>] [--trigger <始まり方>] [--json]
       期間（既定 30 日）の成功率（成功 / (成功 + 失敗)。止めたものは数に入れない）と、落ちた理由の内訳。
       全体・テスト別・端末別に出す。理由は結果の error から機械的に分ける（AI は使わない）:
       login・crashed・definition・unreachable・mismatch・element・timeout・stopped・unknown（証拠が消えた）・other。
-      --trigger でそのきっかけの実行だけ（manual / cli / schedule …。毎朝の時刻のきっかけだけなら schedule）。`),
+      --trigger でその始まり方の実行だけ（manual / cli / schedule …。毎朝の定期実行だけなら schedule）。`),
   t(`  show [--run <実行ID>] [--case <id>] [--json]
       実行結果の詳細（ステップごとの成否・エラー・スクショ/録画/trace のパス）。
       テストの実行なら機能ごと・節ごとの結果と、作ったものの名前（値）も出す。
@@ -257,14 +257,14 @@ const HELP_PARTS = [
       flow select <id> / flow clear = リリース候補を選ぶ・外す（id は --json の candidates。画面と同じ保存処理を通り、画面もすぐ読み直す）。
       テストがまだ無ければ rows は null で、要確認は数えられない（0 件と区別する）。状態はこの PC に保存した PR 確認（その変更の版を確かめたもの）だけから。`),
   t(`  changes start [--change <sha|PR / MR の URL>] [--url <実行先>] [--auto] [--json]
-  changes list [--old [<件数>]]  |  changes stop <id>  |  changes takeover <id>  |  changes rm <id>  |  changes auto [on|off]  |  changes hook [show|install|rm]  |  changes seen <id> [<screen>] [--off]
+  changes list [--old [<件数>]]  |  changes stop <id>  |  changes takeover <id>  |  changes rm <id>  |  changes auto [on|off] [merge|commit]  |  changes hook [show|install|rm]  |  changes seen <id> [<screen>] [--off]
       **開発中の自動起動**: コミット（省けば HEAD）か PR / MR を「変更」にして、動いているアプリで PR 確認と同じ AI の確認を流す。
       アプリは AI のタブを開き、影響する画面を順に確かめる。左の欄「変更」に行が増え、流した・人が触る・判定だけの数が出る。
       review checks（PR / MR の確認項目の読み書き）とは別物。
       start は流し始めたらすぐ返る（様子は changes list）。--url でこのブランチ（worktree）だけの実行先を先に置く（_local の上書き）。
       いま開いているテスト先と別のブランチからは始めない（echo はブランチを切り替えない。そのブランチは PR を出して --change <PR の URL> で確かめる）。
       --auto は Claude Code の hook 用: 近くにテスト先が無い・アプリが動いていない・別のブランチなら何もせず 0 で終わり、
-      きっかけ「手元のコミット」（changes auto on。既定 off）のときだけ AI を流す。off なら行を足すだけ。
+      設定「自動で確かめる」（changes auto on。既定 off）が入のときだけ AI を流す。切なら行を足すだけ。
       stop = AI を止める。takeover = AI を止めて、そのタブを人が引き取る（画面の「止めて自分で触る」と同じ）。rm = 変更の行を消す（流している最中は消せない）。
       seen = 変わった画面（AI の確認の対象）と「見た」の印を出す。画面の id を渡すと「見た」にし、--off で外す（画面の「見た」と同じ）。
       list --old = 前の版（新しい版に置き換わった変更）を新しい方から出す（省くと 20 件）。結果か、確認しなかった・始められなかった理由が付く。
@@ -304,7 +304,7 @@ const HELP_PARTS = [
       受信口のパスワード・トークンは secret の参照名だけを書く。CLI・画面・AI のどれで足しても、送り先には秘密を使わせない
       （人が gnosis-echo secret allow で送り先を確かめてから使える）。`),
   t(`  app [status|run|continue|input|cancel|explore|open|schedule|telemetry|side|prepare] …
-      **動いている echo のアプリに頼む**（実行・探検・時刻のきっかけ。結果はアプリの画面にも出る）。
+      **動いている echo のアプリに頼む**（実行・探検・定期実行。結果はアプリの画面にも出る）。
         gnosis-echo app status                         # 実行中か・人の手を待っているか・探検中か
         gnosis-echo app run [--test <id> …|--tag <名> …] [--op <操作id>] [--project <フォルダ>] [--wait]   # アプリで実行（無指定はテスト全部。--tag は繰り返すと AND、0 件は失敗）。--wait で終わるまで待って show、全部成功でなければ終了コード 1
         # --project がアプリで開いているのと別のテスト先なら、画面を切り替えずに裏で走らせる（ログインは頼まずにそのテストを飛ばし、人の操作が要る手は失敗。走るのは一度に 1 つで、実行中なら断る）。省けばアプリで開いているテスト先
@@ -315,8 +315,8 @@ const HELP_PARTS = [
         gnosis-echo app telemetry crash [on|off]   # クラッシュの要約を公開の Issue として送るか（答えは本人に聞く）
         gnosis-echo app side [popout|dock]   # 道具の窓を別窓に出す・元の窓に戻す（無指定は今どちらか）
         gnosis-echo app prepare [status|stop] [--wait]   # Electron のテスト先のリポジトリを準備する（project.yaml の target.prepare。初めてはアプリが人に確かめる）
-        gnosis-echo app schedule [add --cron "0 9 * * 1-5" [--test <id> … | --tag <タグ> …] | on|off|rm <id>]   # アプリの時刻のきっかけ（--tag は tests/<id>.yaml の tags、複数は全部持つもの。--test と同時は不可）
-        # --tag で足した時刻のきっかけは、合うテストが全部「保留」から始まり、人がアプリの画面で入れるまで走らない。合うテストが 0 件の回は走らず行にエラー
+        gnosis-echo app schedule [add --cron "0 9 * * 1-5" [--test <id> … | --tag <タグ> …] | on|off|rm <id>]   # アプリの定期実行（--tag は tests/<id>.yaml の tags、複数は全部持つもの。--test と同時は不可）
+        # --tag で足した定期実行は、合うテストが全部「保留」から始まり、人がアプリの画面で入れるまで走らない。合うテストが 0 件の回は走らず行にエラー
       CLI の run と違い、アプリの中で走る（人がアプリで見られる。ログインが要ればアプリが人に頼む）。
       continue / input は人が済ませた・人に聞いた値だけを渡す。パスワード・認証コードを自分で作らない。`),
   t(`  app settings [--json]  |  app settings set <鍵> <値> [<鍵> <値> …]  |  app settings prune
