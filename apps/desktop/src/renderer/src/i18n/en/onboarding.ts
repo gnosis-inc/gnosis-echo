@@ -52,6 +52,8 @@ export default {
   'リポジトリの紐付け': 'Link a Repository',
   'リポジトリを紐付ける': 'Link a Repository',
   'リポジトリを選ぶ': 'Choose repository',
+  '別のリポジトリを選ぶ': 'Choose another repository',
+  'Issue を出すリポジトリ': 'Repository for Issues',
   '読めなかった GitLab: {hosts}': 'Could not read GitLab: {hosts}',
   'リポジトリを探す': 'Search repositories',
   '非公開': 'Private',

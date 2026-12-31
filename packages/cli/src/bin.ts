@@ -244,6 +244,7 @@ import {
   gitOpenPullRequest,
   gitCreateIssue,
   gitIssueOptions,
+  chooseIssueRepo,
   gitPushWithPr,
   projectGitStatus,
   type CaseResult,
@@ -4599,6 +4600,12 @@ async function cmdGit(project: Project, positional: string[], flags: Record<stri
       return;
     }
     if (sub === 'issue') {
+      // リモートの無いテスト先の出す先を選ぶ（覚えるので、次からは要らない）。--title が無ければ選ぶだけ
+      const repo = flagString(flags, 'repo');
+      if (repo) {
+        const chosen = await chooseIssueRepo(project.root, repo);
+        if (!flagBool(flags, 'options') && !flagString(flags, 'title')) return asJson ? json({ repo: chosen }) : out(t('Issue を出すリポジトリ: {repo}', { repo: chosen }));
+      }
       if (flagBool(flags, 'options')) {
         const o = await gitIssueOptions(project.root);
         if (asJson) return json(o);

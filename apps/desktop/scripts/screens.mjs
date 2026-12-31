@@ -243,6 +243,30 @@ const updateArrives = async (page) => {
   const card = await page.locator('.upd').boundingBox();
   if (card.x < 0 || card.x + card.width > page.viewportSize().width) throw new Error(`The update card must fit in the window: ${JSON.stringify(card)}`);
 };
+/** Issue を書く画面（リモートの無いテスト先。出す先を選ぶ #1769） */
+const ISSUE_PAGE = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#eef1f6"/><rect x="60" y="60" width="300" height="40" rx="6" fill="#356be8"/></svg>').toString('base64');
+const ISSUE_NO_REPO = {
+  issueCapture: { window: null, width: 800, height: 500, pages: [{ shot: ISSUE_PAGE, rect: { x: 0, y: 0, width: 800, height: 500 }, url: 'https://example.com/' }], skipped: false, steps: [], console: [], requests: [], repo: null, canChooseRepo: true },
+  connectionsStatus: [],
+  listRepos: { service: 'github', connected: true, repos: [{ service: 'github', host: 'github.com', fullName: 'demo/shop', cloneUrl: 'https://github.com/demo/shop.git', private: true, updatedAt: '2026-11-04T08:15:00.000Z' }] },
+  setIssueRepo: 'https://github.com/demo/shop',
+};
+const openIssueScreen = async (page) => {
+  await page.getByTestId('issue-open').click();
+  await page.locator('.is-input').first().fill('保存できない');
+};
+const openIssueRepos = async (page) => {
+  await openIssueScreen(page);
+  await page.getByTestId('issue-choose-repo').click();
+  await page.getByText('demo/shop', { exact: true }).waitFor();
+};
+const chooseIssueRepo = async (page) => {
+  await openIssueRepos(page);
+  await page.getByText('demo/shop', { exact: true }).click();
+  await page.locator('.is-repo').filter({ hasText: 'demo/shop' }).waitFor();
+  if (await page.locator('.is-input').first().inputValue() !== '保存できない') throw new Error('The draft must survive choosing a repository');
+  if (await page.locator('.is-send').isDisabled()) throw new Error('Sending must be enabled once a repository is chosen');
+};
 const openCatchUp = (page) => page.locator('.cu-pill').click();
 
 /** テスト先の favicon（stg と dev で同じ画像のときの見本 #1470） */
@@ -795,6 +819,9 @@ export const SCENES = [
   // テスト先を開いている: ブラウザ ＋ 右のタブを順に
   { name: 'target-browser', echo: TARGET },
   { name: 'target-side-list', echo: { ...TARGET, ...SIDE } },
+  { name: 'issue-no-repo', echo: { ...TARGET, ...ISSUE_NO_REPO }, run: openIssueScreen },
+  { name: 'issue-choose-repo', echo: { ...TARGET, ...ISSUE_NO_REPO }, run: openIssueRepos },
+  { name: 'issue-repo-chosen', echo: { ...TARGET, ...ISSUE_NO_REPO }, run: chooseIssueRepo },
   { name: 'target-behind', echo: { ...TARGET, gitCatchUpState: BEHIND } },
   { name: 'target-behind-open', echo: { ...TARGET, gitCatchUpState: BEHIND }, run: openCatchUp },
   { name: 'target-behind-overlap', echo: { ...TARGET, gitCatchUpState: BEHIND_OVERLAP }, run: openCatchUp },

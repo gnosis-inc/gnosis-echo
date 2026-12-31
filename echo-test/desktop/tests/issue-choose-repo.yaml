@@ -1,0 +1,106 @@
+id: issue-choose-repo
+title: リモートの無いテスト先で、Issue を出すリポジトリを選ぶ
+purpose: URL だけで始めたテスト先でも、Issue を書く画面で出す先のリポジトリを選べば「Issue
+  を出す」が押せるようになり、書きかけも残る（#1769。外には何も送らない）
+features:
+  - 変更
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: URL だけでテスト先を作る
+        role: button
+        name: 始める
+        exact: true
+      - action: expectVisible
+        describe: 新しいテスト先に切り替わるのを待つ
+        role: button
+        name: 127.0.0.1
+        exact: true
+      - action: click
+        describe: 右上の Issue を押す
+        role: button
+        name: Issue を書く
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: 題
+        value: ボタンが押せない
+  - id: undecided
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectDisabled
+          describe: 出す先が決まるまで Issue を出すは押せない
+          role: button
+          name: Issue を出す
+      causedBy: open
+  - id: choose
+    after:
+      - undecided
+    steps:
+      - action: click
+        describe: リポジトリを選ぶを押す
+        role: button
+        name: リポジトリを選ぶ
+        exact: true
+      - action: fill
+        describe: リポジトリの URL を入れる
+        role: textbox
+        name: https://github.com/owner/repo.git
+        value: https://github.com/example/shop
+      - action: click
+        describe: 選ぶを押す
+        role: button
+        name: 選ぶ
+        exact: true
+  - id: ready
+    after:
+      - choose
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 選んだリポジトリが出す先に出ている
+          text: https://github.com/example/shop
+        - action: expectValue
+          describe: 書きかけの題が残っている
+          role: textbox
+          name: 題
+          value: ボタンが押せない
+        - action: expectEnabled
+          describe: Issue を出すが押せる
+          role: button
+          name: Issue を出す
+      causedBy: choose

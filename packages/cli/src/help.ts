@@ -348,7 +348,8 @@ const HELP_PARTS = [
                                                        # push して PR/MR を作る（ログインが無ければ作る画面の URL）
         gnosis-echo git issue --title "保存で 500" [--body "…"] [--assignee <login>] [--label <名>] [--milestone <題>] [--type <種類>]
                                                        # push 先に Issue を作る（--assignee・--label は繰り返せる）
-        gnosis-echo git issue --options                # 選べる担当者・ラベル・マイルストーン・種類`),
+        gnosis-echo git issue --options                # 選べる担当者・ラベル・マイルストーン・種類
+        gnosis-echo git issue --repo <URL>             # リモートの無いテスト先で、Issue を出すリポジトリを選ぶ（覚える）`),
   t(`  ref <list|sync|search|show|save|allow> …
       **対象サービスの中身（ソース・ドキュメント）を読む。** テストは対象の仕様を
       知らないと設計できない。project.yaml の references に宣言された場所だけを、

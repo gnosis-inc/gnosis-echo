@@ -120,6 +120,7 @@
     "closeProject": {"how":"ask","args":"","ja":"いまのテスト先を閉じる","en":"Close the current test target","after":true},
     "closeTarget": {"how":"ask","args":"dir: string","ja":"テスト先を閉じる","en":"Close a test target","after":true},
     "gitDiscard": {"how":"ask","args":"paths: string[]","ja":"まだコミットしていない変更を捨てる。戻せません","en":"Discard uncommitted changes. This cannot be undone"},
+    "setIssueRepo": {"how":"ask","args":"url: string","ja":"リモートの無いテスト先で、Issue を出すリポジトリを選ぶ","en":"Choose the repository for issues when the test target has no remote"},
     "issueCapture": {"how":"do","args":"","ja":"いまの画面の写しを撮る","en":"Capture the current screen"},
     "issueHold": {"how":"do","args":"on: boolean","ja":"Issue の写しを撮り終えるまで、ページに焦点が外れたことを伝えない","en":"Keep the page from noticing it lost focus until the issue screenshot is taken"},
     "updateNode": {"how":"do","args":"nodeId: string, patch: { title?: string; test?: boolean; pos?: { x: number; y: number }; as?: string | null; steps?: unknown[]; finally?: unknown[]; }","ja":"古い形の操作を直す","en":"Edit an old-style operation"},

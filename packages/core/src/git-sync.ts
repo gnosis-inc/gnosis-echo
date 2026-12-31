@@ -19,6 +19,7 @@ import { maskSecrets, maskedCount } from './secret-scan';
 import { connectionToken } from './connections';
 import { glabHosts, glabToken } from './glab';
 import { tokenServiceFor } from './refs';
+import { readIssueRepo, writeIssueRepo } from './issue-repo';
 import { cleanIssueFields, droppedIssueFields, issueFieldsForUrl, issueOptionsViaApi, resolveIssueFields, withRecentUse, type IssueFields, type IssueOptions, type ResolvedIssueFields } from './issue-fields';
 
 const execFileP = promisify(execFile);
@@ -1436,10 +1437,10 @@ export async function gitIssueOptions(
   fetchImpl?: FetchLike,
   netFor?: (h: PrHost) => Promise<{ fetchImpl: FetchLike } | null>,
 ): Promise<IssueOptions | null> {
-  const remoteUrl = await gitRemoteUrlRaw(projectRoot);
+  const remoteUrl = await issueRepoUrlRaw(projectRoot);
   const h = remoteUrl ? prHostOf(remoteUrl, await forgeKindOf(remoteUrl)) : null;
   if (!h) return null;
-  const token = await tokenFor(await requireRoot(projectRoot), h);
+  const token = await tokenFor((await repoRoot(projectRoot)) ?? projectRoot, h);
   if (!token) return null;
   const net = !fetchImpl && netFor ? await netFor(h) : null;
   const send = fetchImpl ?? net?.fetchImpl;
@@ -1491,8 +1492,8 @@ export async function gitCreateIssue(
   if (!title) throw new GitError(t('Issue の題が空です'));
   const body = maskedBody.text;
   const masked = maskedCount(maskedTitle.hits) + maskedCount(maskedBody.hits);
-  const remoteUrl = await gitRemoteUrlRaw(projectRoot);
-  if (!remoteUrl) throw new GitError(t('リモートがありません'));
+  const remoteUrl = await issueRepoUrlRaw(projectRoot);
+  if (!remoteUrl) throw new GitError(t('Issue を出すリポジトリが決まっていません。右上の「Issue」の「リポジトリを選ぶ」か、gnosis-echo git issue --repo <URL> で選んでください'));
   const kind = await forgeKindOf(remoteUrl);
   const wanted = cleanIssueFields(issue.fields);
   const forUrl = issueFieldsForUrl(kind, wanted);
@@ -1507,7 +1508,7 @@ export async function gitCreateIssue(
   const manual = { state: 'manual' as const, url: form.url, masked, ...(form.cut ? { fullBody: withPaste(body) } : {}) };
   const h = prHostOf(remoteUrl, kind);
   if (!h) return { ...manual, reason: t('GitHub・GitLab 以外のリモートなので、Issue はリモートのサイトで作ってください') };
-  const root = await requireRoot(projectRoot);
+  const root = (await repoRoot(projectRoot)) ?? projectRoot;
   const token = await tokenFor(root, h);
   if (!token) {
     return { ...manual, reason: noLoginReason(h) };
@@ -1633,8 +1634,33 @@ async function gitRemoteUrlRaw(projectRoot: string): Promise<string | null> {
   return tracked;
 }
 
-/** Issue を出すリポジトリのリモートの URL（認証情報は伏せる）。選び方は gitCreateIssue と同じ。リモートが無ければ null。 */
+/** Issue を出すリポジトリ（生）。リモートがあればそれ、無ければ（URL だけで始めたテスト先など）人が選んだもの。どちらも無ければ null */
+async function issueRepoUrlRaw(projectRoot: string): Promise<string | null> {
+  return (await gitRemoteUrlRaw(projectRoot)) ?? readIssueRepo(projectRoot);
+}
+
+/** Issue を出すリポジトリの URL（認証情報は伏せる）。選び方は gitCreateIssue と同じ。決まっていなければ null。 */
 export async function gitIssueRemoteUrl(projectRoot: string): Promise<string | null> {
-  const url = await gitRemoteUrlRaw(projectRoot);
+  const url = await issueRepoUrlRaw(projectRoot);
   return url ? redactCredentials(url) : null;
+}
+
+/** Issue を出すリポジトリを人が選べるか（リモートがあるテスト先は、そのリモートに決まっている） */
+export async function canChooseIssueRepo(projectRoot: string): Promise<boolean> {
+  return (await gitRemoteUrlRaw(projectRoot)) === null;
+}
+
+/** リモートの無いテスト先で、Issue を出すリポジトリを選ぶ（この PC に覚える）。GitHub・GitLab のリポジトリの URL だけ。覚えた URL を返す */
+export async function chooseIssueRepo(projectRoot: string, url: string): Promise<string> {
+  if (!(await canChooseIssueRepo(projectRoot))) throw new GitError(t('このテスト先の Issue は、git のリモートのリポジトリに出します'));
+  const web = remoteWebUrl(url);
+  const kind = web ? await forgeKindOf(web) : null;
+  const u = web && kind ? new URL(web) : null;
+  // 画面からコピーした URL（…/issues・…/-/issues など）でも、リポジトリの所だけを取る
+  const parts = u ? u.pathname.split('/-/')[0]!.split('/').filter(Boolean) : [];
+  const repo = kind === 'github' ? parts.slice(0, 2) : parts;
+  if (!u || repo.length < 2) throw new GitError(t('GitHub か GitLab のリポジトリの URL を入れてください'));
+  const chosen = `https://${u.host}/${repo.join('/').replace(/\.git$/, '')}`;
+  writeIssueRepo(projectRoot, chosen);
+  return chosen;
 }

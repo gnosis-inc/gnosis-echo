@@ -876,6 +876,7 @@ gnosis-echo git commit --message "古い形の操作を消す"  # プロジェ�
 gnosis-echo git push --json                       # { branch, pullRequestUrl }
 gnosis-echo git pr --title "古い形の操作を消す" --body "- …" --json  # { branch, state, url, reason? }
 gnosis-echo git issue --options --json            # 選べる { assignees, labels, milestones, types }
+gnosis-echo git issue --repo https://github.com/o/r --json  # リモートの無いテスト先で、出す先を選んで覚える { repo }
 gnosis-echo git issue --title "保存で 500" --assignee alice --label bug --json  # { state, url, number, reason?, dropped?, bodyCut? }
 ```
 

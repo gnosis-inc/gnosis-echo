@@ -57,7 +57,7 @@ function repoWithRemote(remote) {
 test('gitCreateIssue: 題が空・リモートが無いときは断る', async () => {
   const dir = repoWithRemote(null);
   await assert.rejects(gitCreateIssue(dir, { title: '  ' }), /題が空/);
-  await assert.rejects(gitCreateIssue(dir, { title: '題' }), /リモートがありません/);
+  await assert.rejects(gitCreateIssue(dir, { title: '題' }), /リポジトリが決まっていません/);
 });
 
 test('gitCreateIssue: GitHub・GitLab 以外のリモートは作らずに理由を返す', async () => {
@@ -267,4 +267,49 @@ test('gitCreateIssue: ログインが無いときの作成画面には、写し�
     assert.equal(long.fullBody, `${'あ'.repeat(3000)}\n\n（ここに画面の写しを貼り付けてください）`);
     assert.equal(calls.length, 0);
   });
+});
+
+test('chooseIssueRepo: リモートの無いテスト先は、選んだリポジトリに Issue を出し、次も覚えている (#1769)', async () => {
+  const { chooseIssueRepo, canChooseIssueRepo, gitIssueRemoteUrl } = await import('../dist/index.js');
+  await onBarePc(async () => {
+    const dir = repoWithRemote(null);
+    assert.equal(await gitIssueRemoteUrl(dir), null);
+    assert.equal(await canChooseIssueRepo(dir), true);
+    // 画面からコピーした URL でもよい。URL の中の認証情報は残さない
+    assert.equal(await chooseIssueRepo(dir, 'https://user:kiwi-tree@github.com/o/r.git'), 'https://github.com/o/r');
+    assert.equal(await chooseIssueRepo(dir, 'https://gitlab.com/g/sub/r/-/issues'), 'https://gitlab.com/g/sub/r');
+    assert.equal(await chooseIssueRepo(dir, 'https://github.com/o/r/issues'), 'https://github.com/o/r');
+    assert.equal(await gitIssueRemoteUrl(dir), 'https://github.com/o/r');
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, '_local', 'issue-repo.json'), 'utf8'), /kiwi-tree/);
+    assert.match(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^_local\/$/m);
+    // ログインが無ければ、選んだリポジトリの作成画面を返す
+    const r = await gitCreateIssue(dir, { title: '題' }, fakeFetch({}).f);
+    assert.equal(r.state, 'manual');
+    assert.match(r.url, /^https:\/\/github\.com\/o\/r\/issues\/new\?/);
+  });
+});
+
+test('chooseIssueRepo: git 管理外のテスト先でも選んで出せる', async () => {
+  const { chooseIssueRepo } = await import('../dist/index.js');
+  await onBarePc(async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-nogit-'));
+    await chooseIssueRepo(dir, 'https://github.com/o/r');
+    assert.match((await gitCreateIssue(dir, { title: '題' }, fakeFetch({}).f)).url, /^https:\/\/github\.com\/o\/r\/issues\/new/);
+  });
+});
+
+test('chooseIssueRepo: リモートがあれば選べず、前に選んだものよりリモートを使う', async () => {
+  const { chooseIssueRepo, canChooseIssueRepo, gitIssueRemoteUrl } = await import('../dist/index.js');
+  const dir = repoWithRemote(null);
+  await chooseIssueRepo(dir, 'https://github.com/o/chosen');
+  execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://github.com/o/r.git'], { stdio: 'pipe' });
+  assert.equal(await gitIssueRemoteUrl(dir), 'https://github.com/o/r.git');
+  assert.equal(await canChooseIssueRepo(dir), false);
+  await assert.rejects(chooseIssueRepo(dir, 'https://github.com/o/other'), /git のリモート/);
+});
+
+test('chooseIssueRepo: GitHub・GitLab のリポジトリでない URL は断る', async () => {
+  const { chooseIssueRepo } = await import('../dist/index.js');
+  const dir = repoWithRemote(null);
+  for (const url of ['', 'foo', 'https://github.com/o', 'https://git.example.org/o/r', 'file:///tmp/r']) await assert.rejects(chooseIssueRepo(dir, url), /GitHub か GitLab/);
 });

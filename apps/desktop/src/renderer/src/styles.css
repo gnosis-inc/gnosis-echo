@@ -6939,6 +6939,7 @@ body.over .pip:not(.wait, .done) { border-color: color-mix(in srgb, var(--muted)
   display: flex;
 }
 .issue-screen {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -7067,6 +7068,18 @@ body.over .pip:not(.wait, .done) { border-color: color-mix(in srgb, var(--muted)
   flex-direction: column;
   gap: 2px;
   font-size: 12px;
+}
+/* 出す先のリポジトリを選ぶ間、書く画面の上に全面で重ねる（下の書きかけは残す） */
+.is-choose {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  background: var(--bg);
+}
+.is-dest button {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 .is-label {
   color: var(--muted);

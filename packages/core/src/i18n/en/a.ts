@@ -80,6 +80,10 @@ export default {
   'コミットのメッセージが空です': 'The commit message is empty',
   'コミットする変更がありません': 'No changes to commit',
   'リモートがありません': 'No remote',
+  'Issue を出すリポジトリが決まっていません。右上の「Issue」の「リポジトリを選ぶ」か、gnosis-echo git issue --repo <URL> で選んでください':
+    'No repository is set for issues. Choose one with "Choose repository" under "Issue" at the top right, or with gnosis-echo git issue --repo <URL>',
+  'このテスト先の Issue は、git のリモートのリポジトリに出します': 'Issues for this test target go to the repository of its git remote',
+  'GitHub か GitLab のリポジトリの URL を入れてください': 'Enter the URL of a GitHub or GitLab repository',
   'このブランチはリモートを追跡していません': 'This branch does not track a remote',
   '手元とリモートの両方に新しいコミットがあるので、早送りでは取り込めません。「pull（rebase）」で積み直してください': 'Both local and remote have new commits, so a fast-forward is not possible. Rebase with "Pull (Rebase)"',
   '途中の操作はありません': 'No operation in progress',
