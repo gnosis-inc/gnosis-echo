@@ -39,7 +39,7 @@ nodes:
         key: Enter
       - action: expectVisible
         describe: ページが開いた
-        page: 127.0.0.1:4390
+        page: 127.0.0.1:4390/big-icon
         role: heading
         name: 大きいアイコンのサイト
   - id: shown
