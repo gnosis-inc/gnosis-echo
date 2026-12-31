@@ -8,9 +8,12 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <main>
-<header><img src="icon.png" width="34" alt="">echo<span class="beta">ベータ版</span><button hidden id="lock">ロック</button></header>
-<h1>認証コード</h1>
-<form id="unlock" autocomplete="off">
+<header><img src="icon.png" width="34" alt="">echo<span class="beta">ベータ版</span><small id="who"></small><button hidden id="lock">ロック</button></header>
+<section hidden id="signin">
+<h1>echo にサインイン</h1>
+<button type="button" class="primary" id="signin-go">サインイン</button>
+</section>
+<form hidden id="unlock" autocomplete="off">
 <h2 id="intro">この端末で始める</h2>
 <button type="button" class="primary" hidden id="bio">生体認証で開く</button>
 <p id="warning">合言葉で設定キーを暗号化し、この端末だけに保存します。合言葉を忘れたりサイトデータを消したりすると復旧できません。各サービスの復旧コードを別に保管してください。</p>
@@ -26,9 +29,11 @@
 <button class="primary" id="add">＋ アカウントを追加</button>
 <button id="pair">PC の echo とつなぐ</button>
 <button hidden id="bio-setup">生体認証で開けるようにする</button>
+<button type="button" id="signout">サインアウト</button>
 </section>
 <form hidden id="register" autocomplete="off">
 <h2>アカウントを追加</h2>
+<video hidden class="scan" id="video" playsinline muted></video>
 <label>QR 画像を読み込む<input type="file" id="image" accept="image/*"></label>
 <label>または設定キー<input required type="password" id="secret" placeholder="設定キーまたは otpauth URI" autocomplete="off"></label>
 <label>サービス名<input id="site" required placeholder="例　GitHub"></label>
@@ -39,8 +44,9 @@
 </form>
 <form hidden id="connect" autocomplete="off">
 <h2>PC の echo とつなぐ</h2>
-<p>PC の echo の 設定 → スマホ で「QR を出す」を押し、その QR を撮ってください。PC と同じ認証アプリの鍵がこのスマホに届きます。</p>
-<label>QR を撮る<input type="file" id="pc-image" accept="image/*" capture="environment"></label>
+<p>PC の echo の 設定 → スマホ で「QR を出す」を押し、その QR にカメラを向けてください。PC と同じ認証アプリの鍵がこのスマホに届きます。</p>
+<video hidden class="scan" id="pc-video" playsinline muted></video>
+<label hidden id="pc-photo">QR を撮る<input type="file" id="pc-image" accept="image/*" capture="environment"></label>
 <label>または QR の文字<input required type="password" id="pc-code" placeholder="gnosis-echo-mobile:…" autocomplete="off"></label>
 <label>このスマホの名前<input id="phone-name" maxlength="100"></label>
 <button class="primary">つなぐ</button>

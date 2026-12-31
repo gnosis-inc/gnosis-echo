@@ -1,0 +1,7 @@
+{
+  "appId": "com.gnosisecho.app",
+  "appName": "echo",
+  "webDir": "dist",
+  "ios": { "contentInset": "never" },
+  "android": { "allowMixedContent": false }
+}

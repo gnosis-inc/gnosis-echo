@@ -2,9 +2,43 @@
 
 > **ベータ版です。使える機能はまだ少なく、今できるのは二段階認証のコードを作ることと、PC の echo とつなぐことです。** App Store・Google Play ではまだ配っていません。画面や保存の形は、予告なく変わることがあります。
 
+## iOS・Android のアプリ
+
+画面（このフォルダの HTML・JS）を Capacitor で包んだアプリです（アプリの ID は `com.gnosisecho.app`、表示名は echo）。`ios/` と `android/` は Capacitor のプロジェクトで、画面のファイルは build のたびに `cap sync` で中へ写します。
+
+```sh
+npm run sync -w @gnosis-echo/mobile      # build して両方へ写す
+npm run ios -w @gnosis-echo/mobile       # Xcode で開く
+npm run android -w @gnosis-echo/mobile   # Android Studio で開く
+```
+
+シミュレーター・エミュレーターでの確かめ（アプリの中で画面を動かし、結果を手元へ送る `test/selftest.mjs` を入れた build で試し、終わったら外した build に戻します）:
+
+```sh
+node apps/mobile/test/native.mjs ios
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=~/Library/Android/sdk node apps/mobile/test/native.mjs android
+```
+
+iOS は Xcode とシミュレーターの実行環境（`xcodebuild -downloadPlatform iOS`）、Android は JDK 21・Android SDK・起動したエミュレーターが要ります。合言葉を決めて公開試験値の鍵を登録し、コードが RFC の値と合うこと、アプリを閉じて開き直しても同じ鍵で開けることを確かめ、画面を docs/screenshots/1439/ios-app-home.png・android-app-home.png に残します。
+
+### サインイン
+
+アプリでは、最初に echo のアカウントでサインインします（PC の echo と同じ発行元・同じクライアント・同じ戻り先 `gnosis-echo://auth/callback`。OAuth の PKCE）。iOS は OS のサインイン用の画面（`ios/App/App/EchoAuth.swift` の ASWebAuthenticationSession）、Android は Custom Tabs で開きます。この端末に残すのは名前・メールなど表示に使うものだけで、トークンはまだ使う機能が無いので保存しません。`test/native.mjs` は、サインインの画面が出ること・ブラウザが開くこと・合わない戻りを断ることまで確かめ、本物のサインインは人が行います。ブラウザで使う版は戻り先を受け取れないので、サインインを求めず合言葉で開きます。
+
+### 試し用の版を作る
+
+- iOS: `npm run testflight -w @gnosis-echo/mobile` で TestFlight に送ります。配布用の証明書などが要ります（`testflight.mjs` の頭に書いてあります）。
+- Android: `cd apps/mobile/android && ./gradlew assembleDebug` で APK を作ります。
+
+## ブラウザで使う版
+
 スマホで二段階認証のコードを作ります。PC の echo とつなぐと、PC と同じ認証アプリの鍵がスマホに届きます（#1439）。
 
 ## 開き方とロック
+
+アプリ（iOS・Android）では、サインインした後は合言葉なしで開きます（#1439 の N2。ほかの認証アプリと同じく、守りは端末のロック）。保管庫の中身の鍵を、この端末だけの鍵（iOS はキーチェーン、Android は Keystore で守る。`EchoKeys`）で包みます。保管庫とサインインした人は、WebView の localStorage でなく OS 側へその場で書きます（`EchoStore`・`store.mjs`。localStorage は書き込みが遅れ、直後にアプリが止められると消えるため）。iCloud・Google のバックアップには載せないので、機種変更やアプリの入れ直しでは鍵を登録し直します。前の版で合言葉を決めてあった保管庫は、合言葉で一度開くと端末の鍵でも包み、次から合言葉なしで開きます。
+
+以下はブラウザで使うときの開き方です。
 
 最初に合言葉（12 文字以上）を決めます。開いたあと「生体認証で開けるようにする」を押すと、次から Face ID・指紋などで開けます（パスキーの PRF を使います。iOS 18 以降の Safari・Android の Chrome を想定し、使えない端末では合言葉で開きます）。合言葉はいつでも使えます。
 
@@ -15,7 +49,7 @@
 ## PC の echo とつなぐ
 
 1. PC の echo の 設定 → スマホ で「QR を出す」を押します（echo アカウントへのサインインが要ります）。
-2. スマホで「PC の echo とつなぐ」を押し、PC の QR を撮って「つなぐ」を押します。
+2. スマホで「PC の echo とつなぐ」を押すとカメラが映るので、PC の QR に向けます。読めたらそのままつなぎます（カメラが使えないときは写真か QR の文字で）。
 3. PC に「〇〇がつなごうとしています」と出たら「このスマホを認める」を押します。PC の認証アプリの鍵がスマホに届きます。
 
 QR にはその PC の箱だけを読み書きできるトークンと箱の鍵が入っています。中身は箱の鍵で暗号化してあり、サーバーには読めません。スマホではその情報を合言葉で暗号化して保存します。PC かスマホで「外す」を押すと、トークンと箱が消えます。つなぐ先のサーバーはビルドのときに決めます（既定は `https://api.gnosis-echo.com`。`ECHO_MOBILE_SERVERS` で変えられます）。サーバーがスマホに対応している必要があります（protocol の vault-tokens の `scope: mobile`）。
@@ -44,7 +78,7 @@ python3 -m http.server 47127 --bind 127.0.0.1 --directory apps/mobile/dist
 PC のブラウザで http://127.0.0.1:47127/ を開きます。試すときは公開試験値だけを使ってください。
 
 1. 12 文字以上の合言葉を決めて「始める」を押します。
-2. 「アカウントを追加」でサービス名と設定キーを入力します。試験用の設定キーは `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ` です。サービス発行の TOTP 用 QR 画像や otpauth URI でも登録できます。
+2. 「アカウントを追加」でサービス名と設定キーを入力します。試験用の設定キーは `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ` です。開くとカメラが映り、サービスの TOTP 用 QR に向けると読み取ります。QR 画像や otpauth URI でも登録できます。
 3. 「登録する」を押し、残り秒数を見てコードをコピーします。別のアプリに移るとロックされます。コピーしたコードはクリップボードに残ります。
 
 ## スマホで使う場合

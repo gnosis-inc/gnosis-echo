@@ -86,6 +86,18 @@ try {
     const browser = await engine.launch(engine === webkit ? { executablePath: process.env.WEBKIT_PATH } : {});
     try {
       const context = await browser.newContext(devices[engine === webkit ? 'iPhone 13' : 'Pixel 5']);
+      // カメラの代わり: window.__qr に置いた画像を映す映像（無ければ白）
+      await context.addInitScript(() => {
+        MediaDevices.prototype.getUserMedia = async () => {
+          const c = document.createElement('canvas');
+          c.width = c.height = 480;
+          const ctx = c.getContext('2d');
+          const draw = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 480, 480); if (window.__qr) ctx.drawImage(window.__qr, 40, 40, 400, 400); };
+          draw();
+          setInterval(draw, 100);
+          return c.captureStream(10);
+        };
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       page.on('pageerror', console.error);
@@ -97,14 +109,17 @@ try {
       await page.fill('#confirm', pass);
       await page.click('#enter');
 
-      // QR を撮ってつなぐ
+      // 開くとすぐカメラが映り、PC の QR を向けるだけでつなぐ（撮る・押すは要らない）
       const start = await pcStart();
       await page.click('#pair');
-      await page.setInputFiles('#pc-image', { name: 'qr.png', mimeType: 'image/png', buffer: await QRCode.toBuffer(start.text) });
-      await page.waitForFunction(() => document.querySelector('#pc-code').value.startsWith('gnosis-echo-mobile:'));
+      await page.locator('#pc-video').waitFor();
+      assert(await page.isHidden('#pc-photo'));
       await page.fill('#phone-name', 'テストの iPhone');
-      await page.getByRole('button', { name: 'つなぐ' }).click();
+      const png = (await QRCode.toBuffer(start.text)).toString('base64');
+      await page.evaluate(async png => { window.__qr = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' })); }, png);
       await page.getByText('「このスマホを認める」を押してください').first().waitFor();
+      assert(await page.isHidden('#pc-video'));
+      await page.evaluate(() => { window.__qr = null; });
       // 手元には合言葉で暗号化して残す（トークン・箱の鍵がそのまま見えない）
       assert(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(start.link.token));
 
