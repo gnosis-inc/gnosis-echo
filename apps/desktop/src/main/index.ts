@@ -500,7 +500,7 @@ type Settings = EchoAiSettings & {
    * （自動の探検は、探検した記録が無ければ開いたときにまた走る）
    */
   pendingExplore?: { project: string; accountId: string };
-  /** アプリ内の時刻のきっかけ（この PC の設定。プロジェクトの鍵ごと） */
+  /** アプリ内の定期実行（この PC の設定。プロジェクトの鍵ごと） */
   schedules?: Schedule[];
   /** タグ指定は旧版が「ぜんぶ」と読まないよう、別の欄に保存する */
   tagSchedules?: Schedule[];
@@ -1042,7 +1042,7 @@ const remoteWatch = new RemoteWatch(
 );
 /** 追うブランチへ自動で追いつく（#1468）。git の守り（gitBusy）を持つ git の IPC の登録で作る */
 let autoCatchUp: AutoCatchUp | undefined;
-const commitWatch = new CommitWatch((root, sha) => void observeReviewStep?.changes.detected(root, sha));
+const commitWatch = new CommitWatch((root, sha, prev) => void observeReviewStep?.changes.detected(root, sha, prev));
 let observeReviewStep: ReturnType<typeof registerReviewIpc> | undefined;
 /** 開いていないテスト先のコミットも拾って「変更」に行を足す（#1688）。アプリ（Electron・スマホ）のテスト先は「変更」が無いので見ない */
 const awayWatch = new AwayWatch({
@@ -2323,7 +2323,7 @@ function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: Ru
   });
 }
 
-// ---- 時刻のきっかけ（アプリ内。画面では「きっかけ」の時刻）----
+// ---- 定期実行（アプリ内。設定の「自動で確かめる」）----
 
 function listSchedules(): Schedule[] {
   const settings = readSettings();
@@ -2335,12 +2335,12 @@ function writeSchedules(schedules: Schedule[]): void {
 }
 
 /**
- * いま走っている（始めようとしている）時刻のきっかけ。queue:start で runId を結び、queue:end で結果を行に書く。
+ * いま走っている（始めようとしている）定期実行。queue:start で runId を結び、queue:end で結果を行に書く。
  * 一度に走る実行は 1 つなので、取り違えない
  */
 let scheduledRun: { scheduleId: string; runId?: string } | null = null;
 
-/** 時刻のきっかけの行の「起きたこと」に結果を書く（その時刻のきっかけが消されていれば何もしない） */
+/** 定期実行の行の「起きたこと」に結果を書く（その行が消されていれば何もしない） */
 function recordScheduleResult(scheduleId: string, result: NonNullable<ScheduleOutcome['result']>): void {
   writeSchedules(listSchedules().map((s) => (s.id === scheduleId && s.last ? { ...s, last: { ...s.last, result } } : s)));
 }
@@ -2351,7 +2351,7 @@ function scheduleTests(project: Project): ScheduleTest[] {
 }
 
 /**
- * 時刻が来た時刻のきっかけを走らせる。対象は「ぜんぶ / テストの id / タグ」のどれか 1 つ。
+ * 時刻が来た定期実行を走らせる。対象は「ぜんぶ / テストの id / タグ」のどれか 1 つ。
  * タグに合うテストが無い・合うものが全部保留なら走らせず、理由を throw する（行の「起きたこと」に残る。黙って「ぜんぶ」や成功にしない）
  */
 function startScheduledRun(s: Schedule): Promise<void> {
@@ -2359,7 +2359,7 @@ function startScheduledRun(s: Schedule): Promise<void> {
   if (!project) throw new Error(t('テスト先を開いていません'));
   const config = project.readConfig();
   requireRunnable(config);
-  // 時刻のきっかけは人がいないので聞けない。確かめたことのない起動内容なら走らせない
+  // 定期実行は人がいないので聞けない。確かめたことのない起動内容なら走らせない
   if (config.target.kind === 'electron' && !appLaunchConfirmed(app.getPath('userData'), project.root, config.target)) throw new Error(t('このアプリの起動を確かめていません。一度、手で実行してください'));
   const target = resolveTarget(s, scheduleTests(project));
   if (target.error) throw new Error(target.error);
@@ -2382,7 +2382,7 @@ function startScheduledRun(s: Schedule): Promise<void> {
       : target.by === 'tests'
         ? t('テスト {n} 件', { n: target.run.length })
         : t('ぜんぶ');
-  win?.webContents.send('run:event', { type: 'log', message: t('時刻のきっかけ（{cron}）を始めます: {what}', { cron: s.cron, what }) });
+  win?.webContents.send('run:event', { type: 'log', message: t('定期実行（{cron}）を始めます: {what}', { cron: s.cron, what }) });
   // queue:start は準備を待ってから出る。結び先は呼ぶ前に置き、始められなければ下の finally で外す（準備中も busy なので、別の回とは結ばれない）
   const pending = { scheduleId: s.id };
   scheduledRun = pending;
@@ -2407,9 +2407,9 @@ const scheduler = new Scheduler({
 });
 
 /**
- * 画面に出す時刻のきっかけ（開いているプロジェクトの分、次回つき）。running はいま走っている時刻のきっかけ、waiting はその実行が人の手を待っている種類。
+ * 画面に出す定期実行（開いているプロジェクトの分、次回つき）。running はいま走っている定期実行、waiting はその実行が人の手を待っている種類。
  * by = どれで選んだか、count = いま走る件数、held = タグに合うが人が確かめていないテスト、
- * login = 対象（走るもの・保留）が使うのに、まだログインを保存していないアカウント（時刻のきっかけは人に頼めず飛ばすので、先に画面でログインしておく）、
+ * login = 対象（走るもの・保留）が使うのに、まだログインを保存していないアカウント（定期実行は人に頼めず飛ばすので、先に画面でログインしておく）、
  * error = 書き方の誤り・いま走らせられない理由（0 件・全部保留）
  */
 export type ScheduleView = Schedule & {
@@ -2423,7 +2423,7 @@ export type ScheduleView = Schedule & {
   waiting?: 'login' | 'continue' | 'input';
 };
 
-/** テストが使うアカウントのうち、ログインが要るのにまだ保存が無いもの（時刻のきっかけは人にログインを頼めず、そのテストを飛ばす） */
+/** テストが使うアカウントのうち、ログインが要るのにまだ保存が無いもの（定期実行は人にログインを頼めず、そのテストを飛ばす） */
 function loginsMissing(project: Project, testIds: readonly string[]): Array<{ id: string; label: string }> {
   const out = new Map<string, string>();
   for (const id of testIds) {
@@ -2469,7 +2469,7 @@ function saveSchedule(input: ScheduleInput, from: 'screen' | 'control' = 'screen
   const project = currentProject();
   const all = listSchedules();
   const prev = input.id ? all.find((s) => s.id === input.id) : undefined;
-  if (input.id && !prev) throw new Error(t('時刻のきっかけ「{id}」はありません（app schedule で id を確かめる）', { id: input.id }));
+  if (input.id && !prev) throw new Error(t('定期実行「{id}」はありません（app schedule で id を確かめる）', { id: input.id }));
   const cron = input.cron === undefined ? prev?.cron : String(input.cron).trim().split(/\s+/).join(' ');
   if (!cron) throw new Error(t('くり返し（cron）が指定されていません'));
   const { error } = cronPreview(cron);
@@ -2494,7 +2494,7 @@ function acceptScheduleTests(id: string, testIds: string[]): ScheduleView[] {
   if (!project) throw new Error(t('テスト先を開いていません'));
   const all = listSchedules();
   const s = all.find((x) => x.id === id);
-  if (!s || scheduleBy(s) !== 'tags') throw new Error(t('時刻のきっかけ「{id}」はありません（app schedule で id を確かめる）', { id }));
+  if (!s || scheduleBy(s) !== 'tags') throw new Error(t('定期実行「{id}」はありません（app schedule で id を確かめる）', { id }));
   const hits = new Set(testsWithTags(scheduleTests(project), s.tags ?? []).map((x) => x.id));
   const want = new Set(testIds.map(String));
   const known = [...new Set([...(s.known ?? []).filter((x) => hits.has(x)), ...[...hits].filter((x) => want.has(x))])];
@@ -3570,7 +3570,7 @@ const controller = new RunController((event: ControllerEvent) => {
 }, browserLogin, () => mbToBytes(runsQuotaMB()), runRecords, runConcurrency, { entry: resolveRunnerEntry, env: runnerEnv }, {
   onCaseDone: markRunDone,
   echoTabs: runEchoTabs,
-  // 窓を閉じている間（mac で窓だけ閉じた時刻のきっかけなど）は、いままでどおり自前のブラウザで
+  // 窓を閉じている間（mac で窓だけ閉じた定期実行など）は、いままでどおり自前のブラウザで
   echoTabsReady: () => Boolean(win && !win.isDestroyed()),
   keepAwake,
   // 対象を起こす確認はタブと同じ道で送る。Node の fetch は OS のプロキシ・PAC を通らず、プロキシの先の対象で毎回 2 分待っていた（#1100）
@@ -4845,9 +4845,13 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     const flow = observeReviewStep.changes;
     const view = ({ root: _root, away: _away, pending: _pending, ...rest }: ReviewChangeView): ControlChange => rest;
     // 画面を開いたときと同じく、最近のコミットを先に拾う（AI は流さない）
-    if (req.op === 'change-list' && req.old) return { ok: true, op: 'changes', auto: flow.settings().auto, changes: flow.old(Number(req.old) || 20).changes.map(view) };
-    if (req.op === 'change-list') { await flow.pickRecent().catch(() => 0); return { ok: true, op: 'changes', auto: flow.settings().auto, changes: flow.list().map(view) }; }
-    if (req.op === 'change-auto') return { ok: true, op: 'changes', auto: (typeof req.on === 'boolean' ? flow.setAuto(req.on) : flow.settings()).auto, changes: flow.list().map(view) };
+    const autos = () => { const { auto, merge, commit } = flow.settings(); return { auto, autos: { merge, commit } }; };
+    if (req.op === 'change-list' && req.old) return { ok: true, op: 'changes', ...autos(), changes: flow.old(Number(req.old) || 20).changes.map(view) };
+    if (req.op === 'change-list') { await flow.pickRecent().catch(() => 0); return { ok: true, op: 'changes', ...autos(), changes: flow.list().map(view) }; }
+    if (req.op === 'change-auto') {
+      if (typeof req.on === 'boolean') flow.setAuto(req.on, req.when === 'merge' || req.when === 'commit' ? req.when : undefined);
+      return { ok: true, op: 'changes', ...autos(), changes: flow.list().map(view) };
+    }
     if (req.op === 'change-remove') { flow.remove(String(req.id ?? '')); return { ok: true, op: 'done' }; }
     if (req.op === 'change-seen') {
       const id = String(req.id ?? '');
@@ -4866,11 +4870,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
       return { ok: false, error: t('いま開いているテスト先と別のブランチです。echo はブランチを切り替えません。PR を出して --change <PR の URL> で確かめる') };
     }
     const ref = typeof req.ref === 'string' && req.ref ? req.ref : 'HEAD';
-    if (req.auto && !observeReviewStep.changes.settings().auto) {
-      const r = await observeReviewStep.changes.start(ref, 'hook', { flow: false });
-      return { ok: true, op: 'change', change: view(r.change), started: false, skipped: t('きっかけ「手元のコミット」が無いので、変更の行を足すだけにしました') };
-    }
-    const r = await observeReviewStep.changes.start(ref, req.auto ? 'hook' : 'cli', { flow: true, onlyIfNew: Boolean(req.auto), background: true, foreground: !req.auto });
+    const r = await observeReviewStep.changes.start(ref, req.auto ? 'hook' : 'cli', { flow: true, auto: Boolean(req.auto), onlyIfNew: Boolean(req.auto), background: true, foreground: !req.auto });
     return { ok: true, op: 'change', change: view(r.change), started: r.started, ...(r.reason ? { skipped: r.reason } : {}) };
   }
   if (req.op === 'review-flow') {
@@ -4969,7 +4969,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
   if (req.op === 'schedules') {
     if (req.save) saveSchedule(req.save, 'control');
     else if (req.remove) {
-      if (!scheduleViews().some((x) => x.id === req.remove)) return { ok: false, error: t('時刻のきっかけ「{id}」はありません（app schedule で id を確かめる）', { id: String(req.remove) }) };
+      if (!scheduleViews().some((x) => x.id === req.remove)) return { ok: false, error: t('定期実行「{id}」はありません（app schedule で id を確かめる）', { id: String(req.remove) }) };
       removeSchedule(String(req.remove));
     }
     return { ok: true, op: 'schedules', tagSelection: true, schedules: scheduleViews().map(({ project: _p, since: _s, known: _k, ...rest }) => rest) };
@@ -5577,8 +5577,8 @@ function registerIpc(): void {
         if (projectPath) refreshNewChanges(projectPath);
       },
       // 本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で
-      auto: () => { const p = currentProject(); return p ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : false; },
-      setAuto: (on) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); writeChangeAuto(app.getPath('userData'), sessionKeys(p.root).key, on); },
+      auto: () => { const p = currentProject(); return p ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : { merge: false, commit: false }; },
+      setAuto: (on, kind) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); writeChangeAuto(app.getPath('userData'), sessionKeys(p.root).key, on, kind); },
     },
     tabRun: (run, tabId) => {
       const p = currentProject(), id = tabId ?? browserHost.activeTabId;

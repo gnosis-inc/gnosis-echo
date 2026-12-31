@@ -352,7 +352,7 @@ test('タグ: planTest は整えたタグを計画に載せ、形に合わない
   // tags が無ければ空
   writeTestGraph(t.p, filterTest(t));
   assert.deepEqual(planTest(t.p, 'filter-others-chat').plan.tags, []);
-  // 合わないものは落として注意に（タグの書き間違いで --all や時刻のきっかけから外れないよう、走らせられる）
+  // 合わないものは落として注意に（タグの書き間違いで --all や定期実行から外れないよう、走らせられる）
   writeTestGraph(t.p, filterTest(t, (g) => ({ ...g, tags: ['smoke', 'bad tag'] })));
   const bad = planTest(t.p, 'filter-others-chat');
   assert.deepEqual(bad.problems, []);

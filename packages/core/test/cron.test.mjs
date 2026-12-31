@@ -1,4 +1,4 @@
-// アプリ内の時刻のきっかけの時刻: cron の 5 つの欄の読み取りと、次に来る時刻（この PC の時間帯）。
+// アプリ内の定期実行の時刻: cron の 5 つの欄の読み取りと、次に来る時刻（この PC の時間帯）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronPreview, nextCronTime, parseCron } from '../dist/index.js';

@@ -65,7 +65,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: 'app schedule',
     usage: 'gnosis-echo app schedule [list | add --cron "0 9 * * 1-5" [--test <id> … | --tag <tag> …] | on|off|rm <id>] [--json]',
-    summary: t('動いているアプリの時刻のきっかけを見る・足す・入切・消す。対象はぜんぶ・テストの id・タグのどれか一つ。複数タグは全部持つテスト。CLI のタグ指定は全部保留から始まり、人がアプリの設定で確かめて入れるまで走らない。0 件・全部保留の回は実行せず理由を予定に残す。'),
+    summary: t('動いているアプリの定期実行を見る・足す・入切・消す。対象はぜんぶ・テストの id・タグのどれか一つ。複数タグは全部持つテスト。CLI のタグ指定は全部保留から始まり、人がアプリの設定で確かめて入れるまで走らない。0 件・全部保留の回は実行せず理由を予定に残す。'),
     json: true,
     needsProject: false,
   },
@@ -219,7 +219,7 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: 'runs stats',
-    usage: t('gnosis-echo runs stats [--days <日数>] [--trigger <きっかけ>] [--json]'),
+    usage: t('gnosis-echo runs stats [--days <日数>] [--trigger <始まり方>] [--json]'),
     summary: t('期間（既定 30 日）の成功率と落ちた理由の内訳（全体・テスト別・端末別）。理由は結果の error から機械的に分ける。'),
     json: true,
     needsProject: true,
@@ -288,9 +288,9 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: 'changes',
-    usage: 'gnosis-echo changes start [--change <sha|PR URL>] [--url <base URL>] [--auto] | list [--old [<count>]] | stop <id> | takeover <id> | rm <id> | auto [on|off] | hook [show|install|rm] | seen <id> [<screen>] [--off] [--app <pid|name>] [--json]',
+    usage: 'gnosis-echo changes start [--change <sha|PR URL>] [--url <base URL>] [--auto] | list [--old [<count>]] | stop <id> | takeover <id> | rm <id> | auto [on|off] [merge|commit] | hook [show|install|rm] | seen <id> [<screen>] [--off] [--app <pid|name>] [--json]',
     summary:
-      t('開発中の自動起動。コミット（省けば HEAD）か PR / MR を「変更」にして、動いているアプリで PR 確認と同じ AI の確認を流す（アプリが AI のタブを開き、影響する画面を順に確かめ、関係する既存テストを流す）。review checks（PR / MR の確認項目の読み書き）とは別物。start は流し始めたらすぐ返る（--json は { change: { id, label, title, branch, state: idle|planning|running|waiting|done|stopped|failed, message, summary: { ai, human, judgement, tests, testsPassed }, current }, started, skipped }）。AI のタブは browser tabs の review に変更の名前が出る。既定の操作先（read / act）は人の見えているタブのままで、AI のタブは触らない。いま開いているテスト先と別のブランチ（worktree）からは始めない（echo はブランチを切り替えない。PR を出して --change <PR の URL> で確かめる）。--auto は Claude Code の hook 用で、近くにテスト先が無い・アプリが動いていない・別のブランチなら何もせず 0 で終わり、きっかけ「手元のコミット」（changes auto on。既定 off。本人が決める）のときだけ AI を流す。list = 変更と状態（queued = 順番待ち）、list --old = 新しい版に置き換わった前の版（結果か、確認しなかった理由つき。既定 20 件）、stop = AI を止める、takeover = AI を止めてそのタブを人が引き取る、rm = 変更の行を消す（流している最中は消せない）。seen <id> = 変わった画面（AI の確認の対象）と人の「見た」の印（--json は { change, screens: [{ id, name, path, seen }] }）、seen <id> <screen> で「見た」にし --off で外す（画面の「見た」と同じ保存処理。「見た」は人が見たという印なので、人に頼まれたときだけ付ける）。hook install は本人の ~/.claude/settings.json に書く（プロジェクトには書かない。本人に聞いてから）。AI の観測は結果で、判定（済・未など）ではない。失敗は終了コード 1、アプリが動いていなければ 2。'),
+      t('開発中の自動起動。コミット（省けば HEAD）か PR / MR を「変更」にして、動いているアプリで PR 確認と同じ AI の確認を流す（アプリが AI のタブを開き、影響する画面を順に確かめ、関係する既存テストを流す）。review checks（PR / MR の確認項目の読み書き）とは別物。start は流し始めたらすぐ返る（--json は { change: { id, label, title, branch, state: idle|planning|running|waiting|done|stopped|failed, message, summary: { ai, human, judgement, tests, testsPassed }, current }, started, skipped }）。AI のタブは browser tabs の review に変更の名前が出る。既定の操作先（read / act）は人の見えているタブのままで、AI のタブは触らない。いま開いているテスト先と別のブランチ（worktree）からは始めない（echo はブランチを切り替えない。PR を出して --change <PR の URL> で確かめる）。--auto は Claude Code の hook 用で、近くにテスト先が無い・アプリが動いていない・別のブランチなら何もせず 0 で終わり、設定「自動で確かめる」（changes auto on|off [merge|commit]。既定 off。本人が決める）が入のときだけ AI を流す。list = 変更と状態（queued = 順番待ち）、list --old = 新しい版に置き換わった前の版（結果か、確認しなかった理由つき。既定 20 件）、stop = AI を止める、takeover = AI を止めてそのタブを人が引き取る、rm = 変更の行を消す（流している最中は消せない）。seen <id> = 変わった画面（AI の確認の対象）と人の「見た」の印（--json は { change, screens: [{ id, name, path, seen }] }）、seen <id> <screen> で「見た」にし --off で外す（画面の「見た」と同じ保存処理。「見た」は人が見たという印なので、人に頼まれたときだけ付ける）。hook install は本人の ~/.claude/settings.json に書く（プロジェクトには書かない。本人に聞いてから）。AI の観測は結果で、判定（済・未など）ではない。失敗は終了コード 1、アプリが動いていなければ 2。'),
     json: true,
     needsProject: false,
   },

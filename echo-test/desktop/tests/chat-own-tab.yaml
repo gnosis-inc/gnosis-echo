@@ -65,10 +65,6 @@ nodes:
       - action: press
         describe: 設定を閉じる
         key: Escape
-      - action: click
-        describe: 右下のペットを押して会話の窓を開く
-        page: about:blank#echo-pet
-        selector: "[data-pet]"
   - id: run
     after:
       - add
@@ -103,6 +99,9 @@ nodes:
     after:
       - waiting
     steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        selector: "[data-pet]"
       - action: fill
         describe: 別のタブでの作業を頼む
         selector: textarea.chat-text

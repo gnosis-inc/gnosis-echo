@@ -143,7 +143,7 @@ const RUN_STATS = {
   ],
   byDevice: [STAT('iPhone 15', 'iPhone 15', 5, 10, 0, [['crashed', 'ブラウザが落ちた', 5]]), STAT('pc', 'PC', 26, 70, 12, [['element', '要素が見つからない', 40]])],
 };
-/** 設定の「きっかけ」の時刻の行（ScheduleView）。nightly の 2 件のうち 1 件は保留、member はログインを保存していない */
+/** 設定「自動で確かめる」の定期実行の行（ScheduleView）。nightly の 2 件のうち 1 件は保留、member はログインを保存していない */
 const SCHEDULES = [
   { id: 's-1', project: 'k', cron: '0 3 * * *', tags: ['nightly'], known: ['invite'], by: 'tags', count: 1, held: [{ id: 'phone-list', title: 'スマホで一覧が崩れない' }], login: [{ id: 'member', label: 'メンバー' }], enabled: true, since: AT, next: '2026-11-05T03:00:00+09:00', last: { due: '2026-11-04T03:00:00+09:00', at: '2026-11-04T03:00:00+09:00', times: 1, result: { runId: RUN_2, passed: 1, failed: 0, skipped: 0, cancelled: false, finishedAt: AT } } },
   { id: 's-2', project: 'k', cron: '0 9 * * 1-5', tests: ['login', 'create-item'], by: 'tests', count: 2, held: [], login: [], enabled: true, since: AT, next: '2026-11-05T09:00:00+09:00' },
@@ -271,8 +271,8 @@ const TARGET = {
   authStatus: { configured: true, user: null },
   originConfirmed: true, connectionsStatus: [], listRefs: [], updateStatus: null,
   aiConnections: [], getTelemetry: { optedIn: false, enabled: false }, commonLogins: [], netList: [],
-  // きっかけ「手元のコミット」が on（設定の「きっかけ」の行と、左の欄の見出しの数）
-  changeAuto: { auto: true },
+  // 設定「自動で確かめる」（PR / MR の取り込みだけ入）
+  changeAuto: { auto: true, merge: true, commit: false },
   // 左の欄の「変更」（#758）: AI が確認中の行と、まだ流していない行
   changeList: { auto: true, changes: [
     { id: '1b4f2c7e-0000-4000-8000-000000000001', at: AT, url: 'echo-change:' + 'a'.repeat(40), head: 'a'.repeat(40), label: 'aaaaaaa', title: '設定の保存で確認を出す', branch: 'feat/confirm-save', root: PROJECT.path, baseUrl: PROJECT.baseUrl, trigger: 'hook', run: '1b4f2c7e-0000-4000-8000-000000000011', state: 'running', message: 'AI が確認中: 設定', summary: { ai: 1, human: 0, judgement: 1, tests: 2, testsPassed: 0 }, current: true },
@@ -661,17 +661,17 @@ export const SCENES = [
     await page.evaluate(() => window.__emit('onAppLink', 'workspaces'));
     if (!process.argv.includes('--renderer')) await page.locator(`[data-setting="signin.${signedIn ? 'workspace' : 'account'}"].flash`).waitFor();
   } })),
-  // きっかけ（時刻）: タグで選ぶ行（保留 1 件・ログインを保存していないアカウント・最後の回）・id で選ぶ行・ぜんぶの行
+  // 定期実行: タグで選ぶ行（保留 1 件・ログインを保存していないアカウント・最後の回）・id で選ぶ行・ぜんぶの行
   ...[undefined, 640].map((width) => ({ name: width ? `settings-schedules-${width}` : 'settings-schedules', width, echo: { ...TARGET, schedules: SCHEDULES }, run: async (page) => {
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(きっかけ|Triggers)$/ }).click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(自動で確かめる|Auto-Check)$/ }).click();
     await page.locator('.sched-row').first().waitFor();
   } })),
-  // きっかけ: 手元のコミットの行だけ（時刻 0 件）と、足す欄で手元のコミットを選んだところ（off から）。狭い設定でも撮る
-  ...[undefined, 640].map((width) => ({ name: width ? `settings-triggers-commit-${width}` : 'settings-triggers-commit', width, echo: { ...TARGET, schedules: [] }, run: async (page) => {
+  // 自動で確かめる: 取り込みを見ているブランチの名前つき・定期実行は 0 件。狭い設定でも撮る
+  ...[undefined, 640].map((width) => ({ name: width ? `settings-auto-check-${width}` : 'settings-auto-check', width, echo: { ...TARGET, schedules: [], gitCatchUpState: BEHIND }, run: async (page) => {
     await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(きっかけ|Triggers)$/ }).click();
-    await page.locator('.sched-row').first().waitFor();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(自動で確かめる|Auto-Check)$/ }).click();
+    await page.locator('.auto-row').first().waitFor();
   } })),
   // プライバシー（#1573）: 送る / 送らないの並びと、開いた「送る内容」。狭い設定でも撮る
   ...[undefined, 640].map((width) => ({ name: width ? `settings-privacy-${width}` : 'settings-privacy', width, echo: { ...TARGET, getTelemetry: {
@@ -780,11 +780,6 @@ export const SCENES = [
     await page.locator('.ai-conn').first().waitFor();
     await page.locator('.ai-conn').first().getByRole('button', { name: /^(編集|Edit)$/ }).click();
     await page.locator('.ai-conn-form select').waitFor();
-  } },
-  { name: 'settings-triggers-add-commit', echo: { ...TARGET, schedules: [], changeAuto: { auto: false } }, run: async (page) => {
-    await page.locator('.trail-account').click();
-    await page.locator('.settings-nav-item').filter({ hasText: /^(きっかけ|Triggers)$/ }).click();
-    await page.locator('.sched-seg button').filter({ hasText: /^(手元のコミット|Local Commit)$/ }).click();
   } },
   // テスト先を開いている: ブラウザ ＋ 右のタブを順に
   { name: 'target-browser', echo: TARGET },

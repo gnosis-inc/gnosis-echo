@@ -112,7 +112,7 @@ function createCommandBus() {
       if (cmd.type === 'run:cancel' && !cancelled) {
         // 待っているステップは「中止」として失敗させ、以降は driver が残りを飛ばす
         cancelled = true;
-        if (cmd.reason === 'unattended') cancellationMessage = t('時刻のきっかけでは人の操作が必要な手順を実行できません');
+        if (cmd.reason === 'unattended') cancellationMessage = t('定期実行では人の操作が必要な手順を実行できません');
         if (cmd.reason === 'background') cancellationMessage = t('裏の実行では人の操作が必要な手順を実行できません。テスト先をアプリで開いて実行してください');
         const err = new Error(cancellationMessage);
         waiters.splice(0).forEach((w) => w.reject(err));

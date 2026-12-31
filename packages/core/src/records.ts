@@ -22,7 +22,7 @@ import { FAILURE_REASONS } from './failure-reasons';
 export const Actor = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('local'), id: z.string().min(1), name: z.string().optional() }),
   z.object({ kind: z.literal('user'), id: z.string().min(1), name: z.string().optional() }),
-  /** 時刻のきっかけなど、人が始めていないもの。 */
+  /** 定期実行など、人が始めていないもの。 */
   z.object({ kind: z.literal('system') }),
   /** 旧 runs/ から取り込んだもの。誰が回したか分からない。 */
   z.object({ kind: z.literal('unknown') }),

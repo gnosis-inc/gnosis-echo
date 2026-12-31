@@ -419,7 +419,7 @@ export default {
   '（なし）': '(none)',
   '＋ 追加…': '+ Add…',
   '参照 {id} はすでにあります': 'Reference {id} already exists',
-  '時刻のきっかけ': 'Time Trigger',
+  '定期実行': 'Scheduled Run',
   '{due} の回を {at} に': 'The {due} run, at {at}',
   '{due} の回を、空いてから {at} に': 'The {due} run, at {at} after waiting',
   '{due} からの {count}を {at} に 1 回': 'Once at {at} for the {count} since {due}',

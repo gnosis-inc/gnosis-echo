@@ -2,7 +2,7 @@ export default {
   "PR / MR の URL を渡してください": "Pass a PR / MR URL",
   "いま開いているテスト先のブランチではないので、何もしません": "Not the branch of the open target, so nothing was done",
   "いま開いているテスト先と別のブランチです。echo はブランチを切り替えません。PR を出して --change <PR の URL> で確かめる": "This is a different branch from the open target. echo does not switch branches. Open a PR and check it with --change <PR URL>",
-  "きっかけ「手元のコミット」が無いので、変更の行を足すだけにしました": "There is no “Local Commit” trigger, so only the change row was added",
+  "設定「自動で確かめる」が切なので、変更の行を足すだけにしました": "Auto-Check is off in Settings, so only the change row was added",
   "この確認はもう順番を待っています": "This check is already waiting its turn",
   "この確認は順番を待っています。先に止めてください": "This check is waiting its turn. Stop it first",
   "ほかの AI の操作かテストが終わったら、自動で始めます": "Starts automatically when the other AI work or tests finish",

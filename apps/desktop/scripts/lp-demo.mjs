@@ -173,7 +173,7 @@ export function demoEcho(lang, shots, video, x = TEXT[lang]) {
     connectionsStatus: [], listRefs: [], aiConnections: [], commonLogins: [], netList: [], inboxesList: [], notesList: [], authenticators: [],
     filesList: { files: [], received: [], missing: [] }, secretsStatus: { keyring: true, secrets: [] },
     gitStatus: git, gitFetch: git,
-    changeAuto: { auto: true }, changeList: { auto: true, changes }, changeRemote: { items: changes.slice(0, -1).map(pull) }, reviewFlow: flow,
+    changeAuto: { auto: true, merge: true, commit: true }, changeList: { auto: true, changes }, changeRemote: { items: changes.slice(0, -1).map(pull) }, reviewFlow: flow,
     reviewRead: review, changeFiles: { body: '', files }, changeSummary: x.summary,
     testsList: tests,
     listRuns: [run(RUN, { trigger: 'manual' }), ...[1450, 2890, 4330].map((m) => run(runId(m), { trigger: 'schedule', branch: 'main' }))],

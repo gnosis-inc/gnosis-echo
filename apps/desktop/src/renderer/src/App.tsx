@@ -5141,7 +5141,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                       <span>{fmtRunId(run.runId)}</span>
                       {run.by && <span className="rh-meta">{run.by}</span>}
                       {run.trigger === 'cli' && <span className="rh-meta">{t('コマンドライン')}</span>}
-                      {run.trigger === 'schedule' && <span className="rh-meta">{t('時刻のきっかけ')}</span>}
+                      {run.trigger === 'schedule' && <span className="rh-meta">{t('定期実行')}</span>}
                       {run.branch && (
                         <span className="rh-meta">
                           {run.branch}

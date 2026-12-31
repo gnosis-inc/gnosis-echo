@@ -10,8 +10,8 @@ import { t } from './lib/i18n';
  * まだ push していない手元のコミット・人が足した変更を新しい順に並べ、AI の確認の状態と行の数を出す。PR / MR の行は押したときに変更の行になる。
  * 並べ方は GitHub の PR 一覧に合わせる: 枠の中の 1 行 1 変更、左に状態の印、題は 1 行、番号・sha・ブランチ・いつ・状態の文は 2 行目に小さく、右に数とボタン。
  * 「止めて自分で触る」で AI を止めてそのタブを人が引き取る。別のブランチ（worktree）で作った変更は、人が押してからそのブランチへ移る。
- * 一覧は main の知らせ（change:changed）で読み直す。見出しには変更の行を作るきっかけ（いまは手元のコミット）のうち on の数を出し、押すと設定の「きっかけ」を開く。
- * 時刻のきっかけはテストを流すだけで変更の行を作らないので数えない（コミットで流れると読み違えないように）
+ * 一覧は main の知らせ（change:changed）で読み直す。見出しの「自動で確かめる」は、AI の確認が自動で始まる設定（取り込み・コミット）のどれかが入ならオンと出し、押すとその設定を開く。
+ * 定期実行はテストを流すだけで変更の行を作らないので見ない（コミットで流れると読み違えないように）
  */
 export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpened, onError, onTriggers }: {
   /** 比較範囲の行（RangeRow）。一覧の先頭に置く */
@@ -27,12 +27,12 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   /** AI のタブへ移った（止めて自分で触る） */
   onOpened: () => void;
   onError: (message: string) => void;
-  /** 設定の「きっかけ」を開く */
+  /** 設定の「自動で確かめる」を開く */
   onTriggers: () => void;
 }) {
   const [changes, setChanges] = useState<ReviewChangeView[]>([]);
-  /** on のきっかけの数（変更の行を作るもの） */
-  const [triggers, setTriggers] = useState(0);
+  /** AI の確認が自動で始まる設定か */
+  const [auto, setAuto] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   /** 最近の PR / MR（GitHub の PR 一覧と同じもの）。読めなければ理由 */
   const [remote, setRemote] = useState<{ items: ReviewCandidate[]; error?: string; loading: boolean }>({ items: [], loading: true });
@@ -51,7 +51,7 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   const oldRead = useRef<{ total: number; rows: ReviewChangeView[] }>({ total: 0, rows: [] });
   useEffect(() => {
     let alive = true;
-    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setTriggers(v.auto ? 1 : 0); setOldTotal(v.old ?? 0); } }).catch(() => undefined);
+    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setAuto(v.auto); setOldTotal(v.old ?? 0); } }).catch(() => undefined);
     load();
     const failed = (error: string) => { if (alive) setRemote((prev) => ({ ...prev, error, loading: false })); };
     void window.echo.changeRemote((items) => {
@@ -151,7 +151,7 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
       <header className="chs-head">
         <h1 className="chs-title">{t('変更')}</h1>
         <span className="chs-spacer" />
-        <button type="button" className={triggers > 0 ? 'on' : ''} onClick={onTriggers}>{triggers > 0 ? t('自動で確かめる: オン') : t('自動で確かめる')}</button>
+        <button type="button" className={auto ? 'on' : ''} onClick={onTriggers}>{auto ? t('自動で確かめる: オン') : t('自動で確かめる')}</button>
         <button type="button" data-nav="review" onClick={onAdd}>{t('変更を足す')}</button>
         <button type="button" className="chs-primary" disabled={busy !== null} onClick={() => void act('now', async () => { onSelect((await window.echo.changeStart()).change.id); })}>{busy === 'now' ? t('確認を準備中…') : t('いまのコミットを確かめる')}</button>
       </header>

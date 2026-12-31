@@ -189,7 +189,7 @@ function world(root: string) {
         return runs.get(id)!;
       },
       autoResume: async (id) => { calls.resume.push(id); begin(id); runs.get(id)!.automation!.status = 'running'; return runs.get(id)!; },
-      auto: () => state.auto, setAuto: (on) => { state.auto = on; }, owns: (id) => running.has(id), busy: () => false,
+      auto: () => ({ merge: state.auto, commit: state.auto }), setAuto: (on) => { state.auto = on; }, owns: (id) => running.has(id), busy: () => false,
       stop: (key) => { calls.stopped.push(key); }, readRun: (_root, id) => runs.get(id) ?? null, lookTab: async () => {}, changed: () => {},
     };
     return new ChangeFlow(deps);
@@ -244,7 +244,7 @@ test('開き直し: 順番待ちは最初から、途中の確認は残りから
   assert.deepEqual(w.flow.list().map((c) => c.state), ['idle', 'done', 'done', 'done', 'done']);
 });
 
-test('開き直し: まとめて確かめていた分は 1 回だけ続ける。きっかけを off にしたら、きっかけが始めた分は続けない', async (t) => {
+test('開き直し: まとめて確かめていた分は 1 回だけ続ける。自動で確かめる設定を切にしたら、自動で始まった分は続けない', async (t) => {
   const root = temp(t), w = world(root);
   for (let i = 1; i <= 6; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
   await until(() => w.running.size === 3, '3 件が動く');

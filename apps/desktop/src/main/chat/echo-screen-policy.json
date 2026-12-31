@@ -139,7 +139,7 @@
     "deletePrompt": {"how":"ask","args":"input: { layer: PromptLayer; id: string; model: string | null }, model?: string","ja":"AI への指示文の書き換えを消す","en":"Delete a change to the instructions given to the AI"},
     "trustProjectPrompts": {"how":"ask","args":"on: boolean, model?: string","ja":"このテスト先が持つ AI への指示文を信頼するかを変える","en":"Change whether this test target's AI instructions are trusted"},
     "vpnAdd": {"how":"ask","args":"name: string, text?: string","ja":"VPN・プロキシの接続を取り込む","en":"Import a VPN or proxy connection","secret":1},
-    "acceptScheduleTests": {"how":"ask","args":"id: string, testIds: string[]","ja":"保留のテストを時刻のきっかけに入れる","en":"Add pending tests to a schedule"},
+    "acceptScheduleTests": {"how":"ask","args":"id: string, testIds: string[]","ja":"保留のテストを定期実行に入れる","en":"Add pending tests to a schedule"},
     "chatOpen": {"how":"do","args":"id: string","ja":"会話を開く","en":"Open a conversation"},
     "chatCreate": {"how":"ask","args":"input: { from?: string; account?: string; connection?: string; model?: string }","ja":"新しい会話を作る","en":"Create a conversation"},
     "chatSend": {"how":"ask","args":"input: { id: string; text: string; attachments?: unknown[]; consult?: { jobId: string; consultationId: string }; seeing?: unknown }","ja":"会話に、あなたとして発言する","en":"Send a message in a conversation as you","after":true},

@@ -272,7 +272,7 @@ export function readTestGraph(project: Project, id: string): TestGraph {
 
 /**
  * タスクの節（AI が利用者として触る）のあるテストか。入れ子で使うテストの中も見る。
- * こういうテストは AI の量を使い結果も揺れるので、選ばずに流れる道（ぜんぶ実行・時刻のきっかけの「ぜんぶ」・AI が選ぶ確認）では流さない。
+ * こういうテストは AI の量を使い結果も揺れるので、選ばずに流れる道（ぜんぶ実行・定期実行の「ぜんぶ」・AI が選ぶ確認）では流さない。
  * タグか id で選んだときだけ流す（#1001 の未決 3）。展開しないので一覧の数だけ呼んでも軽い
  */
 export function graphHasTask(project: Project, graph: Pick<TestGraph, 'id' | 'nodes'>, seen = new Set<string>()): boolean {
