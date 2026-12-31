@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+  <head><meta charset="utf-8" /><title>メモ</title></head>
+  <body>
+    <h1>メモ</h1>
+    <input aria-label="メモの内容" />
+    <button id="add">足す</button>
+    <button id="look">窓の濃さ</button>
+    <p id="opacity"></p>
+    <ul id="list"></ul>
+    <script>
+      document.getElementById('add').onclick = () => {
+        const li = document.createElement('li');
+        li.textContent = document.querySelector('input').value;
+        document.getElementById('list').append(li);
+        location.hash = 'added';
+      };
+      document.getElementById('look').onclick = async () => {
+        document.getElementById('opacity').textContent = '濃さ ' + (await window.memo.opacity());
+      };
+    </script>
+  </body>
+</html>

@@ -51,7 +51,8 @@ test('Electron は URL 無しで走らせられ、ブラウザの入口は理由
   assert.deepEqual(config.target, { kind: 'electron', cwd: '.', args: ['.'] });
   assert.equal(config.baseUrl, '');
   requireRunnable(config);
-  assert.throws(() => requireBaseUrl(config), new RegExp(NO_APP_BROWSER));
+  assert.throws(() => requireBaseUrl(config), (e) => e.message === NO_APP_BROWSER);
+  assert.match(NO_APP_BROWSER, /会話の AI に頼むと作れます/, '使えないと断るだけでなく、できることを伝える（#1748）');
   assert.throws(() => requireRunnable({ baseUrl: '' }), new RegExp(NO_BASE_URL.slice(0, 10)));
 });
 

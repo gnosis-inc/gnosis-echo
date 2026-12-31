@@ -681,8 +681,8 @@ export type OpenConfig = WorkspaceConfig & { device?: Device; target?: ProjectTa
 export const NO_BASE_URL =
   t('対象サービスの URL がまだありません。アプリなら画面上部の「対象サービスの URL」に、CLI なら project.yaml の baseUrl に入れてから、もう一度試してください');
 
-/** Electron のアプリが対象のプロジェクトで、ブラウザを使う入口（記録・ログイン・探検・AI）が出す断り文。 */
-export const NO_APP_BROWSER = t('このプロジェクトの対象は Electron のアプリです。ブラウザを使う機能は使えません。テストの実行だけできます');
+/** Electron のアプリが対象のプロジェクトで、ブラウザを使う入口（記録・ログイン・探検・テストの直し）が出す断り文。 */
+export const NO_APP_BROWSER = t('このプロジェクトの対象は Electron のアプリです。ブラウザを使う機能は使えません（テストは、会話の AI に頼むと作れます）');
 
 /** スマホのアプリが対象のプロジェクトで、まだ使えない入口（テストの実行・記録・ログイン・探検・AI）が出す断り文。 */
 export const NO_MOBILE_YET = t('このプロジェクトの対象はスマホのアプリです。テストの実行とブラウザを使う機能はまだ使えません（「アプリ」の画面で端末を映して触れます）');

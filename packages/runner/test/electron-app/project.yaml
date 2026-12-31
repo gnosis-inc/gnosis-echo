@@ -1,0 +1,7 @@
+name: memo
+target:
+  kind: electron
+  cwd: .
+  args:
+    - .
+stepTimeoutMs: 5000

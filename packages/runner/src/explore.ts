@@ -30,6 +30,7 @@ import { loadedState, saveStateBack } from './drivers/session-sync';
 import { applyInput } from './login';
 import { attachEchoTab, resolveGoto, setContextBase } from './drivers/echo-tab';
 import { newEchoContext } from './echo-context';
+import { openElectronApp } from './drivers/electron';
 import { t } from './i18n';
 
 const engines = { chromium, firefox, webkit };
@@ -49,7 +50,12 @@ export type ExploreArgs = {
    * ログイン状態・端末の大きさはタブのセッションのまま。storageState はログイン画面の見立て（覚えた入口）にだけ使う
    */
   attach?: boolean;
+  /** テスト先のフォルダ。Electron のアプリが対象のとき、起動する場所をここから決める */
+  projectRoot?: string;
 };
+
+/** 文字の少ない画面が描き終わるのを待つ上限。アプリは手元で描くので短くする（小さなアプリは毎回この上限まで待つ） */
+const APP_SETTLE_MS = 3_000;
 
 /** 人の手を待つ手は試し走りでは走らせない（人は相談で画面を見ながら操作する） */
 const HUMAN_STEP = t('試し走りでは人の操作を待てません。人に頼むことがあるなら ask_human で相談し、その場で操作してもらう');
@@ -66,20 +72,30 @@ const HUMAN_STEP = t('試し走りでは人の操作を待てません。人に�
  *
  * 人は普段は見ない（headless）。相談のときだけ画面を親に流し（live）、親から届いた操作（explore:input）を
  * そのまま伝え、人の操作を記録モードと同じやり方でステップにして流す（record）。
+ *
+ * 対象が Electron のアプリなら、ブラウザの代わりにアプリを起動して本体の窓を触る。起動のしかたはテストの実行と同じ
+ *（設定もデータも使い捨て）なので、ここで通った手はテストでも同じ画面から始まる。ログインの保存・goto は無い
  */
-export async function explore({ flat, config, emit: sendEvent, onCommand, filesDir, storageState, inboxes, attach }: ExploreArgs): Promise<void> {
+export async function explore({ flat, config, emit: sendEvent, onCommand, filesDir, storageState, inboxes, attach, projectRoot }: ExploreArgs): Promise<void> {
   const mailPrivacy = createMailRedactor();
   const mailGuard = createMailGuard();
   const emit: ExploreArgs['emit'] = (event) => sendEvent(event.type === 'explore:frame' ? event : mailPrivacy.redact(event));
   const baseUrl = flat?.baseUrl ?? config.baseUrl;
   let browser: Browser | undefined;
   let stopFrames: (() => Promise<void>) | undefined;
+  let closeApp: (() => Promise<void>) | undefined;
+  const appTarget = config.target?.kind === 'electron' ? config.target : undefined;
   const noHuman = () => Promise.reject(new Error(HUMAN_STEP));
   try {
-    const loaded = attach ? undefined : loadedState(storageState);
+    const loaded = attach || appTarget ? undefined : loadedState(storageState);
     let context: BrowserContext;
     let page: Page;
-    if (attach) {
+    if (appTarget) {
+      const opened = await openElectronApp(appTarget, projectRoot ?? process.cwd(), undefined, config, (message) => emit({ type: 'log', message }), undefined, true);
+      closeApp = opened.close;
+      ({ context, first: page } = opened);
+      await page.waitForLoadState('domcontentloaded', { timeout: config.stepTimeoutMs });
+    } else if (attach) {
       const tab = await attachEchoTab({ emit, onCommand });
       ({ browser, context, page } = tab);
       setContextBase(context, baseUrl);
@@ -98,10 +114,13 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
     // 新しいタブが開いたらそちらを操作し、写しもそのタブで撮る。全部閉じられたら終わる
     let ended = false;
     let wake: (() => void) | null = null;
-    const tabs = await TabTracker.attach(context, page, config.stepTimeoutMs, () => {
+    const onClosed = () => {
       ended = true;
       wake?.();
-    });
+    };
+    // アプリは本体の窓に固定する（テストの実行と同じ）
+    const tabs = appTarget ? TabTracker.fixed(page, config.stepTimeoutMs) : await TabTracker.attach(context, page, config.stepTimeoutMs, onClosed);
+    if (appTarget) page.on('close', onClosed);
 
     // 試し走りの間ずっと同じ受け取り口を使う（ダウンロードした後の手で中身を確かめられるように）
     const downloads = new DownloadBox();
@@ -110,10 +129,13 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
       for (let i = 0; i < pathSteps.length; i++) {
         await execWebStep(await tabs.current(), pathSteps[i].step, config.stepTimeoutMs, i, emit, noHuman, filesDir, undefined, downloads);
       }
-    } else {
+    } else if (!appTarget) {
       await page.goto(resolveGoto(page, '/'), { timeout: config.stepTimeoutMs, waitUntil: 'domcontentloaded' });
     }
-    await captureAria(await tabs.current(), config, baseUrl, storageState, emit);
+    if (appTarget) {
+      const aria = await settlePage(page, config, APP_SETTLE_MS);
+      emit({ type: 'snapshot', aria, url: appUrl(page.url()), login: false });
+    } else await captureAria(await tabs.current(), config, baseUrl, storageState, emit);
 
     const recorder = new HumanRecorder(context, emit);
     const live = {
@@ -127,11 +149,12 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
       stopFrames = undefined;
       live.page = cur;
       if (cur.isClosed()) return;
+      const appSize = appTarget ? await windowSize(cur) : undefined;
       stopFrames = await startLiveFrames(
         cur,
         config.browser,
         (data) => {
-          const vp = cur.viewportSize() ?? screenSize(config);
+          const vp = cur.viewportSize() ?? appSize ?? screenSize(config);
           emit({ type: 'explore:frame', data, width: vp.width, height: vp.height });
         },
         { minIntervalMs: 50, scale: SCREEN_SCALE, quality: 80 },
@@ -149,7 +172,7 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
         inputs = inputs.then(async () => {
           const cur = tabs.peek();
           if (ended || cur.isClosed()) return;
-          await applyInput(cur, input, screenSize(config)).catch(() => undefined);
+          await applyInput(cur, input, (appTarget ? await windowSize(cur) : undefined) ?? screenSize(config)).catch(() => undefined);
           void showLive();
         });
       }
@@ -159,7 +182,7 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
     });
 
     // expectMessage は試し走りが始まった後に届いたものだけを見る。take で取り出した値は、後ろの手の {{名前}} に入れて走らせる
-    const ctx: OpContext = { config, baseUrl, storageState, filesDir, emit, downloads, tabs, noHuman, lastAria: '', inboxes, since: new Date(Date.now() - 5_000), values: {}, mailPrivacy, mailGuard };
+    const ctx: OpContext = { app: Boolean(appTarget), config, baseUrl, storageState, filesDir, emit, downloads, tabs, noHuman, lastAria: '', inboxes, since: new Date(Date.now() - 5_000), values: {}, mailPrivacy, mailGuard };
     for (;;) {
       if (queue.length === 0) {
         if (ended) break;
@@ -195,14 +218,37 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
     }
     // 閉じる前に、いまのログイン状態を保存へ書き戻す（対象がセッションの中身を変えていても、次に開くブラウザが続きから始まる）。
     // echo のタブはアプリのセッションが書き戻す
-    if (!attach) await saveStateBack({ context, loaded, page: tabs.peek(), isWall: (p) => isLoginWall(p, baseUrl, storageState), log: (message) => emit({ type: 'log', message }) });
+    if (!attach && !appTarget) await saveStateBack({ context, loaded, page: tabs.peek(), isWall: (p) => isLoginWall(p, baseUrl, storageState), log: (message) => emit({ type: 'log', message }) });
   } finally {
     await stopFrames?.().catch(() => undefined);
     await browser?.close().catch(() => undefined);
+    await closeApp?.().catch(() => undefined);
   }
 }
 
+/** アプリの画面の場所。file: は手元の絶対パスなので、ファイル名とその後（#/settings など）だけにする */
+export function appUrl(url: string): string {
+  const file = /^file:[^?#]*\/([^/?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
+  return file ? `app:${file[1]}${file[2] ?? ''}` : url;
+}
+
+/** アプリの窓の内側の大きさ（Electron の窓は viewportSize() が null）。読めなければ undefined */
+async function windowSize(page: Page): Promise<{ width: number; height: number } | undefined> {
+  const size = (await page.evaluate('({ width: innerWidth, height: innerHeight })').catch(() => undefined)) as { width: number; height: number } | undefined;
+  return size && size.width > 0 && size.height > 0 ? size : undefined;
+}
+
+/** アプリのテストに書けない手を、走らせる前に断る理由。書けるなら null（テストの検査 planTest と同じ範囲に、URL を開く goto を足したもの） */
+export function appStepProblem(step: Step): string | null {
+  if (step.action === 'goto') return t('アプリには開く URL がありません。goto は使わず、画面のボタンやメニューを押して移ります（最初に戻るなら開き直す）');
+  if (step.action === 'closeTab') return t('Electron のアプリでは closeTab（タブを閉じて戻る）を使えません');
+  if ('valueFrom' in step && step.valueFrom) return t('Electron のアプリには保存した秘密を入力できません（{name}）', { name: step.valueFrom });
+  return null;
+}
+
 type OpContext = {
+  /** 対象が Electron のアプリ（ログインの見立てをしない・goto を断る） */
+  app: boolean;
   config: OpenConfig;
   baseUrl: string;
   storageState?: string;
@@ -236,7 +282,7 @@ async function handle(ctx: OpContext, op: Exclude<ExploreOp, { op: 'live' } | { 
 }
 
 async function look(ctx: OpContext, page: Page, shot: boolean, ref?: string): Promise<ExploreView> {
-  await settlePage(page, ctx.config, 6_000);
+  await settlePage(page, ctx.config, ctx.app ? APP_SETTLE_MS : 6_000);
   // ref の表は最後の読み取りのものだけが効くので、一部だけ読むときも画面全体を撮ってから切り出す
   const full = await page.locator('body').ariaSnapshot({ mode: 'ai', boxes: true, timeout: 10_000 });
   ctx.lastAria = full;
@@ -254,27 +300,27 @@ async function look(ctx: OpContext, page: Page, shot: boolean, ref?: string): Pr
     : undefined;
   const pages = page.context().pages();
   const tabs = await Promise.all(
-    pages.map(async (p) => ({ url: p.url(), title: await p.title().catch(() => ''), current: p === page })),
+    pages.map(async (p) => ({ url: ctx.app ? appUrl(p.url()) : p.url(), title: await p.title().catch(() => ''), current: p === page })),
   );
   return {
-    url: page.url(),
+    url: ctx.app ? appUrl(page.url()) : page.url(),
     title: await page.title().catch(() => ''),
     tabs,
     aria,
     shot: image,
-    viewport: page.viewportSize() ?? screenSize(ctx.config),
-    login: await isLoginWall(page, ctx.baseUrl, ctx.storageState),
+    viewport: page.viewportSize() ?? (ctx.app ? await windowSize(page) : undefined) ?? screenSize(ctx.config),
+    login: ctx.app ? false : await isLoginWall(page, ctx.baseUrl, ctx.storageState),
   };
 }
 
 /** 画面の一部を拡大して撮る。chromium は CDP で倍率を上げて撮る（小さいアイコン・文字を見分けるため） */
 function zoom(ctx: OpContext, page: Page, box: ExploreBox): Promise<string> {
-  return zoomShot(page, box, ctx.config);
+  return ctx.app ? windowSize(page).then((size) => zoomShot(page, box, ctx.config, size)) : zoomShot(page, box, ctx.config);
 }
 
 /** 画面の一部を拡大して撮る（タスクの節の AI も使う）。config が無ければ chromium とみなし、窓の大きさはページから */
-export async function zoomShot(page: Page, box: ExploreBox, config?: OpenConfig): Promise<string> {
-  const vp = page.viewportSize() ?? (config ? screenSize(config) : { width: 1280, height: 720 });
+export async function zoomShot(page: Page, box: ExploreBox, config?: OpenConfig, size?: { width: number; height: number }): Promise<string> {
+  const vp = page.viewportSize() ?? size ?? (config ? screenSize(config) : { width: 1280, height: 720 });
   const x = Math.max(0, Math.min(vp.width - 1, Math.round(box.x)));
   const y = Math.max(0, Math.min(vp.height - 1, Math.round(box.y)));
   const w = Math.max(1, Math.min(vp.width - x, Math.round(box.w)));
@@ -372,6 +418,8 @@ async function act(ctx: OpContext, raws: ExploreStep[]): Promise<ExploreActResul
       }
       const step = parsed.data;
       if (step.action === 'awaitUser' || step.action === 'awaitUserInput') return fail(HUMAN_STEP);
+      const notInApp = ctx.app ? appStepProblem(step) : null;
+      if (notInApp) return fail(notInApp);
       // 探検では、画面の外へ HTTP を送る request は走らせない（探索中の AI が API でデータを作る・消さないため）
       if (step.action === 'request') return fail(t('探検では request は使えません（テストの準備・後片付けに書く）'));
       // expectCount は複数に当たることが前提（数えるのが目的）なので、1 つに絞らせない

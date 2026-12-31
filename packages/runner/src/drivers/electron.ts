@@ -32,6 +32,27 @@ function playwrightLoader(): string {
 }
 
 /**
+ * 窓を見えなくしたまま動かすフック（electron -r で先に読み込む）。AI がテストを組み立てる間はアプリを何度も開き直すので、
+ * 窓が人の作業の前に出ないようにする。隠す（hide）と描画が止まるので、透明・クリックを通す・前に出ない にする
+ */
+const QUIET_HOOK = `'use strict';
+const { app } = require('electron');
+app.on('browser-window-created', (_e, w) => {
+  const fit = () => {
+    if (w.isDestroyed()) return;
+    try {
+      w.setOpacity(0);
+      w.setIgnoreMouseEvents(true);
+      w.setFocusable(false);
+      if (process.platform !== 'linux') w.setSkipTaskbar(true);
+    } catch {}
+  };
+  fit();
+  w.on('show', fit);
+});
+`;
+
+/**
  * 証拠に残す 1 行。文章には何が混ざるか決め打ちできない（確認コード・パスワードの値など）ので、文面は保存しない。
  * 残すのはエラーの種類の名前とスタックの場所だけ。残さないなら null
  */
@@ -73,15 +94,18 @@ function keepAppLog(app: ElectronApplication, file: string): void {
 
 /**
  * Electron のアプリを起動して本体の窓につなぐ。起動のたびに userData と HOME を使い捨てにする。
- * 配布版は --inspect を切っていることが多く Playwright でつなげないので、ソースからの起動（cwd + args）を対象にする
+ * 配布版は --inspect を切っていることが多く Playwright でつなげないので、ソースからの起動（cwd + args）を対象にする。
+ * video を省くと録画しない。quiet = 窓を見えなくしたまま動かす（AI の試し走り）
  */
-export async function openElectronApp(target: ElectronTarget, projectRoot: string, video: { dir: string; size: { width: number; height: number } }, config: { trackers?: Partial<WorkspaceConfig['trackers']> } = {}, log: (message: string) => void = () => undefined, logFile?: string): Promise<OpenedApp> {
+export async function openElectronApp(target: ElectronTarget, projectRoot: string, video: { dir: string; size: { width: number; height: number } } | undefined, config: { trackers?: Partial<WorkspaceConfig['trackers']> } = {}, log: (message: string) => void = () => undefined, logFile?: string, quiet = false): Promise<OpenedApp> {
   const cwd = resolveAppCwd(projectRoot, target.cwd);
   const stale = checkAppBuild(cwd, target.args);
   if (stale) log(stale);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gnosis-echo-app-'));
   const userData = path.join(home, 'userData');
   fs.mkdirSync(userData);
+  const quietHook = path.join(home, 'quiet-hook.cjs');
+  if (quiet) fs.writeFileSync(quietHook, QUIET_HOOK, 'utf8');
   let app: ElectronApplication | undefined;
   let noDisposable = false;
   const close = async () => {
@@ -98,7 +122,7 @@ export async function openElectronApp(target: ElectronTarget, projectRoot: strin
   const executablePath = resolveElectronBin(projectRoot, cwd);
   try {
     // 使い捨ての指定は最後に置く（同じ引数が args にあっても、後ろが効く）
-    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), ...target.args, `--user-data-dir=${userData}`, ...appKeychainArgs()], env: appEnv(home), timeout: OPEN_MS * 0.4, recordVideo: video });
+    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), ...(quiet ? ['-r', quietHook] : []), ...target.args, `--user-data-dir=${userData}`, ...appKeychainArgs()], env: appEnv(home), timeout: OPEN_MS * 0.4, ...(video ? { recordVideo: video } : {}) });
     if (logFile) keepAppLog(app, logFile);
     await applyEchoRoutes(app.context(), config);
     // 効いていなければ手元のデータに触れるので止める

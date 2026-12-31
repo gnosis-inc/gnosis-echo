@@ -563,4 +563,6 @@ export default {
   "テストのブラウザの値が違います": "Invalid value for the test browser",
   "新しいブラウザでログインできなかったので、アカウントのブラウザで走らせます": "Couldn't sign in with a new browser, so this runs in the account's browser",
   "自動で入れる保存したログインが無いので、アカウントのブラウザで走らせます": "There is no saved login that can sign in automatically, so this runs in the account's browser",
+  "アプリを開く": "Open the app",
+  "アプリの画面の読み取りがタイムアウトしました": "Reading the app's screen timed out",
 } satisfies Record<string, string>;

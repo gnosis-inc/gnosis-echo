@@ -168,6 +168,9 @@ const MAX_SCREEN = 40_000;
 /** CLI から頼まれた会話（ChatTurnInput.fromAgent）で渡さない道具 */
 export const AGENT_WITHHELD: ReadonlySet<string> = new Set(['git_push', 'git_pr', 'git_issue']);
 
+/** Electron のアプリの会話で渡さない道具（ブラウザの操作の記録・ログイン・遷移図はアプリに無い） */
+export const DESKTOP_APP_WITHHELD: ReadonlySet<string> = new Set(['browser_history', 'login', 'map_screen', 'insight_write']);
+
 /** AI に返す参照の文の長さ。画面に見せる中身も同じだけ（AI が見た範囲 = 人が確かめられる範囲） */
 const MAX_REF_TEXT = 20_000;
 
@@ -596,29 +599,40 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
       : []),
     {
       name: 'look_screen',
-      description:
-        t('対象サービスの画面を、アカウントのログイン状態で開いて読む（AI 向けの読み取り。押せる要素・見出しなど）。') +
-        t('path を渡すとそのページを開く（省略なら開始画面、2 回目からは前の画面のまま）。ログイン画面なら login: true と出る'),
-      parameters: {
-        type: 'object',
-        properties: {
-          account: { type: 'string', description: t('アカウントの id（「# アカウント」にあるもの。省略なら開始状態のアカウント）') },
-          path: { type: 'string', description: t('開くページ（/settings など。baseUrl からの相対）') },
-        },
-      },
+      description: input.desktopApp
+        ? t('対象のアプリを起動して、本体の窓の画面を読む（AI 向けの読み取り。押せる要素・見出しなど）。2 回目からは同じ窓のまま')
+        : t('対象サービスの画面を、アカウントのログイン状態で開いて読む（AI 向けの読み取り。押せる要素・見出しなど）。') +
+          t('path を渡すとそのページを開く（省略なら開始画面、2 回目からは前の画面のまま）。ログイン画面なら login: true と出る'),
+      parameters: input.desktopApp
+        ? { type: 'object', properties: {} }
+        : {
+            type: 'object',
+            properties: {
+              account: { type: 'string', description: t('アカウントの id（「# アカウント」にあるもの。省略なら開始状態のアカウント）') },
+              path: { type: 'string', description: t('開くページ（/settings など。baseUrl からの相対）') },
+            },
+          },
       run: async (i) => {
+        // アプリは 1 つだけ開く（アカウント・path を書かれても見ない）
+        if (input.desktopApp) i = {};
         const account = pickAccount(i.account);
         if (!account) return `❌ ${t('アカウント「{id}」はありません。使えるのは: {ids}', { id: String(i.account), ids: accountIds().join(', ') })}`;
         const path = typeof i.path === 'string' && i.path.trim() ? i.path.trim() : undefined;
         try {
           let b = browsers.get(account);
           if (!b) {
-            b = await deps.openBrowser(account);
+            const t0 = Date.now();
+            try {
+              b = await deps.openBrowser(account);
+            } finally {
+              // アプリの起動を人が確かめている間は、会話の持ち時間に数えない
+              if (input.desktopApp) waitingMs += Date.now() - t0;
+            }
             browsers.set(account, b);
           }
           const v = await b.view(path);
           await saw(v.url, b.shot);
-          deps.sink.did(t('画面を読みました（{account}・{url}）', { account: labelOf(account), url: shortUrl(v.url) }), true);
+          deps.sink.did(input.desktopApp ? t('アプリの画面を読みました') : t('画面を読みました（{account}・{url}）', { account: labelOf(account), url: shortUrl(v.url) }), true);
           // 上限を超えたら開いているメニュー・ダイアログを残して縮める（#1096）
           const fit = fitAria(v.aria, MAX_SCREEN);
           const aria = fit.omitted ? `${fit.text}\n${t('…(一部省略)')}` : v.aria;
@@ -633,7 +647,12 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
             },
           ];
         } catch (e) {
-          deps.sink.did(t('画面を読めませんでした（{account}）', { account: labelOf(account) }), false);
+          // アプリは落ちたかもしれないので持ち続けない（次は開き直す）
+          if (input.desktopApp) {
+            browsers.get(account)?.close();
+            browsers.delete(account);
+          }
+          deps.sink.did(input.desktopApp ? t('アプリの画面を読めませんでした') : t('画面を読めませんでした（{account}）', { account: labelOf(account) }), false);
           return `❌ ${t('画面を読めませんでした')}: ${e instanceof Error ? e.message : String(e)}`;
         }
       },
@@ -965,7 +984,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
 
   // CLI から別のエージェントが頼んだ会話では、外へ出す道具（push・PR・Issue）を渡さない（依頼文だけで外に届かせない）
   // 別のものが動いている間の番では、読む道具だけを渡す（chat-busy.ts）
-  const usable = tools.filter((x) => !(input.fromAgent && AGENT_WITHHELD.has(x.name)) && (!input.busy || ANSWER_TOOLS.has(x.name)));
+  const usable = tools.filter((x) => !(input.fromAgent && AGENT_WITHHELD.has(x.name)) && (!input.busy || ANSWER_TOOLS.has(x.name)) && !(input.desktopApp && DESKTOP_APP_WITHHELD.has(x.name)));
   try {
     return await runAgentLoop({
       ai: deps.ai,

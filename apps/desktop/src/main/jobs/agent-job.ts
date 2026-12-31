@@ -313,9 +313,21 @@ function text(str: string, screen = false): AgentPart {
   return { type: 'text', text: str, screen };
 }
 
+/** Electron のアプリの仕事で渡さない道具（遷移図と別のアカウント。どちらも URL のあるページが前提） */
+export const DESKTOP_APP_JOB_WITHHELD: ReadonlySet<string> = new Set(['map_find', 'map_screen', 'go_screen', 'map_explore', 'insight_write', 'hand_changes', 'state_reset', 'switch_account', 'use_op']);
+
+/** Electron のアプリの仕事の最初のメッセージに書く、開始状態と決まり（baseUrl・アカウントの代わり） */
+const DESKTOP_APP_BRIEF = t(`対象はデスクトップのアプリ（Electron）で、ブラウザではない。道具の説明の「ブラウザ」は、このアプリの本体の窓と読み替える。
+- テストは、アプリを起動した直後の画面から始まる。設定もデータも毎回まっさら（restart と finish も、アプリを起動し直して最初から）。初回の案内を閉じる・データを作る手も、下書きに積む
+- 使えない手: goto（URL が無い。画面のボタンやメニューを押して移る）・closeTab・保存した秘密（valueFrom）。アカウントの切り替えと遷移図も無い
+- 触れるのは本体の窓だけ。OS のファイル選択・メニューバー・別の窓が要るなら give_up で理由を書く（ファイルを選ぶ欄が画面にあれば upload は使える）
+- アプリを閉じる・終わらせる手は積まない`);
+
 export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps, build: BuildContext | null): Promise<DesignOutcome> {
   const { project, ai } = deps;
   const config = project.readConfig();
+  /** Electron のアプリ: 起動した直後の画面から始まる・アカウントは 1 つ・遷移図は使わない（テストの手はその場に書く） */
+  const desktopApp = config.target.kind === 'electron';
   const isFix = job.kind === 'fix' && job.fix;
   const pathContext = job.from ? project.flattenTest(job.from) : null;
   const trace = new TraceWriter(deps.dir, job.id);
@@ -389,6 +401,8 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
           draft = newOp(curAccount);
           return null;
         }
+        // アプリには開く URL が無い。操作の無い後始末は、付ける先ができるまで持っておく
+        if (desktopApp) return null;
         draft.main.push({ step: { action: 'goto', path: '/', describe: t('トップを開く') }, by: 'ai' });
       } else {
         return null;
@@ -419,7 +433,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     const fromId = (opts.path ?? account === job.accountId) ? job.from : undefined;
     for (;;) {
       ctx.checkStop();
-      const s = deps.session(fromId, account);
+      const s: { storageState?: string } = desktopApp ? {} : deps.session(fromId, account);
       storageState = s.storageState;
       const label = deps.account(account).label;
       if (!storageState && account !== DEFAULT_ACCOUNT) {
@@ -536,6 +550,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
   };
   /** いまの画面が遷移図のどの画面か。遷移図に無い画面で、下書きから再生できるなら、来た手ごと遷移図に足す */
   const matchView = (view: ExploreView): string => {
+    if (desktopApp) return t('（アプリの画面。遷移図は使わない）');
     let pathname = '/';
     try {
       pathname = new URL(view.url).pathname;
@@ -1427,7 +1442,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     const open = async (account: string): Promise<ExploreSession> => {
       const hit = fresh.get(account);
       if (hit) return hit;
-      const st = deps.session(undefined, account).storageState;
+      const st = desktopApp ? undefined : deps.session(undefined, account).storageState;
       const started = await ExploreSession.start(project, { storageState: st }, activityOf(account, 'check'));
       if (started.snapshot.login) {
         started.session.close();
@@ -1551,13 +1566,13 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     const testId = `t-${job.id}`;
     const nodes: TestGraph['nodes'] = [];
     const now = new Date().toISOString();
-    const model = map().model;
-    let start = model.screens.find((x) => x.start);
-    if (!start) {
+    const screens = desktopApp ? [] : map().model.screens;
+    let start = screens.find((x) => x.start);
+    if (!start && !desktopApp) {
       // まだ遷移図が無い（探検していない）プロジェクト: 開始画面だけ作って、そこから出る手にする
       start = { id: newModelId('screen'), title: t('トップ'), path: '/', start: true, origin: { by: 'job', at: now, from: job.id }, hands: [] };
       writeScreen(project, start);
-      model.screens.push(start);
+      screens.push(start);
     }
     /** 前の操作の区切りが終わった画面（次の区切りの画面が分からないときの当て） */
     let prevTo: string | undefined;
@@ -1591,11 +1606,16 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
           prevTo = g.to ?? prevTo;
           return;
         }
+        if (desktopApp) {
+          const cleanup = g.cleanup.map((st) => templ(st, usable));
+          nodes.push({ id, title: g.title, after, as: g.account, steps: g.main.map((d) => templ(d.step, usable)), ...(Object.keys(makes).length ? { makes } : {}), ...(cleanup.length ? { cleanup } : {}) });
+          return;
+        }
         // 区切りは、始めた画面から出る手として遷移図に足す。そのアカウントの最初の区切りは開始画面から。
         // 画面が分からなければ、前の区切りが終わった画面、それも無ければ開始画面
         const first = !segs.slice(0, i).some((x) => x.account === g.account);
         const atId = g.at ?? (first ? start?.id : (prevTo ?? start?.id));
-        const at = atId ? model.screens.find((x) => x.id === atId) : undefined;
+        const at = atId ? screens.find((x) => x.id === atId) : undefined;
         if (!at) throw new Error(t('遷移図に開始画面がありません。先に探検するか、操作を移してください'));
         let steps = g.main.map((d) => templ(d.step, usable));
         // 画面の手は、その画面に居るところから始まる。先頭の「その画面を開く」は行き方が入れるので外す
@@ -1659,7 +1679,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     job.checks = undefined;
     outcome = { status: 'passed', testId, note: summary };
     finished = true;
-    trace.note(t('保存: テスト {id}（遷移図に操作 {n} 件を足した）', { id: testId, n: created.length }));
+    trace.note(desktopApp ? t('保存: テスト {id}', { id: testId }) : t('保存: テスト {id}（遷移図に操作 {n} 件を足した）', { id: testId, n: created.length }));
     const pushed = await publishTest(testId, String(input.commit ?? '').trim() || t('テストを足す: {title}', { title: job.item.title }));
     return t('✅ 新しいブラウザで最初から通り、確認の効き目も確かめました。テストとして保存しました（{id}）', { id: testId }) + pushed;
   };
@@ -1676,7 +1696,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     try {
       const r = await deps.publish({
         branch,
-        files: [path.join(project.root, 'tests', `${testId}.yaml`), path.join(project.root, 'model'), ...madeFiles],
+        files: [path.join(project.root, 'tests', `${testId}.yaml`), ...(fs.existsSync(path.join(project.root, 'model')) ? [path.join(project.root, 'model')] : []), ...madeFiles],
         message,
       });
       const o = publishOutcome(branch, r, at);
@@ -1879,12 +1899,12 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
         );
       }
       const accs = project.readConfig().accounts;
-      parts.push(
+      if (!desktopApp) parts.push(
         `${t('# アカウント（switch_account で切り替えられる。いまは「{label}」）', { label: deps.account(job.accountId).label })}\n` +
           (accs.length ? accs.map((a) => `- ${a.id}: ${a.label}${a.note ? t('（{note}）', { note: a.note }) : ''}`).join('\n') : `- ${DEFAULT_ACCOUNT}: ${t('既定のアカウント（1 人だけ）')}`),
       );
-      const hands = map().model.screens.flatMap((sc) => sc.hands.filter((h) => h.kind === 'op' && !h.stale).map((h) => ({ screen: sc, h })));
-      const olds = project.listNodes().flatMap((e) => (e.ok && e.node.steps.length > 0 ? [e.node] : []));
+      const hands = desktopApp ? [] : map().model.screens.flatMap((sc) => sc.hands.filter((h) => h.kind === 'op' && !h.stale).map((h) => ({ screen: sc, h })));
+      const olds = desktopApp ? [] : project.listNodes().flatMap((e) => (e.ok && e.node.steps.length > 0 ? [e.node] : []));
       if (hands.length || olds.length) {
         parts.push(
           `${t('# 遷移図の操作（use_op で使い回せる。その画面に居なければ行き方を先に走らせる。中身は map_screen で見える）')}\n` +
@@ -1902,7 +1922,9 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
       }
     }
     parts.push(
-      `${t('# 開始状態')}\n${describeStart(pathContext)}\nbaseUrl: ${config.baseUrl}\n${t('アカウント: {label}。ログイン済みの状態で始まる', { label: `${account.label}${account.note ? t('（{note}）', { note: account.note }) : ''}` })}`,
+      desktopApp
+        ? `${t('# 開始状態')}\n${DESKTOP_APP_BRIEF}`
+        : `${t('# 開始状態')}\n${describeStart(pathContext)}\nbaseUrl: ${config.baseUrl}\n${t('アカウント: {label}。ログイン済みの状態で始まる', { label: `${account.label}${account.note ? t('（{note}）', { note: account.note }) : ''}` })}`,
       `${t('# 名前の決まり')}\n${t('テストの中で作るもの（フォルダ・テンプレートなど）の名前は「echo-test-{token}-」で始める（同時に走る他のテストとぶつからないため）', { token: job.token })}`,
     );
     const steer = build?.steering() ?? [];
@@ -1917,10 +1939,11 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
           (danger.length ? `\n\n${t('## 危険操作（必ず守る）')}\n${danger.map((n) => `- ${n.title}: ${n.body.replace(/\n+/g, ' ')}`).join('\n')}` : ''),
       );
     }
-    const m = map();
-    const dangers = dangerInsightsText(m.model);
+    // アプリには遷移図が無い（読むと空の遷移図を作りうるので触らない）
+    const m = desktopApp ? null : map();
+    const dangers = m ? dangerInsightsText(m.model) : '';
     if (dangers) parts.push(`${t('# 遷移図の危険操作（その画面に行く前から必ず守る）')}\n${dangers}`);
-    parts.push(
+    if (m) parts.push(
       m.model.screens.length > 0
         ? `${t('# 遷移図の索引（画面の中身は map_screen、行き方どおりに行くなら go_screen。操作の id はテストの use に書ける）')}\n${modelIndex(m.model, m.local, curAccount)}`
         : t('# 遷移図\nまだ遷移図（対象の画面と手）がありません。画面を見ながら進めるか、必要なら map_explore で探検させる'),
@@ -1992,7 +2015,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
         if (job.from) {
           // 起点のノードまでの経路は、その操作を使う区切りにする（ブラウザはそこまで再生済み）
           segs.push({ kind: 'op', account: curAccount, title: project.readNode(job.from).title, main: [], cleanup: [], use: job.from });
-        } else {
+        } else if (!desktopApp) {
           // テストの実行では、ブラウザは何も開いていないところから始まる
           draft.main.push({ step: { action: 'goto', path: '/', describe: t('{label} としてトップを開く', { label: deps.account(curAccount).label }) }, by: 'ai' });
         }
@@ -2023,7 +2046,7 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     const result = await runAgentLoop<null>({
       ai,
       system: systemPrompt(isFix ? 'fix' : 'build', ai.model, project.root),
-      tools,
+      tools: desktopApp ? tools.filter((x) => !DESKTOP_APP_JOB_WITHHELD.has(x.name)) : tools,
       first,
       history,
       startTurn: resume?.turn,

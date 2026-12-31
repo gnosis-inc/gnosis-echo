@@ -624,4 +624,7 @@ export default {
   "expectNumber: この数以下": "expectNumber: at most this number",
   "expectNumber: この数より大きい": "expectNumber: greater than this number",
   "expectNumber: この数以上": "expectNumber: at least this number",
+  "対象はデスクトップのアプリ（Electron）で、ブラウザではない。道具の説明の「ブラウザ」は、このアプリの本体の窓と読み替える。\n- テストは、アプリを起動した直後の画面から始まる。設定もデータも毎回まっさら（restart と finish も、アプリを起動し直して最初から）。初回の案内を閉じる・データを作る手も、下書きに積む\n- 使えない手: goto（URL が無い。画面のボタンやメニューを押して移る）・closeTab・保存した秘密（valueFrom）。アカウントの切り替えと遷移図も無い\n- 触れるのは本体の窓だけ。OS のファイル選択・メニューバー・別の窓が要るなら give_up で理由を書く（ファイルを選ぶ欄が画面にあれば upload は使える）\n- アプリを閉じる・終わらせる手は積まない": "The target is a desktop app (Electron), not a browser. Read \"browser\" in the tool descriptions as this app's main window.\n- The test starts from the screen right after the app launches. Settings and data are empty every time (restart and finish also relaunch the app and start over). Steps that close a first-run guide or create data go into the draft too\n- Steps that cannot be used: goto (there is no URL; move by pressing buttons and menus on the screen), closeTab and saved secrets (valueFrom). There is no account switching and no screen map either\n- Only the main window can be operated. If an OS file picker, the menu bar or another window is needed, give the reason with give_up (upload works if the screen has a file input)\n- Do not add steps that close or quit the app",
+  "（アプリの画面。遷移図は使わない）": "(The app's screen. The screen map is not used)",
+  "保存: テスト {id}": "Saved: test {id}",
 } satisfies Record<string, string>;
