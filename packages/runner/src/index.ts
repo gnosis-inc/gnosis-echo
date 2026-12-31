@@ -395,7 +395,7 @@ async function main(): Promise<number> {
   if (isExplore) {
     const flat = fromId ? ws.flattenTest(fromId) : null;
     if (relogin && storageState && !('attach' in args)) await reloginAll(config, { [path.basename(storageState, '.json')]: storageState }, (message) => emit({ type: 'log', message }));
-    await explore({ flat, config, emit, onCommand: bus.onCommand, filesDir, storageState, inboxes: ws.readConfig().inboxes ?? [], attach: 'attach' in args });
+    await explore({ flat, config, emit, onCommand: bus.onCommand, filesDir, storageState, inboxes: ws.readConfig().inboxes ?? [], attach: 'attach' in args, projectRoot: ws.root });
     return 0;
   }
 

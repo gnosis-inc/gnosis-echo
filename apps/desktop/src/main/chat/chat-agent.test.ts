@@ -587,6 +587,72 @@ test('会話: git_branch は既にあるブランチへ切り替えず、新し�
   }
 });
 
+test('会話: Electron のアプリでは、ブラウザ・ログイン・遷移図の道具を渡さず、look_screen は引数なしで本体の窓を読む', async () => {
+  const ai = fakeAi([{ calls: [call('look_screen', { account: 'admin', path: '/settings' })] }, { text: '読みました' }]);
+  const paths: Array<string | undefined> = [];
+  const h = harness(ai, {
+    openBrowser: async (account): Promise<ChatBrowser> => {
+      assert.equal(account, 'default', '書かれたアカウントは見ない');
+      return { view: async (path) => (paths.push(path), { url: 'app:index.html', title: 'メモ', aria: '- button "追加"', login: false }), close: () => {} };
+    },
+  });
+  await runChatAgent({ ...input, desktopApp: true, baseUrl: '' }, h.deps);
+  assert.deepEqual(paths, [undefined]);
+  const names = ai.seen[0].tools.map((x) => x.name);
+  for (const gone of ['browser_history', 'login', 'map_screen', 'insight_write', 'browser_read']) assert.ok(!names.includes(gone), gone);
+  assert.ok(names.includes('propose_plan'));
+  assert.deepEqual(ai.seen[0].tools.find((x) => x.name === 'look_screen')?.parameters, { type: 'object', properties: {} });
+  assert.match(toolText(ai, 1), /button "追加"/);
+  const text = buildChatText({ ...input, desktopApp: true, baseUrl: '' });
+  assert.match(text, /デスクトップのアプリ（Electron）/);
+  assert.doesNotMatch(text, /baseUrl:|既定のアカウント/);
+  assert.match(buildChatText(input), /baseUrl: https:\/\/example\.test/);
+});
+
+test('会話: Electron のアプリの画面が読めなければ閉じて、次は起動し直す', async () => {
+  const ai = fakeAi([{ calls: [call('look_screen')] }, { calls: [call('look_screen')] }, { text: '読みました' }]);
+  let opened = 0;
+  let closed = 0;
+  const h = harness(ai, {
+    openBrowser: async (): Promise<ChatBrowser> => {
+      const n = ++opened;
+      return {
+        view: async () => {
+          if (n === 1) throw new Error('窓が閉じました');
+          return { url: 'app:index.html', title: 'メモ', aria: '- button "追加"', login: false };
+        },
+        close: () => void closed++,
+      };
+    },
+  });
+  await runChatAgent({ ...input, desktopApp: true }, h.deps);
+  assert.equal(opened, 2);
+  assert.equal(closed, 2);
+  assert.match(toolText(ai, 1), /^❌/);
+  assert.match(toolText(ai, 2), /button "追加"/);
+});
+
+test('会話: Electron のアプリの確かめでも、読んだ画面の写真と場所を結果に添える', async () => {
+  const ai = fakeAi([
+    { calls: [call('check_start', { items: [{ title: '追加できる', expected: '1 件出る' }] })] },
+    { calls: [call('look_screen')] },
+    { calls: [call('check_result', { no: 1, result: 'passed', observed: '1 件' })] },
+    { text: '確かめました' },
+  ]);
+  const items: Array<{ title: string; expected: string }> = [];
+  const puts: Array<Record<string, unknown>> = [];
+  const { deps } = harness(ai, {
+    openBrowser: async (): Promise<ChatBrowser> => ({
+      view: async () => ({ url: 'app:index.html', title: 'メモ', aria: '- text: 1 件', login: false }),
+      shot: async () => 'SHOT',
+      close: () => {},
+    }),
+    check: { start: (x) => (items.push(...x), items), items: () => items, put: (no, r) => void puts.push({ no, ...r }) },
+  });
+  await runChatAgent({ ...input, desktopApp: true, baseUrl: '' }, deps);
+  assert.deepEqual(puts, [{ no: 1, result: 'passed', observed: '1 件', url: 'app:index.html', shot: 'SHOT' }]);
+});
+
 test('別のものが動いている間の番では、読む道具だけを渡し、材料に事情を載せる', async () => {
   const page: ChatPage = { read: async () => null, act: async () => ({ ok: true }) as never };
   const ai = fakeAi([{ calls: [call('login', { reason: 'x' })] }, { text: 'echo には保存がありません' }]);

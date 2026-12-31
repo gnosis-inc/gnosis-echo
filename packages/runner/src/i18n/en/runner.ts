@@ -145,6 +145,8 @@ export default {
   "スナップショット取得では awaitUser を再生できません": "awaitUser cannot be replayed while taking a snapshot",
   "アプリの終了が終わりません": "The app did not finish closing",
   "使い捨ての userData が効いていません": "The disposable userData did not take effect",
+  "アプリには開く URL がありません。goto は使わず、画面のボタンやメニューを押して移ります（最初に戻るなら開き直す）": "The app has no URL to open. Don't use goto; move by clicking buttons and menus on the screen (reopen the app to go back to the start)",
+  "Electron のアプリでは closeTab（タブを閉じて戻る）を使えません": "closeTab (close the tab and go back) can't be used with an Electron app",
   "Electron のアプリには保存した秘密を入力できません（{name}）": "Saved secrets cannot be entered into an Electron app ({name})",
   "page は Electron のアプリのテストだけで使えます（{page}）": "page can only be used in tests of an Electron app ({page})",
   "URL に「{page}」を含むページが {s} 秒たっても開きません（開いているページ: {urls}）": "No page whose URL contains \"{page}\" opened within {s} s (open pages: {urls})",

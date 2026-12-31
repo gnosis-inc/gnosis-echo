@@ -1,4 +1,4 @@
-import { NO_APP_BROWSER, NO_MOBILE_YET, DEFAULT_ACCOUNT, notesForAgents, notesToText, dangerInsightsText, loadModel, readHistory, historyForAiText, listTestGraphs, tagsOf, type Project } from '@gnosis-echo/core';
+import { NO_MOBILE_YET, DEFAULT_ACCOUNT, notesForAgents, notesToText, dangerInsightsText, loadModel, readHistory, historyForAiText, listTestGraphs, tagsOf, type Project } from '@gnosis-echo/core';
 import type { ReviewRange } from '../review/types';
 import { describeStart, referencesText } from '../ai/ai';
 import { runAgentJob, type AgentJobDeps } from '../jobs/agent-job';
@@ -111,6 +111,11 @@ export type ChatDeps = {
   };
   /** 探検で分かった対象の地図（AI に見せる文）。アカウントごと。無ければ null */
   siteMap: (project: Project, accountId: string) => string | null;
+  /**
+   * Electron のアプリを起動してよいか、まだなら人に確かめる（やめたら throw）。AI がアプリを開く前と、払い出しの前に呼ぶ。
+   * 裏の仕事は聞かず、確かめていなければ ExploreSession が止める
+   */
+  confirmApp?: (project: Project) => Promise<void>;
   /** renderer へ会話の写しを送る */
   emit: (view: ChatView) => void;
   /** 払い出した仕事を回す */
@@ -450,10 +455,12 @@ export class ChatController {
     chat.lastEnd = 'error';
     delete chat.waitingLogin;
     const targetKind = project.readConfig().target?.kind;
-    if (targetKind === 'electron' || targetKind === 'mobile') {
-      appendMessage(chat, { role: 'ai', text: targetKind === 'mobile' ? NO_MOBILE_YET : NO_APP_BROWSER });
+    if (targetKind === 'mobile') {
+      appendMessage(chat, { role: 'ai', text: NO_MOBILE_YET });
       return this.persist(chat);
     }
+    // Electron のアプリ: 画面は試し走りで本体の窓を読む。ブラウザのタブ・ログイン・遷移図は無い
+    const desktopApp = targetKind === 'electron';
     let ai: AiProvider | undefined;
     try {
       const using = this.deps.ai(chat.connectionId, chat.model);
@@ -501,7 +508,7 @@ export class ChatController {
       const plan = latestPlan(chat);
       const accounts = this.deps.accounts?.(project) ?? [];
       const accountId = this.accountFor(project, chat);
-      page = this.deps.page?.(project, stopped, chat.id);
+      page = desktopApp ? undefined : this.deps.page?.(project, stopped, chat.id);
       // 見ている画面（テストの結果なら中身も）を読み、読んだことを会話に 1 行残す
       const seen = seeingMaterial(project, seeing);
       if (seen?.label) sink.did(seen.label, true);
@@ -509,10 +516,11 @@ export class ChatController {
         {
           name: config.name,
           baseUrl: config.baseUrl,
+          ...(desktopApp ? { desktopApp } : {}),
           startDescription: describeStart(chat.from ? project.flattenTest(chat.from) : null),
           account: this.deps.account(project, accountId),
           accounts,
-          siteMap: this.deps.siteMap(project, accountId) ?? undefined,
+          siteMap: (desktopApp ? null : this.deps.siteMap(project, accountId)) ?? undefined,
           notes: [notesToText(notesForAgents(project.root, { account: accountId })), dangerInsightsText(loadModel(project).model)].filter(Boolean).join('\n\n') || undefined,
           existingTags: existingTagsOf(project),
           references: referencesText(project) || undefined,
@@ -533,7 +541,7 @@ export class ChatController {
           projectRoot: project.root,
           defaultAccount: accountId,
           accounts: () => (accounts.length > 0 ? accounts : [{ id: accountId, label: this.deps.account(project, accountId).label, saved: true }]),
-          openBrowser: (accountId) => this.openBrowser(project, chat, accountId),
+          openBrowser: (accountId) => (desktopApp ? this.openApp(project, chat) : this.openBrowser(project, chat, accountId)),
           login: async (accountId, reason) => {
             // 待っている間は CLI のタスクに auth-required と理由を返す（頼んだ側が人へ引き継げるように）
             chat.waitingLogin = { account: accountId, reason };
@@ -631,6 +639,15 @@ export class ChatController {
     }
   }
 
+  /** 試し走りの画面の写真（確かめの記録に残す）。見えているタブの写し（browserHost.screenshot）と同じ守り。鍵の QR を記録に残さない */
+  private async sessionShot(session: ExploreSession): Promise<string | null> {
+    const guard = this.deps.checks?.secretShown;
+    const v = await session.look({ shot: true });
+    if (!guard || !v.shot) return null;
+    if (guard(v.shot, v.aria)) throw new Error(t('画面に認証アプリの鍵が出ているので、写しを渡しません'));
+    return v.shot;
+  }
+
   /** 会話の中で画面を読むブラウザ。会話のアカウントなら起点（from）まで進めた状態から始める */
   private async openBrowser(project: Project, chat: Chat, accountId: string): Promise<ChatBrowser> {
     const fromId = accountId === chat.accountId ? chat.from : undefined;
@@ -645,14 +662,21 @@ export class ChatController {
         const v = await session.look();
         return { url: v.url, title: v.title, aria: v.aria, login: v.login };
       },
-      shot: async () => {
-        const guard = this.deps.checks?.secretShown;
-        const v = await session.look({ shot: true });
-        if (!guard || !v.shot) return null;
-        // 見えているタブの写し（browserHost.screenshot）と同じ守り。鍵の QR を記録に残さない
-        if (guard(v.shot, v.aria)) throw new Error(t('画面に認証アプリの鍵が出ているので、写しを渡しません'));
-        return v.shot;
+      shot: () => this.sessionShot(session),
+      close: () => session.close(),
+    };
+  }
+
+  /** 会話の中で画面を読む Electron のアプリ（起動してよいかは、まだなら先に人に確かめる） */
+  private async openApp(project: Project, chat: Chat): Promise<ChatBrowser> {
+    await this.deps.confirmApp?.(project);
+    const { session } = await ExploreSession.start(project, {}, { key: `look:${chat.id}`, kind: 'look', title: chat.title || t('会話') });
+    return {
+      view: async () => {
+        const v = await session.look({ shot: false });
+        return { url: v.url, title: v.title, aria: v.aria, login: false };
       },
+      shot: () => this.sessionShot(session),
       close: () => session.close(),
     };
   }
@@ -698,12 +722,16 @@ export class ChatController {
     const items = selected.filter((t) => !taken.has(key(t)));
     if (items.length === 0) throw new Error(t('チェックの付いた項目は全部もう作ってあります'));
 
+    // アプリにはログインの保存もアカウントも無い。起動してよいかは、裏の仕事では聞けないので払い出す前に確かめる
+    const desktopApp = project.readConfig().target.kind === 'electron';
+    if (desktopApp) await this.deps.confirmApp?.(project);
+
     // 仕事ごとに、始めるアカウントと起点を決める。ログインの保存が無ければ、使うアカウントを 1 つずつ先に頼む
     const known = (this.deps.accounts?.(project) ?? []).map((a) => a.id);
     const chatAccount = this.accountFor(project, chat);
-    const starts = items.map((t) => buildStart({ chatAccount, from: chat.from, itemAccounts: t.accounts, known: known.length ? known : [DEFAULT_ACCOUNT] }));
+    const starts = items.map((t) => desktopApp ? { accountId: DEFAULT_ACCOUNT, from: undefined } : buildStart({ chatAccount, from: chat.from, itemAccounts: t.accounts, known: known.length ? known : [DEFAULT_ACCOUNT] }));
     const asked = opts.asked ?? new Set<string>();
-    const missing = accountToLogin(starts.map((x) => x.accountId), (a) => Boolean(this.deps.session(project, undefined, a).storageState), asked);
+    const missing = desktopApp ? null : accountToLogin(starts.map((x) => x.accountId), (a) => Boolean(this.deps.session(project, undefined, a).storageState), asked);
     if (missing) {
       this.pendingBuild = { chatId: chat.id, asked: new Set([...asked, missing]) };
       return { needLogin: { accountId: missing, label: this.deps.account(project, missing).label, reason: 'missing' } };

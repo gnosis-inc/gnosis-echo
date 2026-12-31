@@ -10,6 +10,7 @@ import {
   type ExploreView,
   type LoginInput,
   type Project,
+  type ProjectTarget,
   type RunnerEvent,
   type Step,
 } from '@gnosis-echo/core';
@@ -70,6 +71,11 @@ export class ExploreSession {
 
   /** アカウントを持つ AI の仕事は echo のタブで動かす（アプリが入れる。無ければ裏の Chromium を自分で立てる） */
   static echoTabs: EchoTabProvider | null = null;
+  /**
+   * Electron のアプリを、この PC で起動してよいと人が確かめたか（アプリが入れる。無ければ起動しない）。
+   * 会話の AI・裏の仕事のどこから来ても、確かめていないアプリはここで止まる
+   */
+  static appAllowed: ((root: string, target: Extract<ProjectTarget, { kind: 'electron' }>) => boolean) | null = null;
 
   private constructor() {}
 
@@ -80,18 +86,22 @@ export class ExploreSession {
     activity?: Omit<AiBrowserInput, 'watch'>,
   ): Promise<{ session: ExploreSession; snapshot: Snapshot }> {
     const session = new ExploreSession();
+    let app: Extract<ProjectTarget, { kind: 'electron' }> | null = null;
     try {
-      session.stepTimeoutMs = project.readConfig().stepTimeoutMs;
+      const config = project.readConfig();
+      session.stepTimeoutMs = config.stepTimeoutMs;
+      if (config.target.kind === 'electron') app = config.target;
     } catch {
       /* 設定が読めなければ処理待ちを見分けない（ランナー側が読めずに落ちる） */
     }
+    if (app && !ExploreSession.appAllowed?.(project.root, app)) throw new Error(t('このアプリの起動を確かめていません。一度、手で実行してください'));
     // テスト先が接続（project.yaml の net）を使うなら、自前のブラウザもその中継口を通す（#1141）。
     // タブを借りる前に開く（開けなければ、借りたタブを返し忘れずに理由を言って止まる）
     const netEnv = await netEnvFor(project);
     // AI のブラウザ = そのアカウントのセッションの echo のタブ（人と同じ Cookie）
     const relayed: RelayTab[] = [];
     const lease =
-      activity?.account && ExploreSession.echoTabs
+      !app && activity?.account && ExploreSession.echoTabs
         ? await ExploreSession.echoTabs({
             key: activity.key,
             account: activity.account,
@@ -107,7 +117,7 @@ export class ExploreSession {
     if (activity) {
       // 行は実行元のテスト先に付ける（裏に回したテスト先の仕事が、今開いているテスト先の行にならないように）
       session.activity = aiBrowsers.open({ ...activity, project: activity.project ?? project.root, ...(lease ? { tabId: lease.tabId } : {}), watch: (on) => session.watchFrames('ai', on ? (f) => session.activity?.frame(f) : null) });
-      session.activity.op(t('ブラウザを開く'));
+      session.activity.op(app ? t('アプリを開く') : t('ブラウザを開く'));
     }
     const entry = await resolveRunnerEntry();
     const args = [entry, '--workspace', project.root];
@@ -116,7 +126,7 @@ export class ExploreSession {
     args.push('--explore');
     if (lease) args.push('--attach');
     const child = spawn(process.execPath, args, {
-      env: { ...process.env, ...runnerEnv(), ELECTRON_RUN_AS_NODE: '1', ...netEnv },
+      env: { ...process.env, ...runnerEnv(), ELECTRON_RUN_AS_NODE: '1', ...netEnv, ...(app ? { GNOSIS_ECHO_CONFIRMED_TARGET: JSON.stringify(app) } : {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -158,7 +168,7 @@ export class ExploreSession {
       const timer = setTimeout(() => {
         session.first = null;
         session.close();
-        reject(new Error(t('対象ページの読み取りがタイムアウトしました')));
+        reject(new Error(app ? t('アプリの画面の読み取りがタイムアウトしました') : t('対象ページの読み取りがタイムアウトしました')));
       }, 120_000);
       session.first = {
         resolve: (s) => {

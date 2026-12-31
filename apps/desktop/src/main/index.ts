@@ -2174,6 +2174,20 @@ async function confirmAppLaunch(root: string, target: Extract<ProjectTarget, { k
   }
 }
 
+/** AI がアプリを起動する前（会話・払い出し）: まだ確かめていない起動内容なら人に確かめ、確かめた内容のままかを見直す */
+async function ensureAppLaunch(project: Project): Promise<void> {
+  const target = project.readConfig().target;
+  if (target.kind !== 'electron' || appLaunchConfirmed(app.getPath('userData'), project.root, target)) return;
+  // 画面に出ていないテスト先のアプリの起動は聞かない（人がどのテスト先の話か分からない）
+  if (currentProject()?.root !== project.root) throw new Error(notShownTarget(project.root));
+  await confirmAppLaunch(project.root, target);
+  const now = project.readConfig().target;
+  if (now.kind !== 'electron' || !appLaunchConfirmed(app.getPath('userData'), project.root, now)) throw new Error(t('アプリの起動を確かめている間に状況が変わりました。もう一度開いてください'));
+}
+
+// AI の試し走りも、確かめていないアプリは起動しない（裏の仕事・再開した仕事も）
+ExploreSession.appAllowed = (root, target) => appLaunchConfirmed(app.getPath('userData'), root, target);
+
 /** 人が触るために echo の中で開いた Electron のアプリ（テスト先ごと。データはアカウントごとに残す） */
 const appWindows = new AppWindows({
   dataDir: (root, account) => path.join(app.getPath('userData'), 'app-data', projectKeyOf(root), account),
@@ -5129,6 +5143,7 @@ const chats = new ChatController({
     chatBusy({ login: controller.loginWanted, loggingIn: browserHost.waitingLogin }),
   // 会話には遷移図の索引だけを渡す（全文を毎ターン送らない。画面の中身は AI が map_screen で開く）
   siteMap: (project, accountId) => maps.index(project, accountId),
+  confirmApp: ensureAppLaunch,
   // 会話の AI がコードを動かしてファイル（テストデータ）を作る。箱は別スレッドの QuickJS、置き場は userData/code-runs（24 時間で消す）
   runCode: (code, timeMs) => runCode({ base: app.getPath('userData'), code, timeMs }),
   // 会話の AI が echo 自身の機能を使う（CLI と同じ処理を通る。通すコマンドは chat/echo-cli-policy.json）

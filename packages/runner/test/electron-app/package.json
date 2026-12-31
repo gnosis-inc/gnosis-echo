@@ -1,0 +1,5 @@
+{
+  "name": "echo-fixture-memo",
+  "private": true,
+  "main": "main.js"
+}
