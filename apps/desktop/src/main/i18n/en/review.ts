@@ -1,4 +1,5 @@
 export default {
+  'テスト先を開いてから操作してください': 'Open the test target first',
   "PR / MR の URL を渡してください": "Pass a PR / MR URL",
   "いま開いているテスト先のブランチではないので、何もしません": "Not the branch of the open target, so nothing was done",
   "いま開いているテスト先と別のブランチです。echo はブランチを切り替えません。PR を出して --change <PR の URL> で確かめる": "This is a different branch from the open target. echo does not switch branches. Open a PR and check it with --change <PR URL>",

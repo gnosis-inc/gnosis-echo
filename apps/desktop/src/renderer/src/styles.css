@@ -5813,7 +5813,7 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
 .bside-fav.dragging { opacity: 0.4; }
 .bside-fav .trail-icon { width: 18px; height: 18px; }
 .bside-fav .trail-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; }
-/* 開いていない間に見つけた変更の数（#1688）。AI の点（右上）と重ねない */
+/* 開いていない間に確認が終わった変更の数（#1750）。AI の点（右上）と重ねない */
 .bside-fav-new { position: absolute; right: 2px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--accent); color: var(--panel); font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; }
 .bside-favs > li.drop-before::before, .bside-favs > li.drop-after::after { content: ''; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--accent); }
 .bside-favs > li.drop-before::before { left: -4px; }

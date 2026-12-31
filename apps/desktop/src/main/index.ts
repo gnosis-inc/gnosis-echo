@@ -10,9 +10,10 @@ import { registerReviewIpc } from './review/ipc';
 import { RemoteWatch } from './app/remote-watch';
 import { AutoCatchUp } from './app/auto-catch-up';
 import { CommitWatch } from './review/commit-watch';
-import { AwayWatch, awayCount } from './review/away-watch';
+import { AwayWatch, shownCount } from './review/away-watch';
+import { BackgroundReview, BackgroundTabs, BackgroundTests, backgroundAccount } from './review/background';
 import { commitsBetween, readCommitReview } from './review/commit-source';
-import { readChangeAuto, samePath as sameChangePath, writeChangeAuto, type ChangeAutoKind, type ReviewChangeView } from './review/changes';
+import { readChangeAuto, samePath as sameChangePath, writeChangeAuto, type ChangeAuto, type ChangeAutoKind, type ReviewChangeView } from './review/changes';
 import { reviewLabel } from './review/state';
 import { readReleaseFlow, selectReleaseCandidate } from './review/flow';
 import { readReviewRange as readRangeFromGit } from './review/range';
@@ -1064,7 +1065,7 @@ const awayWatch = new AwayWatch({
   commits: commitsBetween,
   read: readCommitReview,
   onFound: (root) => {
-    refreshNewChanges(root);
+    void backgroundReview.kick();
     // 見つけている間にそのテスト先を開いていたら、一覧も読み直す
     if (root === projectPath) win?.webContents.send('change:changed');
   },
@@ -1087,6 +1088,7 @@ function watchPresence(): void {
   setInterval(() => {
     const now = absent();
     if (was && !now && projectPath) void observeReviewStep?.changes.returned(projectPath);
+    if (was && !now) void backgroundReview.kick();
     was = now;
   }, 15_000).unref();
 }
@@ -1096,7 +1098,7 @@ function gitTrackView(): GitTrackView {
   return {
     targets: sessionTree().filter((x) => x.track !== undefined).map((x) => ({
       path: x.path, name: x.name, current: x.current, track: x.track!, ai: Object.values(readChangeAuto(userData, sessionKeys(x.path).key)).includes(true),
-      checks: observeReviewStep?.changes.checks(x.path) ?? [],
+      checks: (backgroundReview.root === x.path ? observeReviewStep?.background : observeReviewStep?.changes)?.checks(x.path) ?? [],
     })),
     away: readSettings().aiWhileAway === true,
     today: Object.values(aiUsage.summary()).reduce((n, u) => n + u.today.input + u.today.output, 0),
@@ -1112,15 +1114,41 @@ function setGitTrack(dir: string, set: { track?: boolean; ai?: boolean; kind?: C
     writeSettings({ trackOff: track ? rest : [...rest, key] });
     if (projectPath && sessionKeys(projectPath).key === key) watchRemote(projectPath);
   }
+  refreshNewChanges(dir);
   win?.webContents.send('change:changed');
   win?.webContents.send('sessions:icons');
+  void backgroundReview.kick();
 }
-/** まだ一覧で見ていない変更の数（テスト先ごと）。左の欄は何度も読み直すので、変わったときだけ数え直す */
+/** テスト先の設定「自動で確かめる」の AI の確認。git の追跡が切なら切。本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で */
+const changeAutosOf = (dir: string): ChangeAuto => (tracked(dir) ? readChangeAuto(app.getPath('userData'), sessionKeys(dir).key) : { merge: false, commit: false });
+/** 取り込み・手元のコミットのどちらかが入 */
+const changeAutoOf = (dir: string): boolean => { const { merge, commit } = changeAutosOf(dir); return merge || commit; };
+/** 開いていないテスト先の AI の確認を裏で進める（#1750）。流すのは自動の確認が on のテスト先だけ。人の作業が動いている間は始めない */
+const backgroundReview = new BackgroundReview({
+  targets: () => (projectPath && !quitting ? sessionTree() : []).filter((x) => {
+    if (x.current || x.appTarget || readWouldPrompt(x.path) || !changeAutoOf(x.path)) return false;
+    const { baseUrl } = new Project(x.path).readConfig();
+    return Boolean(baseUrl) && onboarding.originConfirmed(baseUrl);
+  }).map((x) => x.path),
+  auto: changeAutosOf,
+  absent,
+  ready: () => !backgroundHeld() && (observeReviewStep?.idle() ?? false),
+  station: () => observeReviewStep?.background,
+  cancelTests: () => backgroundTests.cancel(),
+  changed: () => win?.webContents.send('sessions:icons'),
+});
+/** 人の作業が動いている（裏の確認は待つ） */
+const backgroundHeld = (): boolean => controller.busy || chats.acting || jobs.busy || browserHost.waitingLogin;
+/** 裏の確認が流しているテスト。人がテストを始めるときは譲る */
+const backgroundTests = new BackgroundTests({ busy: () => controller.busy, cancel: () => controller.cancel(), release: () => backgroundReview.release() });
+/** 人の作業を断る実行か（裏の確認のテストは断らない） */
+const runBlocksPeople = (): boolean => backgroundTests.blocksPeople;
+/** 裏で確認が終わり、まだ一覧で見ていない変更の数（テスト先ごと。自動の確認が off なら 0）。左の欄は何度も読み直すので、変わったときだけ数え直す */
 const newChanges = new Map<string, number>();
 function newChangesIn(dir: string): number {
   let n = newChanges.get(dir);
   if (n === undefined) {
-    try { n = awayCount(dir); } catch { n = 0; }
+    n = shownCount(dir, changeAutoOf);
     newChanges.set(dir, n);
   }
   return n;
@@ -1645,7 +1673,9 @@ function aiWorkIn(dir: string): Pick<SessionTreeTarget, 'working' | 'doing' | 'w
     const jobsDir = path.join(app.getPath('userData'), 'chats', key);
     // 相談の答え待ち・ログイン待ちは仕事の側でも見る（相談のブラウザを閉じた後・ブラウザを開く前のログイン待ち）
     const waiting = rows.some(aiRowWaiting) || jobs.waitingIn(jobsDir);
-    const working = rows.length > 0 || jobs.activeIn(jobsDir) > 0 || chats.workingRoots().some((root) => sessionKeys(root).key === key);
+    const reviewing = backgroundReview.root !== null && targetKey(backgroundReview.root) === key;
+    if (reviewing && !doing.includes(aiDoing('check'))) doing.push(aiDoing('check'));
+    const working = reviewing || rows.length > 0 || jobs.activeIn(jobsDir) > 0 || chats.workingRoots().some((root) => sessionKeys(root).key === key);
     if (!working) return {};
     return { working: true, ...(doing.length ? { doing } : {}), ...(waiting ? { waiting: true } : {}) };
   } catch {
@@ -2368,6 +2398,8 @@ async function prepareAppWindow(): Promise<ReturnType<AppWindows['state']>> {
 
 /** 人（画面・CLI）が始める実行。trigger は記録に残すきっかけ（画面は manual、動いているアプリに頼む app run は cli） */
 function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: RunTrigger = 'manual', onStarted?: (runId: string) => void): Promise<string> {
+  const yielded = backgroundTests.yield();
+  if (yielded) return yielded.then(() => startRunByPerson(mode, caseId, trigger, onStarted));
   const project = currentProject();
   if (!project) throw new Error(t('テスト先を開いていません'));
   // 別のテスト先で考えている会話は、このテスト先のタブに触らない（切り替えたら断る）ので止めない
@@ -2472,7 +2504,11 @@ const scheduler = new Scheduler({
   save: (id, patch) => writeSchedules(listSchedules().map((s) => (s.id === id ? { ...s, ...patch } : s))),
   projectKey: () => (projectPath ? projectKeyOf(projectPath) : null),
   // 人が始める実行と同じ条件で止める（AI が考えている最中・ログイン用のブラウザが開いている間は始めない）
-  busy: () => controller.busy || chats.busy || browserHost.waitingLogin,
+  busy: () => {
+    // 時刻が来た実行にも裏の確認のテストは譲る（止め終わった次の回で始まる）
+    void backgroundTests.yield();
+    return controller.busy || chats.busy || browserHost.waitingLogin;
+  },
   start: startScheduledRun,
   log: (message) => win?.webContents.send('run:event', { type: 'log', message }),
 });
@@ -2624,6 +2660,8 @@ function resumeInterruptedExplore(): void {
 
 /** 前回、実行の途中で echo が止まった（更新・終了）なら、開いているプロジェクトの終わっていないテストを流し直す */
 function resumeInterruptedRun(): void {
+  const yielded = backgroundTests.yield();
+  if (yielded) return void yielded.then(resumeInterruptedRun);
   const pending = readSettings().pendingRun;
   const project = currentProject();
   if (!pending || !project || path.resolve(pending.project) !== path.resolve(project.root) || controller.busy) return;
@@ -2728,8 +2766,11 @@ function openProject(
     resumeInterruptedRun();
     resumeInterruptedExplore();
     scheduler.tick();
-    // 開いていない間に見つけた変更の AI の確認を始める（#1688）
+    // 裏で確かめていたら手を離させてから、開いた側で続きと、開いていない間に見つけた変更の AI の確認を始める（#1688・#1750）
+    backgroundReview.release(dir);
     void observeReviewStep?.changes.opened(dir);
+    // 前に開いていたテスト先の、途中の確認は裏で続ける
+    void backgroundReview.kick();
   });
   // 過去の runs/（プロジェクトの中）を実行記録に取り込み、実体を userData へ移して runs/ を消す。
   // 起動を待たせないよう後回しにし、済みのものは飛ぶ
@@ -2759,7 +2800,7 @@ function openProject(
 
 /** 閉じると裏に回したテスト先のブラウザ（AI が使っているタブ）も閉じるので、AI が動いている間は閉じない（切り替えはできる） */
 function assertCanCloseProject(): void {
-  if (controller.busy || chats.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
+  if (runBlocksPeople() || chats.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
   if (panes.allHosts().some((host) => host.waitingLogin)) throw new Error(t('ログイン用のブラウザを閉じてから操作してください'));
   if (jobs.busy) throw new Error(t('確認項目を組み立てている最中はテスト先を閉じられません。会話から止めてください'));
 }
@@ -2789,6 +2830,8 @@ function closeTargetNow(dir: string): boolean {
 /** 返すのは、ブラウザを閉じ終わる（ログインの書き戻しが済む）まで。断る理由があればその場で投げる */
 function closeProject(): Promise<void> {
   assertCanCloseProject();
+  // 全部のブラウザを閉じるので、裏の確認も手を離す（次に開いたときに続ける）
+  backgroundReview.release();
   chats.reset();
   liveConsults.closeAll();
   // 共通のセッションは残す（テスト先を閉じてもブラウザとして使い続ける）
@@ -3851,7 +3894,7 @@ const jobs = new JobRunner({
     // ログインは見えているブラウザで頼む。仕事のテスト先が裏に回っているなら頼めない
     if (root && project.root !== root) throw new Error(notShownTarget(root));
     if (browserHost.waitingLogin) throw new Error(t('別のログイン用のブラウザが開いています。閉じてから頼んでください'));
-    if (controller.busy) throw new Error(t('実行中はログインできません'));
+    if (runBlocksPeople()) throw new Error(t('実行中はログインできません'));
     return startLoginFor(project, accountId, { then: t('組み立てを続ける') });
   },
   cancelLogin: () => browserHost.cancelLogin(),
@@ -3901,10 +3944,10 @@ function reviewHolds(tabId?: string): string | null {
   return tabTaken({ review: Boolean(id && observeReviewStep?.holdsTab(id)), run: false });
 }
 
-/** 会話の AI がそのタブ（無ければ見えているタブ）を操作してよいか。流れているテストのタブも断る（人の手を待って止まっている間はよい） */
+/** 会話の AI がそのタブ（無ければ見えているタブ）を操作してよいか。流れているテストのタブも断る（人の手を待って止まっている間はよい）。見えているタブは、裏の確認のテスト（#1750）では断らない */
 function chatTabTaken(tabId?: string): string | null {
   const active = browserHost.isOpen ? browserHost.state().tabs.find((x) => (tabId ? x.id === tabId : x.active)) : undefined;
-  return tabTaken({ review: false, run: Boolean(active?.ai && controller.busy && !controller.waiting) });
+  return tabTaken({ review: false, run: Boolean(active?.ai && (tabId ? controller.busy : runBlocksPeople()) && !controller.waiting) });
 }
 
 /**
@@ -4734,7 +4777,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     } catch {
       return { ok: false, error: t('{dir} はテスト先のフォルダではありません（project.yaml を読めません）', { dir }) };
     }
-    if (controller.busy) return { ok: false, error: t('実行中はテスト先を切り替えられません') };
+    if (runBlocksPeople()) return { ok: false, error: t('実行中はテスト先を切り替えられません') };
     // 画面のメニュー「最近」と同じ道で開く（画面が開き直す）
     sendMenuAction({ type: 'open-recent', dir });
     return (await waitProjectOpen(dir)) ? { ok: true, op: 'done' } : { ok: false, error: t('アプリがテスト先を開きませんでした（アプリの画面にエラーが出ていないか見る）') };
@@ -4972,10 +5015,11 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     if (!observeReviewStep) return { ok: false, error: t('アプリの準備ができていません') };
     const action = req.action;
     if (!action || !['read', 'prepare', 'add', 'edit', 'rm'].includes(action.kind)) return { ok: false, error: t('確認項目の操作が正しくありません') };
-    if (action.kind === 'prepare' && (controller.busy || chats.acting || jobs.busy || observeReviewStep.busy())) return { ok: false, error: t('別の AI 操作またはテストが実行中です') };
+    if (action.kind === 'prepare' && (runBlocksPeople() || chats.acting || jobs.busy || observeReviewStep.busy())) return { ok: false, error: t('別の AI 操作またはテストが実行中です') };
     return { ok: true, op: 'review-guide', guide: await observeReviewStep.guide(String(req.url ?? ''), account, lang, action as Parameters<typeof observeReviewStep.guide>[3]) };
   }
   if (req.op === 'run') {
+    await backgroundTests.yield();
     if (controller.busy) return { ok: false, error: runningRefusal() };
     // 開いているのと別のテスト先を頼まれたら、画面を切り替えずに裏で走らせる（#1196）
     let target = project;
@@ -5070,7 +5114,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     return { ok: true, op: 'judge-check', verdict: await judgeCheck(ai, req.question, project.root, reason) };
   }
   if (req.op === 'diagnose') {
-    if (controller.busy) return { ok: false, error: t('実行中の判定が終わってから頼んでください') };
+    if (runBlocksPeople()) return { ok: false, error: t('実行中の判定が終わってから頼んでください') };
     // 判定は失敗した結果にだけ付く（見つからない・失敗していないときに黙って何もしないと、CLI から区別できない）
     const result = project.readCaseResult(String(req.runId), String(req.caseId));
     if (!result) return { ok: false, error: t('実行「{run}」のテスト「{id}」の結果がアプリから見えません', { run: String(req.runId), id: String(req.caseId) }) };
@@ -5196,7 +5240,7 @@ const chats = new ChatController({
   login: async (project, accountId, reason) => {
     if (currentProject()?.root !== project.root) throw new Error(notShownTarget(project.root));
     if (browserHost.waitingLogin) throw new Error(t('別のログイン用のブラウザが開いています。閉じてから頼んでください'));
-    if (controller.busy) throw new Error(t('実行中はログインできません'));
+    if (runBlocksPeople()) throw new Error(t('実行中はログインできません'));
     const done = startLoginFor(project, accountId);
     // ログインの画面は renderer が出す（会話の中のカードと「ブラウザ」）
     win?.webContents.send('chat:login', { accountId, reason });
@@ -5408,11 +5452,137 @@ function visibleReviewAccount(): string {
   return (active?.account || state.account) || DEFAULT_ACCOUNT;
 }
 
+/**
+ * 開いていないテスト先を裏で確かめる持ち場（#1750）がテスト先ごとに使うもの。開いているテスト先・見えているタブには触らず、
+ * 裏のブラウザだけで動く。テスト先は backgroundReview.root、人が開いたら epoch が進んで途中の確認は手を離す
+ */
+function backgroundStation(): Parameters<typeof registerReviewIpc>[0]['background'] {
+  const project = (): Project => {
+    if (!backgroundReview.root) throw new Error(t('テスト先が変更されました'));
+    return projectAt(backgroundReview.root);
+  };
+  const tabs = new BackgroundTabs({
+    begin: (id) => browserHost.beginAutoReview(id),
+    end: (id) => browserHost.endAutoReview(id),
+    endLease: (lease) => browserHost.endAi(lease).catch((e) => console.error('AI のタブを閉じられませんでした', e)),
+  });
+  const tabOf = (id: string) => browserHost.tabState(id)?.tabs.find((tab) => tab.id === id);
+  const human = (): never => { throw new Error(t('テスト先を開いてから操作してください')); };
+  return {
+    automatic: {
+      context: (baseUrl, account) => {
+        const p = project(), base = baseUrl ?? p.readConfig().baseUrl;
+        requireConfirmedOrigin(base);
+        return { ...reviewContext(p.root, account ?? DEFAULT_ACCOUNT), baseUrl: base };
+      },
+      // 始めてよいかは順番待ち（ipc.ts の back）が見る。始まった後に人が作業を始めても、タブが別なので止めない
+      busy: () => false,
+      chatting: () => false,
+      read: (tabId) => pageDrive.read(tabId),
+      act: (step, stopped, tabId, hold) => pageDrive.act(step, 'PR review', stopped, tabId, hold),
+      endPage: (tabId) => pageDrive.end(tabId),
+      cancelTests: () => backgroundTests.cancel(),
+      testResults: (tests, execution) => reviewTestResults(project(), tests, execution),
+      tests: async (ids, started, run) => {
+        const p = project(), epoch = backgroundReview.epoch;
+        const known = reviewContext(p.root, run.automation?.account ?? DEFAULT_ACCOUNT).tests.filter((test) => ids.includes(test.id));
+        if (known.length !== ids.length) throw new Error(t('AI が指定したテストは見つかりません'));
+        const runnable = known.filter((test) => !test.problems.length).map((test) => test.id);
+        const cases = runnable.length ? casesFor(p, 'set', runnable) : [];
+        const required = cases.map(({ caseId, testId }) => ({ caseId, testId }));
+        if (!cases.length) return reviewTestResults(p, known, { runId: '', testIds: ids, cases: required });
+        // テストの実行はアプリに 1 つ。人のテスト・確認が終わるのを待つ
+        while (controller.busy || observeReviewStep?.busy()) {
+          await new Promise((r) => setTimeout(r, 500));
+          if (epoch !== backgroundReview.epoch) throw new Error(t('テスト先が変更されました'));
+        }
+        return backgroundTests.run(async () => {
+          const running = await untilStarted((onStarted) => runBook.inBackground(p.root, onStarted, (begun) => startRun(p, 'set', runnable, cases, [], 'manual', false, true, begun)));
+          try { started({ runId: running.runId, testIds: ids, cases: required }); }
+          catch (e) { controller.cancel(); await running.finished.catch(() => {}); throw e; }
+          return reviewTestResults(p, known, { runId: await running.finished, testIds: ids, cases: required });
+        });
+      },
+    },
+    epoch: () => backgroundReview.epoch,
+    ai: currentAi,
+    lang: currentLang,
+    root: () => project().root,
+    baseUrl: () => project().readConfig().baseUrl,
+    state: () => browserHost.state(),
+    tabState: (id) => browserHost.tabState(id),
+    screenshot: (id) => (id ? browserHost.hostOfTab(id)?.screenshot(id) : undefined) ?? Promise.resolve(null),
+    // 確認は開いたタブのまま進む。使えなくなっていたら開き直さない（人の見ているタブを動かさない）
+    open: async (run, _target, tabId) => {
+      requireConfirmedOrigin(run.settings.after);
+      const pinned = tabId ? browserHost.tabState(tabId) : null;
+      if (!tabId || !pinned) throw new Error(t('PR の確認のタブが閉じられたので、自動確認を止めました'));
+      if (!pinnedTabUsable(pinned, tabId, run, run.settings.after, undefined)) throw new Error(t('操作するタブが変わりました。自動確認を再開してください'));
+      return { ...pinned, tabs: pinned.tabs.map((tab) => ({ ...tab, active: tab.id === tabId })) };
+    },
+    tabRun: (run, id) => {
+      const review = id ? tabOf(id)?.review : undefined;
+      if (id && run && review?.url === run.pr.url) browserHost.markTab(id, { ...review, run: run.id });
+    },
+    changes: {
+      // 保存したログインのあるアカウント（無ければ最初のアカウント）で確かめる
+      tabAccount: () => {
+        const p = project(), accounts = listAccounts(p);
+        return backgroundAccount(accounts, (id) => Boolean(readSavedLogin(sessionPathFor(p, id)))) ?? DEFAULT_ACCOUNT;
+      },
+      openTab: async (pr, run, given) => {
+        const p = project(), epoch = backgroundReview.epoch, base = p.readConfig().baseUrl;
+        requireConfirmedOrigin(base);
+        const account = given ?? DEFAULT_ACCOUNT, mark = reviewMark(p.root, pr, '', account, undefined, run);
+        const found = browserHost.reviewTab(mark.key);
+        if (found) return found;
+        const own = borrowedLogin(p, { url: base, account, device: 'pc' });
+        let id = own ? (await openBorrowed(own))?.tabId : undefined, leased: string | undefined;
+        for (let tries = 0; !id; tries++) {
+          if (epoch !== backgroundReview.epoch) throw new Error(t('テスト先が変更されました'));
+          const lease = `review#${++aiLeaseSeq}`;
+          try {
+            id = (await browserHost.openAi(browserArgs(p, { url: base, account, device: 'pc' }), { id: lease, row: lease, onPopup: () => {} })).tabId;
+            leased = lease;
+          } catch (e) {
+            // 開いている間に人がほかのテスト先へ移ると断られる。確かめているテスト先は同じなので、開き直す
+            if (tries >= 2) throw e;
+          }
+        }
+        tabs.opened(id, leased);
+        browserHost.markTab(id, mark);
+        if (epoch !== backgroundReview.epoch) {
+          tabs.begin(id);
+          await tabs.close(id);
+          throw new Error(t('テスト先が変更されました'));
+        }
+        return id;
+      },
+      // 裏のタブは前に出さない
+      activateTab: () => {},
+      beginAutoTab: (id) => tabs.begin(id),
+      endAutoTab: (id) => void tabs.close(id),
+      lookTab: human,
+      showTab: human,
+      changed: () => {
+        const root = backgroundReview.root;
+        mobileWork.changed();
+        if (root) refreshNewChanges(root);
+        if (root && root === projectPath) win?.webContents.send('change:changed');
+      },
+      auto: () => changeAutosOf(project().root),
+      setAuto: human,
+      absent, meter: reviewMeter,
+      quitting: () => quitting,
+    },
+  };
+}
+
 function registerIpc(): void {
   const reviewSessions = new Map<string, number>();
   /** AI の確認のタブを開く（#758）。順番待ち（ReviewTurns）が会話の終わりを待った後に呼ばれる。その後に始まった会話では断らない（#1734） */
   const openChangeTab = async (pr: ReviewMarkPr, run?: string, given?: string): Promise<string> => {
-    if ((controller.busy && !reviewTestsRunning) || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
+    if ((runBlocksPeople() && !reviewTestsRunning) || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
     const epoch = reviewProjectEpoch;
     const p = currentProject();
     if (!p) throw new Error(t('テスト先を開いていません'));
@@ -5438,6 +5608,7 @@ function registerIpc(): void {
     return id;
   };
   observeReviewStep = registerReviewIpc({
+    background: backgroundStation(),
     preview: {
       interaction: () => browserHost.host?.reviewInteraction ?? 0,
       context: (environment) => {
@@ -5448,7 +5619,7 @@ function registerIpc(): void {
         return reviewImpactContext(p.root, account, state.tabs.filter(tab => tab.account === account && !tab.common && !isHumanOnlyTab(tab.id)), environment?.url);
       },
       open: async (screenPath, environment) => {
-        if (controller.busy || chats.acting || jobs.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        if (runBlocksPeople() || chats.acting || jobs.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
         const epoch = reviewProjectEpoch;
         const p = currentProject();
         if (!p) throw new Error(t('テスト先を開いていません'));
@@ -5475,7 +5646,7 @@ function registerIpc(): void {
       // PR 用のタブ（#732）。同じ PR・実行先・アカウントのタブがあれば読み直さずにそこへ移る（人が確かめている途中のページを動かさない）。
       // 実行先を明示したときは、今まで通りテスト先・アカウント・origin ごとの空のセッションの中に開く
       openPr: async (pr, environment, run) => {
-        if (controller.busy || chats.acting || jobs.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        if (runBlocksPeople() || chats.acting || jobs.busy || observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
         const epoch = reviewProjectEpoch;
         const p = currentProject();
         if (!p) throw new Error(t('テスト先を開いていません'));
@@ -5521,7 +5692,7 @@ function registerIpc(): void {
         return { ...reviewContext(p.root, account ?? (browserHost.state().account || DEFAULT_ACCOUNT)), baseUrl: base };
       },
       // 確認が流したテストは、ほかの確認にとって「別の AI・テスト」ではない（並ぶかどうかはデータの番が決める）
-      busy: () => (controller.busy && !reviewTestsRunning) || jobs.busy || browserHost.waitingLogin,
+      busy: () => (runBlocksPeople() && !reviewTestsRunning) || jobs.busy || browserHost.waitingLogin,
       chatting: () => chats.acting,
       read: (tabId) => pageDrive.read(tabId),
       act: (step, stopped, tabId, hold) => pageDrive.act(step, 'PR review', stopped, tabId, hold),
@@ -5546,6 +5717,9 @@ function registerIpc(): void {
         const required = cases.map(({ caseId, testId }) => ({ caseId, testId }));
         let runId = '';
         if (cases.length) {
+          const epoch = reviewProjectEpoch;
+          await backgroundTests.yield();
+          if (epoch !== reviewProjectEpoch) throw new Error(t('テスト先が変更されました'));
           const running = await untilStarted((onStarted) => startRun(p, 'set', runnable.map((test) => test.id), cases, [], 'manual', true, false, onStarted));
           // Persist the execution ID as soon as the run starts, while the tests are still running.
           try { started({ runId: running.runId, testIds: ids, cases: required }); }
@@ -5643,7 +5817,7 @@ function registerIpc(): void {
         return opening;
       },
       lookTab: async (run, target) => {
-        if (controller.busy || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
+        if (runBlocksPeople() || chats.acting || jobs.busy) throw new Error(t('別の AI 操作またはテストが実行中です'));
         const epoch = reviewProjectEpoch;
         const p = currentProject();
         if (!p) throw new Error(t('テスト先を開いていません'));
@@ -5692,7 +5866,7 @@ function registerIpc(): void {
         if (projectPath) refreshNewChanges(projectPath);
       },
       // 本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で
-      auto: () => { const p = currentProject(); return p && tracked(p.root) ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : { merge: false, commit: false }; },
+      auto: () => { const p = currentProject(); return p ? changeAutosOf(p.root) : { merge: false, commit: false }; },
       setAuto: (on, kind) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); setGitTrack(p.root, { ai: on, kind }); },
       absent, meter: reviewMeter,
     },
@@ -6079,7 +6253,7 @@ function registerIpc(): void {
   ipcMain.handle('session:login', (_e, accountId: string) => {
     const project = currentProject();
     if (!project) throw new Error(t('テスト先を開いていません'));
-    if (controller.busy) throw new Error(t('実行中はログインできません'));
+    if (runBlocksPeople()) throw new Error(t('実行中はログインできません'));
     if (chats.acting) throw new Error(t('AI が考えている最中はログインできません'));
     void startLoginFor(project, Account.shape.id.parse(accountId || DEFAULT_ACCOUNT));
   });
@@ -7671,14 +7845,14 @@ function registerIpc(): void {
   ipcMain.handle('result:diagnose', async (_e, runId: string, caseId: string) => {
     const project = currentProject();
     if (!project) throw new Error(t('テスト先を開いていません'));
-    if (controller.busy) throw new Error(t('実行中の判定が終わってから頼んでください'));
+    if (runBlocksPeople()) throw new Error(t('実行中の判定が終わってから頼んでください'));
     await diagnoseFailure(project, runId, caseId, currentAi());
     return project.readCaseResult(runId, caseId);
   });
   ipcMain.handle('result:resolveDiagnosis', (_e, runId: string, caseId: string, action: 'apply' | 'reject') => {
     const project = currentProject();
     if (!project) throw new Error(t('テスト先を開いていません'));
-    if (controller.busy || jobs.busy || chats.acting) throw new Error(t('実行・作成が終わってから修正案に対応してください'));
+    if (runBlocksPeople() || jobs.busy || chats.acting) throw new Error(t('実行・作成が終わってから修正案に対応してください'));
     const diagnosis = resolveDiagnosis(project, runId, caseId, action);
     if (action === 'apply') win?.webContents.send('project:changed', { path: 'model' });
     return diagnosis;
@@ -7840,7 +8014,7 @@ function registerIpc(): void {
   ipcMain.handle('tests:remove', (_e, ids: string[]): number => {
     const project = currentProject();
     if (!project) throw new Error(t('テスト先を開いていません'));
-    if (controller.busy) throw new Error(t('実行中はテストを消せません'));
+    if (runBlocksPeople()) throw new Error(t('実行中はテストを消せません'));
     const known = new Set(listTestGraphs(project).flatMap((e) => (e.ok ? [e.graph.id] : [e.file.replace(/\.ya?ml$/, '')])));
     let n = 0;
     for (const id of ids) {
@@ -7980,7 +8154,7 @@ function registerIpc(): void {
   ipcMain.handle('model:importCases', async () => {
     const project = currentProject();
     if (!project) throw new Error(t('テスト先を開いていません'));
-    if (controller.busy || browserHost.waitingLogin) throw new Error(t('実行・ログイン中は移せません'));
+    if (runBlocksPeople() || browserHost.waitingLogin) throw new Error(t('実行・ログイン中は移せません'));
     if (casesToImport(project).length === 0) throw new Error(t('移す操作（cases/）がありません'));
     const storages: Record<string, string> = {};
     for (const a of listAccounts(project)) {
@@ -9139,6 +9313,7 @@ void app.whenReady().then(() => {
       scheduler.tick();
       if (projectPath) void observeReviewStep?.changes.opened(projectPath);
       awayWatch.start();
+      backgroundReview.start();
       watchPresence();
     }, 1500),
   );
@@ -9155,6 +9330,7 @@ let closeControl: (() => void) | null = null;
 app.on('will-quit', () => {
   closeControl?.();
   awayWatch.stop();
+  backgroundReview.stop();
   // 人が閉じた名前の無いブラウザ（⌘⇧T のために残していた置き場）を消す
   panes.forgetClosed();
   appWindows.closeAll();

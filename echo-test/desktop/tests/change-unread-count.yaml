@@ -1,0 +1,221 @@
+id: change-unread-count
+title: 開いていないテスト先でも変更の AI の確認が進み、終わると左上のアイコンに件数が付く
+purpose: 設定「自動で確かめる」を入にしたテスト先は、別のテスト先を前に出している間も順番待ちの確認が裏で進むこと、件数は見つけた数でなく確認が終わった数であること、戻って変更の一覧を見ると消えることを確かめる（AI
+  の接続が無い環境なので、確認は始められない理由つきで終わる）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: turn-on
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+      - action: click
+        describe: 「自動で確かめる」を押す
+        role: button
+        name: 自動で確かめる
+        exact: true
+      - action: click
+        describe: 「手元でコミットしたとき」を入れる
+        role: checkbox
+        name: 手元でコミットしたとき
+      - action: expectVisible
+        describe: 手元のコミットが入になっている
+        selector: '[data-setting="triggers.changes"] label:nth-child(2) input:checked'
+      - action: click
+        describe: 設定を閉じる
+        selector: .settings-close
+  - id: run
+    after:
+      - turn-on
+    steps:
+      - action: click
+        describe: 左の欄のテストを開く
+        role: button
+        name: テスト
+        exact: true
+      - action: fill
+        describe: しばらく動くテストに絞る
+        role: textbox
+        name: テストを探す
+        value: 試験のサイトで出てこない文字をしばらく待つ
+      - action: click
+        describe: しばらく動くテストを実行する
+        role: button
+        name: 実行
+        exact: true
+      - action: expectText
+        describe: テストが動いている
+        timeoutMs: 60000
+        selector: .bside-target[aria-current="true"] .bside-group-head
+        contains: 試験のサイトで出てこない文字をしばらく待つ
+  - id: ask
+    after:
+      - run
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 未確認の変更を AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+      - action: expectVisible
+        describe: テストが動いているので順番待ちになる
+        selector: .co-root .co-state.planning
+        text: 順番待ち
+  - id: switch
+    after:
+      - ask
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: not-yet
+    after:
+      - switch
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 新しいテスト先が前に出ている
+          selector: .bside-favs .bside-fav.on[aria-label="127.0.0.1に切り替える"]
+        - action: expectCount
+          describe: 確認が終わるまでは件数が付かない
+          selector: .bside-fav-new
+          count: 0
+      causedBy: switch
+  - id: counted
+    after:
+      - not-yet
+    check:
+      confirms: 変更
+      steps:
+        - action: expectText
+          describe: 開かなくても裏で順番が来て終わり、元のテスト先のアイコンに 1 が付く
+          timeoutMs: 200000
+          selector: .bside-fav[aria-label="fixture-targetに切り替える"] .bside-fav-new
+          contains: "1"
+        - action: expectVisible
+          describe: 前に出しているテスト先は替わっていない
+          selector: .bside-favs .bside-fav.on[aria-label="127.0.0.1に切り替える"]
+      causedBy: switch
+  - id: back
+    after:
+      - counted
+    steps:
+      - action: click
+        describe: 元のテスト先のアイコンを押す
+        role: button
+        name: fixture-targetに切り替える
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 開いていた変更の詳細から一覧に戻る
+        role: button
+        name: ← 変更
+  - id: seen
+    after:
+      - back
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 一覧を見たので件数が消える
+          selector: .bside-fav-new
+          count: 0
+      causedBy: back
+  - id: tidy
+    after:
+      - seen
+    steps:
+      - action: click
+        describe: 足したテスト先を中ボタンで閉じる
+        role: button
+        name: 127.0.0.1
+        exact: true
+        button: middle
+      - action: expectHidden
+        describe: 足したテスト先が左の欄から消えた
+        selector: .bside-target .stree-name[title="127.0.0.1"]
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: expectCount
+        describe: 裏の確認のタブは閉じている
+        selector: .bside-target[aria-current="true"] .bside-review-mark
+        count: 0
+      - action: click
+        describe: 前に流れたテストが残したタブがあれば閉じる（最初からのタブと、落ちたテストのタブのほかに。無ければ「ブラウザ」を押すだけ）
+        selector: .bside-target[aria-current="true"] .bside-tab-item ~ .bside-tab-item ~
+          .bside-tab-item .bside-tab-close,
+          :root:not(:has(.bside-target[aria-current="true"] .bside-tab-item ~
+          .bside-tab-item ~ .bside-tab-item)) [data-nav=browser]
+      - action: expectCount
+        describe: 残りは最初からのタブと、落ちたテストのタブの 2 つ
+        selector: .bside-target[aria-current="true"] .bside-tab-item .bside-tab-close
+        count: 2
+      - action: click
+        describe: タブを閉じる
+        role: button
+        name: タブを閉じる
+      - action: expectCount
+        describe: 残りは 1 つ
+        selector: .bside-target[aria-current="true"] .bside-tab-item .bside-tab-close
+        count: 1
+      - action: click
+        describe: 残りのタブも閉じる
+        role: button
+        name: タブを閉じる
+  - id: tidied
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: ほかのテストのために、開いたタブを残していない
+          selector: .bside-target[aria-current="true"] .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy

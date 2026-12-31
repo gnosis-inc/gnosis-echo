@@ -73,6 +73,8 @@ export type ChangeFlowDeps = {
   recent?: (root: string, limit: number) => Promise<Array<{ sha: string; url: string; at: string }>>;
   /** 変更の一覧が変わった（画面が読み直す） */
   changed: () => void;
+  /** 終わった確認に「まだ見ていない」の印を付ける（開いていないテスト先を裏で確かめる分 #1750。左上のアイコンの件数になる） */
+  unread?: boolean;
   /** 共有のコードレビューの結果（refs/echo/reviews）を取ってくる。失敗しても投げない */
   fetchShared?: (root: string) => Promise<unknown>;
   /** 変更の要約（使う人から見た 2〜3 文）を AI に頼む。AI が無ければ null */
@@ -142,6 +144,9 @@ export class ChangeFlow {
   /** 確認項目づくりの上限（テストで短くする） */
   planLimitMs = 4 * 60_000;
   constructor(deps: ChangeFlowDeps) { this.deps = deps; this.turns = deps.turns ?? new ReviewTurns(deps.busy); }
+
+  /** 確認項目を作っている・順番を待っている変更がある（始まった確認は持ち場の側が見る） */
+  get working(): boolean { return this.planning.size > 0; }
 
   /** auto = どちらかが入 */
   settings(): ChangeAuto & { auto: boolean } { const { merge, commit } = this.deps.auto(); return { auto: merge || commit, merge, commit }; }
@@ -221,6 +226,7 @@ export class ChangeFlow {
       return { change: this.view(root, readChange(root, change.id)), started: false, reason: t('席を外している間は始めません。戻ったら確かめます') };
     }
     delete change.away;
+    delete change.unread;
     delete change.pending;
     const work = this.flow(root, epoch, change, pr, opts.foreground !== false, fetchSec);
     if (opts.background) {
@@ -316,7 +322,7 @@ export class ChangeFlow {
     for (const c of change.run ? listChanges(root).filter((x) => x.run === change.run) : [readChange(root, change.id)]) {
       if (!c.pending && !error) continue;
       delete c.pending;
-      if (error && !c.superseded) c.error = error.slice(0, 8000);
+      if (error && !c.superseded) { c.error = error.slice(0, 8000); if (this.deps.unread) c.unread = true; }
       saveChange(root, c);
     }
     this.deps.changed();
@@ -434,7 +440,7 @@ export class ChangeFlow {
         const current = readChange(root, change.id);
         delete current.pending;
         // 人が止めた（止めて自分で触る・changes stop）のは失敗ではない。行に誤りを残さず、状態は run の側（stopped）か「まだ確かめていません」に戻る
-        if (!token.stop) current.error = (e instanceof Error ? e.message : String(e)).slice(0, 8000);
+        if (!token.stop) { current.error = (e instanceof Error ? e.message : String(e)).slice(0, 8000); if (this.deps.unread) current.unread = true; }
         saveChange(root, current);
       } catch { /* テスト先が閉じた */ }
       if (token.stop) return;
@@ -488,10 +494,11 @@ export class ChangeFlow {
       const spent = { fetch: fetchSec, tab: Math.round((Date.now() - tabStarted) / 100) / 10 };
       if (root !== this.deps.root() || epoch !== this.deps.epoch()) throw new Error(t('テスト先が変更されました'));
       // 自動の確認なら、見ていたタブにすぐ戻す（人の画面を奪わない）
-      const behind = !foreground && previous && previous !== tab;
+      // 裏の持ち場（unread）が開くのは、前に出しているテスト先とは別のタブ。前にタブが 1 枚も無くても裏のタブとして片付ける
+      const behind = !foreground && previous !== tab && (previous !== null || Boolean(this.deps.unread));
       // 裏で開いた新しいブラウザ（#1705）は前に出ていない。待つ間に人が替えたタブからは動かさない
       const front = this.deps.activeTab();
-      if (behind && front === tab) this.deps.activateTab(previous);
+      if (behind && previous && front === tab) this.deps.activateTab(previous);
       if (foreground && front !== tab) this.deps.activateTab(tab);
       // 前からあったタブ（人が開いた）は片付けない
       const auto = behind && !before.has(tab);
@@ -534,7 +541,7 @@ export class ChangeFlow {
         try {
           const current = readChange(root, x.change.id);
           delete current.pending;
-          if (!token.stop) current.error = (e instanceof Error ? e.message : String(e)).slice(0, 8000);
+          if (!token.stop) { current.error = (e instanceof Error ? e.message : String(e)).slice(0, 8000); if (this.deps.unread) current.unread = true; }
           saveChange(root, current);
         } catch { /* 消した行 */ }
       }
@@ -553,7 +560,9 @@ export class ChangeFlow {
   ended(runId: string, at?: { root: string; interrupted: boolean }): void {
     // テスト先を替えた・アプリを閉じたために切れたものは pending を残し、次に開いたときに続ける
     if (at && !at.interrupted && !this.deps.quitting?.()) {
-      try { for (const c of listChanges(at.root)) if (c.run === runId && c.pending) { delete c.pending; saveChange(at.root, c); } } catch { /* テスト先のフォルダが消えた */ }
+      try { for (const c of listChanges(at.root)) if (c.run === runId && c.pending) { delete c.pending; if (this.deps.unread) c.unread = true; saveChange(at.root, c); } } catch { /* テスト先のフォルダが消えた */ }
+      // 確認の最後の知らせは印を付ける前に出ているので、付けた後にもう一度知らせる（件数・一覧はこの知らせで読み直す）
+      this.deps.changed();
     }
     const used = this.metered.get(runId);
     if (used) { this.metered.delete(runId); this.count(used.root, used.id); this.deps.changed(); }

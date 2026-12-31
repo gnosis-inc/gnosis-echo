@@ -23,7 +23,7 @@ export type AwayDeps = {
 
 /**
  * 開いていないテスト先のコミットを拾う（#1688）。登録したテスト先を 1 つずつ順に見て、手元の先頭と追うブランチの先頭が
- * 進んでいたら、そのテスト先の「変更」に行を足す。作業フォルダは動かさない（追いつくのは開いたとき）。AI もここでは流さない。
+ * 進んでいたら、そのテスト先の「変更」に行を足す。作業フォルダは動かさない（追いつくのは開いたとき）。AI もここでは流さない（流すのは background.ts）。
  * git は同時に 1 つだけ動かす（テスト先が多くても PC を重くしない）
  */
 export class AwayWatch {
@@ -128,17 +128,22 @@ export class AwayWatch {
   }
 }
 
-/** まだ一覧で見ていない、開いていない間に見つけた変更の数 */
-export const awayCount = (root: string): number => listChanges(root).filter((c) => c.away === 'new' && !c.superseded).length;
+/** 裏で確認が終わり、まだ一覧で見ていない変更の数（#1750）。左上のアイコンに出す */
+export const unreadCount = (root: string): number => listChanges(root).filter((c) => c.unread && !c.superseded).length;
 
 /** 一覧を見た: 件数から外す。keep = 開いたときに AI の確認を始める変更か（番を待つ印を残す）。変わったら true */
 export function seeAway(root: string, keep: (label: string) => boolean): boolean {
   let changed = false;
-  for (const { away, ...change } of listChanges(root)) {
+  for (const { away, unread, ...change } of listChanges(root)) {
     const stay = keep(change.label);
-    if (!away || (stay && away === 'seen')) continue;
-    saveChange(root, stay ? { ...change, away: 'seen' } : change);
+    if (!unread && (!away || (stay && away === 'seen'))) continue;
+    saveChange(root, stay && away ? { ...change, away: 'seen' } : change);
     changed = true;
   }
   return changed;
+}
+
+/** 左上のアイコンに出す件数。自動の確認が無効なテスト先・読めないテスト先には出さない（0） */
+export function shownCount(root: string, auto: (root: string) => boolean): number {
+  try { return auto(root) ? unreadCount(root) : 0; } catch { return 0; }
 }

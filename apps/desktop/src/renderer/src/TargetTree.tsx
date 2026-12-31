@@ -12,8 +12,8 @@ function doingLabel(target: SessionTreeTarget): string {
   return target.waiting ? t('{what} · 返事を待っています', { what }) : what;
 }
 
-/** 開いていない間に見つけた変更の数（#1688） */
-const newChangesLabel = (n: number) => t('新しい変更 {n} 件', { n });
+/** 開いていない間に AI の確認が終わり、まだ見ていない変更の数（#1750） */
+const newChangesLabel = (n: number) => t('確認が終わった変更 {n} 件', { n });
 
 /**
  * 左の欄の一番下の印: いま開いていないテスト先で AI が動いている（左端の帯の点の代わり）。押すと共通の画面「テスト先」。
