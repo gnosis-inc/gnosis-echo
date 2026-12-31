@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { buildSync } from 'esbuild';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const require = createRequire(import.meta.url);
 mkdirSync('dist', { recursive: true });
@@ -9,13 +10,15 @@ mkdirSync('dist', { recursive: true });
 const servers = (process.env.ECHO_MOBILE_SERVERS || 'https://api.gnosis-echo.com').split(',').map(s => new URL(s.trim()).origin);
 const files = ['index.html','style.css','app.mjs','otp.mjs','vault.mjs','box.mjs','account.mjs','store.mjs','scan.mjs','work.mjs','approve.mjs','manifest.webmanifest'];
 for (const file of files) copyFileSync(file, 'dist/' + file);
+// PC の echo と同じ部品（開かせないサイトの一覧など）を使うものは、1 つに束ねる
+buildSync({ absWorkingDir: process.cwd(), entryPoints: ['./page.mjs'], outdir: 'dist', outExtension: { '.js': '.mjs' }, bundle: true, format: 'esm', platform: 'browser', target: ['safari16', 'chrome100'], charset: 'utf8' });
 writeFileSync('dist/config.mjs', `export const SERVERS = ${JSON.stringify(servers)};\n`);
 writeFileSync('dist/index.html', readFileSync('index.html', 'utf8').replace('__CONNECT__', [...servers, 'https://clerk.gnosis-echo.com'].join(' ')));
 copyFileSync(require.resolve('jsqr'), 'dist/qr.js');
 copyFileSync(require.resolve('jsqr/LICENSE'), 'dist/LICENSE-jsqr.txt');
 writeFileSync('dist/sw.js', `
 const cache = 'echo-auth-${randomUUID()}';
-self.oninstall = e => e.waitUntil(caches.open(cache).then(c => c.addAll(${JSON.stringify(['./', ...files, 'config.mjs', 'qr.js','icon.png'])})));
+self.oninstall = e => e.waitUntil(caches.open(cache).then(c => c.addAll(${JSON.stringify(['./', ...files, 'config.mjs', 'page.mjs', 'qr.js','icon.png'])})));
 self.onactivate = e => e.waitUntil((async () => {
   for (const id of await caches.keys()) if (id.startsWith('echo-auth-') && id !== cache) await caches.delete(id);
   await clients.claim();
@@ -31,7 +34,8 @@ copyFileSync('../desktop/build/icons/512x512.png', 'dist/icon.png');
 const selftest = process.env.ECHO_MOBILE_SELFTEST;
 if (selftest) {
   copyFileSync('test/selftest.mjs', 'dist/selftest.mjs');
-  writeFileSync('dist/selftest-config.mjs', `export const REPORT = ${JSON.stringify(selftest)};\n`);
+  copyFileSync('test/page-steps.mjs', 'dist/page-steps.mjs');
+  writeFileSync('dist/selftest-config.mjs', `export const REPORT = ${JSON.stringify(selftest)};\nexport const SITE = ${JSON.stringify(process.env.ECHO_MOBILE_SELFTEST_SITE || '')};\n`);
   writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8')
     .replace(/connect-src ([^;]*)/, (_, list) => `connect-src ${list} ${new URL(selftest).origin}`)
     .replace('</html>', '<script type="module" src="selftest.mjs"></script>\n</html>'));

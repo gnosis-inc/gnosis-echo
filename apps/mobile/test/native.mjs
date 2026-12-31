@@ -1,12 +1,14 @@
 // iOS シミュレーター・Android エミュレーターでアプリを作って入れ、中の確かめ（test/selftest.mjs）の結果を受け取る（#1439 の N1）。
 //   node test/native.mjs ios       … Xcode と iOS のシミュレーターの実行環境が要る
 //   node test/native.mjs android   … JDK 21・Android SDK・エミュレーターが要る（JAVA_HOME・ANDROID_HOME）
+//   どちらも後ろに page を付けると、ページの操作（page.mjs）だけを確かめる。試験サイトは test/site.mjs
 // 1 回目: 合言葉を決めて公開試験値の鍵を登録し、コードを確かめる。アプリを閉じて開き直した 2 回目: 合言葉で開いて同じ鍵のコードが出る
 import { createServer } from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { serve } from './site.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const platform = process.argv[2];
@@ -15,6 +17,7 @@ const PORT = 47129;
 const APP = 'com.gnosisecho.app';
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...opts });
 const shots = '../../docs/screenshots/1439';
+const pageOnly = process.argv[3] === 'page';
 mkdirSync(shots, { recursive: true });
 
 const reports = [];
@@ -76,7 +79,18 @@ function expect(r, stage) {
 // iOS のシミュレーターは 127.0.0.1 が手元。Android は adb reverse で端末の localhost を手元へつなぐ
 // （debug の build だけ localhost への平文を許す: android/app/src/debug/res/xml/network_security_config.xml）
 const host = platform === 'ios' ? '127.0.0.1' : 'localhost';
-run('node', ['build.mjs'], { env: { ...process.env, ECHO_MOBILE_SELFTEST: `http://${host}:${PORT}/report` } });
+const SITE_PORT = 47135;
+const site = pageOnly ? await serve(SITE_PORT, host) : null;
+/** ページの操作の結果を受け取る */
+async function pageSteps() {
+  const r = await next(180000);
+  assert.equal(r.ok, true, r.error);
+  for (const s of r.steps) if (!s[1]) console.log(platform, '✗', ...s);
+  if (r.shot) writeFileSync(`${shots}/${platform}-page-shot.jpg`, Buffer.from(r.shot, 'base64'));
+  assert.deepEqual(r.steps.filter(s => !s[1]).map(s => s[0]), []);
+  console.log(platform, 'page OK', r.steps.length);
+}
+run('node', ['build.mjs'], { env: { ...process.env, ECHO_MOBILE_SELFTEST: `http://${host}:${PORT}/report`, ECHO_MOBILE_SELFTEST_SITE: site?.url ?? '' } });
 run('npx', ['cap', 'sync', platform]);
 try {
   if (platform === 'ios') {
@@ -95,38 +109,48 @@ try {
     run('xcrun', ['simctl', 'install', udid, `${dd}/Build/Products/Debug-iphonesimulator/App.app`]);
     run('xcrun', ['simctl', 'launch', udid, APP]);
     const shot = file => () => run('xcrun', ['simctl', 'io', udid, 'screenshot', `${shots}/${file}`]);
-    await signin(shot('ios-app-signin.png'), shot('ios-app-signin-sheet.png'), () => {});
-    expect(await next(), 'first');
-    run('xcrun', ['simctl', 'io', udid, 'screenshot', `${shots}/ios-app-home.png`]);
-    run('xcrun', ['simctl', 'terminate', udid, APP]);
-    run('xcrun', ['simctl', 'launch', udid, APP]);
-    expect(await next(), 'reopen');
+    if (pageOnly) await pageSteps();
+    else {
+      await signin(shot('ios-app-signin.png'), shot('ios-app-signin-sheet.png'), () => {});
+      expect(await next(), 'first');
+      run('xcrun', ['simctl', 'io', udid, 'screenshot', `${shots}/ios-app-home.png`]);
+      run('xcrun', ['simctl', 'terminate', udid, APP]);
+      run('xcrun', ['simctl', 'launch', udid, APP]);
+      expect(await next(), 'reopen');
+    }
   } else {
     const sdk = process.env.ANDROID_HOME;
     assert(sdk && process.env.JAVA_HOME, 'JAVA_HOME と ANDROID_HOME を指定してください');
     const adb = `${sdk}/platform-tools/adb`;
-    run('./gradlew', ['-q', 'assembleDebug'], { cwd: 'android' });
+    // ファイルの監視に任せると、写し直した画面が入らず前の APK のままになることがある
+    run('./gradlew', ['-q', '--no-watch-fs', 'assembleDebug'], { cwd: 'android' });
+    const apk = 'android/app/build/outputs/apk/debug/app-debug.apk';
+    assert.equal(run('unzip', ['-p', apk, 'assets/public/sw.js']), readFileSync('dist/sw.js', 'utf8'), 'APK に今の画面が入っている');
     run(adb, ['wait-for-device']);
-    run(adb, ['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
+    for (const p of [PORT, SITE_PORT, SITE_PORT + 1]) run(adb, ['reverse', `tcp:${p}`, `tcp:${p}`]);
     // エミュレーターの Chrome は初回の案内で Custom Tabs を閉じてしまうので、案内を飛ばす（端末の設定。アプリは変えない）
     run(adb, ['shell', 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line']);
     run(adb, ['shell', 'am', 'set-debug-app', '--persistent', 'com.android.chrome']);
     run(adb, ['shell', 'am', 'force-stop', 'com.android.chrome']);
     try { run(adb, ['uninstall', APP]); } catch {}
-    run(adb, ['install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk']);
+    run(adb, ['install', '-r', apk]);
     const start = () => run(adb, ['shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`]);
     start();
     const shot = file => () => run('sh', ['-c', `"${adb}" exec-out screencap -p > ${shots}/${file}`]);
-    await signin(shot('android-app-signin.png'), shot('android-app-signin-sheet.png'), url => run(adb, ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`]));
-    expect(await next(), 'first');
-    run('sh', ['-c', `"${adb}" exec-out screencap -p > ${shots}/android-app-home.png`]);
-    run(adb, ['shell', 'am', 'force-stop', APP]);
-    start();
-    expect(await next(), 'reopen');
+    if (pageOnly) await pageSteps();
+    else {
+      await signin(shot('android-app-signin.png'), shot('android-app-signin-sheet.png'), url => run(adb, ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`]));
+      expect(await next(), 'first');
+      run('sh', ['-c', `"${adb}" exec-out screencap -p > ${shots}/android-app-home.png`]);
+      run(adb, ['shell', 'am', 'force-stop', APP]);
+      start();
+      expect(await next(), 'reopen');
+    }
   }
   console.log(platform, 'native OK');
 } finally {
   server.close();
+  site?.close();
   // 確かめの入っていない build に戻す
   run('node', ['build.mjs']);
   run('npx', ['cap', 'sync', platform]);
