@@ -1,5 +1,5 @@
 import { parse, code } from './otp.mjs';
-import { openVault, openVaultBio, openVaultDevice, deviceAvailable, hasDevice, saved, hasBio, NoBio } from './vault.mjs';
+import { openVault, openVaultBio, openVaultDevice, deviceAvailable, hasDevice, hasPassword, removeVault, saved, hasBio, NoBio } from './vault.mjs';
 import { parseLink, newPhoneKeys, openGrant, read, readRaw, write, remove as removeBlob, clear, list, Gone } from './box.mjs';
 import { SERVERS } from './config.mjs';
 import { account, signIn, finish, listen, signOut } from './account.mjs';
@@ -19,9 +19,9 @@ let vault, generation = 0, timer, pcTimer;
 let updates = [];
 function show(id) {
   say('');
-  for (const view of ['signin', 'unlock', 'home', 'ai', 'register', 'connect']) el(view).hidden = id !== view;
+  for (const view of ['signin', 'stuck', 'unlock', 'home', 'ai', 'register', 'connect']) el(view).hidden = id !== view;
   // アプリで端末の鍵を使うときは、ロックしても合言葉なしで開き直すだけなので出さない
-  el('lock').hidden = id === 'unlock' || id === 'signin' || (deviceAvailable() && hasDevice());
+  el('lock').hidden = id === 'unlock' || id === 'signin' || id === 'stuck' || (deviceAvailable() && hasDevice());
   el('signout').hidden = !native;
   el('ai-open').hidden = !canPlan();
   el('who').textContent = account()?.name || account()?.email || '';
@@ -259,6 +259,9 @@ function lock() {
   // アプリでは、端末の鍵（キーチェーン・Keystore）で合言葉なしで開く（#1439 の N2）。合言葉で作ってあった保管庫は、合言葉で一度開く
   if (deviceAvailable() && (!saved() || hasDevice())) return openDevice();
   show('unlock');
+  askPassword();
+}
+function askPassword() {
   el('unlock').reset();
   const exists = !!saved();
   el('again').hidden = el('warning').hidden = exists;
@@ -362,9 +365,29 @@ async function openDevice() {
     const result = await openVaultDevice();
     if (generation === current) opened(result);
   } catch {
-    if (generation === current) say('この端末の鍵で開けません。アプリを入れ直した場合は、鍵を登録し直してください。');
+    if (generation === current) stuck();
   }
 }
+/** 端末の鍵で開けないとき。合言葉の包みが残っていれば合言葉で、無ければ消して作り直せる */
+function stuck() {
+  show('stuck');
+  el('reset').hidden = !saved() || hasPassword();
+  el('reset').textContent = '鍵と PC のつながりを消して作り直す';
+  delete el('reset').dataset.sure;
+  if (!hasPassword()) return;
+  el('unlock').hidden = false;
+  askPassword();
+}
+el('retry').onclick = lock;
+el('reset').onclick = async () => {
+  if (!el('reset').dataset.sure) {
+    el('reset').dataset.sure = '1';
+    el('reset').textContent = '戻せません。全部消す';
+    return;
+  }
+  try { await removeVault(); lock(); }
+  catch { say('消せませんでした。もう一度押してください。'); }
+};
 el('bio').onclick = async () => {
   const current = generation;
   el('bio').disabled = true;
@@ -386,7 +409,8 @@ el('unlock').onsubmit = async e => {
     const result = await openVault(password);
     if (generation !== current) return;
     // アプリでは、次から合言葉なしで開けるよう端末の鍵でも包む
-    if (deviceAvailable() && !result.device) await result.enableDevice().catch(() => {});
+    // 端末の鍵で開けずに合言葉で開いたときは、今の端末の鍵で包み直す
+    if (deviceAvailable()) await result.enableDevice().catch(() => {});
     opened(result);
   } catch { say('開けません。合言葉と端末の保存設定を確認してください。'); }
   finally { el('enter').disabled = false; }

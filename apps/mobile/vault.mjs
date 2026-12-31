@@ -3,7 +3,7 @@
 // アプリ（iOS・Android）では、中身の鍵を端末の鍵（キーチェーン・Keystore。EchoKeys）で包み、合言葉なしで開く（N2）。
 // そのときは合言葉の包みを作らない。合言葉で作ってあった保管庫は、合言葉で一度開いたときに端末の鍵の包みを足す
 // 前の版（v1: { salt, iv, body } を合言葉の鍵で直接暗号化）は、合言葉で開いたときに v2 へ移す
-import { getItem, setItem } from './store.mjs';
+import { getItem, setItem, removeItem } from './store.mjs';
 const encoder = new TextEncoder();
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 const name = 'echo.auth.v1';
@@ -13,6 +13,10 @@ const stored = () => JSON.parse(saved() ?? 'null');
 export const hasBio = () => !!stored()?.bio;
 /** 端末の鍵で開けるようにしてあるか */
 export const hasDevice = () => !!stored()?.device;
+/** 合言葉で開けるか（合言葉で作ってあった保管庫） */
+export const hasPassword = () => { const data = stored(); return !!data && (data.v !== 2 || !!data.wrap); };
+/** 保管庫を消す。登録した鍵は戻らない */
+export const removeVault = () => removeItem(name);
 /** 生体認証が使えないときに投げる（端末やブラウザが PRF に対応していない） */
 export class NoBio extends Error {}
 
