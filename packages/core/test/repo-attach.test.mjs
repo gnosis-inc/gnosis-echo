@@ -89,3 +89,31 @@ test('echo-test/ に隠しファイルだけがあるときは子のフォルダ
   assert.equal(await attachRepo(target, repo), path.join(base, 'example-test'));
   assert.equal(fs.readFileSync(path.join(base, '.gitignore'), 'utf8'), 'mine\n');
 });
+
+test('付け替え: リポジトリにあるテスト先を別のリポジトリへ写し、鍵は変わらず、前のリポジトリのファイルは残す', async (t) => {
+  const { base, target, repo } = await setup(t);
+  const first = await attachRepo(target, repo);
+  const { key } = sessionKeys(first);
+  const other = path.join(base, 'other');
+  fs.mkdirSync(other);
+  git(other, 'init', '-q', '-b', 'main');
+  const dir = await attachRepo(first, other);
+  assert.equal(dir, path.join(other, 'echo-test'));
+  assert.equal(fs.readFileSync(path.join(dir, 'tests', 'mine.yaml'), 'utf8'), 'id: mine\n');
+  assert.equal(sessionKeys(dir).key, key);
+  assert.ok(fs.existsSync(path.join(first, 'tests', 'mine.yaml')), '前のリポジトリのテストは消さない');
+});
+
+test('付け替え: いまのリポジトリ（別の作業ツリーも）を選んだら断り、何も書かない', async (t) => {
+  const { base, target, repo } = await setup(t);
+  const first = await attachRepo(target, repo);
+  await assert.rejects(attachRepo(first, repo), /入っているリポジトリ/);
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'tests');
+  const wt = path.join(base, 'wt');
+  git(repo, 'worktree', 'add', '-q', '-b', 'x', wt);
+  await assert.rejects(attachRepo(path.join(wt, 'echo-test'), repo), /入っているリポジトリ/);
+  await assert.rejects(attachRepo(first, wt), /入っているリポジトリ/);
+  assert.deepEqual(fs.readdirSync(path.join(repo, 'echo-test')).sort(), fs.readdirSync(first).sort());
+  assert.ok(!fs.existsSync(path.join(repo, 'echo-test', 'echo-test')));
+});

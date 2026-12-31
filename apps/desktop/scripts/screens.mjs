@@ -672,11 +672,17 @@ export const SCENES = [
     if (localBaseUrl) await stop.waitFor();
     else if (await stop.count() || await page.getByText(/^(このブランチだけの URL|URL for This Branch Only)$/).count()) throw new Error('上書きが無いのに「このブランチだけの URL」が出ています');
   } })),
-  // 対象サービスの「リポジトリ」（#1600）: URL だけで始めたテスト先にだけ「紐付ける…」を出し、リポジトリを選ぶ画面へ進む
-  { name: 'settings-service-repo', echo: { ...TARGET, sessionTree: [{ path: PROJECT.path, name: PROJECT.name, current: true, canAttachRepo: true }] }, run: async (page) => {
+  // 対象サービスの「リポジトリ」（#1600）: URL だけで始めたテスト先には「紐付ける…」を出し、リポジトリを選ぶ画面へ進む
+  { name: 'settings-service-repo', echo: { ...TARGET, sessionTree: [{ path: PROJECT.path, name: PROJECT.name, current: true, noRepo: true }] }, run: async (page) => {
     await page.locator('.trail-account').click();
     await page.locator('.settings-nav-item').filter({ hasText: /^(対象サービス|Target Service)$/ }).click();
     await page.getByRole('button', { name: /^(紐付ける…|Link…)$/ }).waitFor();
+  } },
+  // 既にリポジトリにあるテスト先は「付け替える…」（別のリポジトリへ移す）
+  { name: 'settings-service-repo-change', echo: { ...TARGET, sessionTree: [{ path: PROJECT.path, name: PROJECT.name, current: true }] }, run: async (page) => {
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(対象サービス|Target Service)$/ }).click();
+    await page.getByRole('button', { name: /^(付け替える…|Change…)$/ }).waitFor();
   } },
   // 設定 ▸ テスト先 の一覧に、決めた見た目（色・白黒・札。favicon の無いものは色の四角の頭文字）が出る（#1470）
   { name: 'settings-targets-looks', echo: { ...TARGET, sessionTree: [

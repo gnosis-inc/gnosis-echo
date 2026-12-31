@@ -1461,9 +1461,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const [sessionTree, setSessionTree] = useState<SessionTreeTarget[]>([]);
   /** いま開いているテスト先の行（設定 ▸ 対象サービス のアイコンの見本に使う） */
   const currentTarget = sessionTree.find((x) => x.current);
-  // 設定の「リポジトリ」の行は、紐付けられるテスト先にだけある。行が無いときは検索と ⌘K にも出さない
-  const canAttachRepo = Boolean(currentTarget?.canAttachRepo);
-  const settingsItems = useMemo(() => (canAttachRepo ? SETTINGS_ITEMS : SETTINGS_ITEMS.filter((x) => x.id !== 'service.repo')), [canAttachRepo]);
+  // まだリポジトリが無いテスト先（URL だけで始めた）。紐付け・付け替えはどのテスト先でもでき、呼び名と git の欄のボタンだけが変わる
+  const noRepo = Boolean(currentTarget?.noRepo);
+  // 設定の「リポジトリ」の行は、テスト先を開いているときにある。行が無いときは検索と ⌘K にも出さない
+  const settingsItems = useMemo(() => (currentTarget ? SETTINGS_ITEMS : SETTINGS_ITEMS.filter((x) => x.id !== 'service.repo')), [currentTarget]);
   const settingsHits = useMemo(() => searchSettings(settingsQuery, settingsItems), [settingsQuery, settingsItems]);
   useEffect(() => window.echo.onTargetIcons(() => {
     void window.echo.sessionTree().then(setSessionTree);
@@ -2470,6 +2471,17 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             case 'open-auth':
               // ブラウザの ⋯ の「認証」（テスト先を開いていないときの入口にもなる）
               openAuthRef.current();
+              return;
+            case 'attach-repo':
+              // テスト先のメニューの「リポジトリを紐付ける / 付け替える…」: 別のテスト先なら開いてから、紐付けの画面へ
+              if (!action.dir) return;
+              if (action.dir !== historyProject.current) {
+                await window.echo.openProject(action.dir);
+                backToTree();
+                await refresh();
+              }
+              setSettingsOpen(false);
+              setAdding('attach');
               return;
             case 'open-settings':
               // テスト先のメニューの「設定…」は dir 付き: そのテスト先の設定を「対象サービス」から（別のテスト先なら開いてから）。
@@ -4513,7 +4525,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             testOf={gitTestOf}
             onRunTests={(ids) => void start('set', ids)}
             onFilesChanged={() => void refresh()}
-            onAttachRepo={canAttachRepo ? () => setAdding('attach') : undefined}
+            onAttachRepo={noRepo ? () => setAdding('attach') : undefined}
           />
         )}
       </div>
@@ -4667,7 +4679,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       ) : adding === 'repo' ? (
         <RepoImportScreen key={`repo-${repoService}`} initialService={repoService} onTake={async (url) => afterAdd((await window.echo.importRepo(url)) as OpenDialogResult)} onCancel={() => setAdding(null)} onPickFolder={pickTargetFolder} />
       ) : adding === 'attach' ? (
-        <RepoImportScreen key="attach" title={t('リポジトリの紐付け')} onTake={(url) => attachRepo(url)} onCancel={() => setAdding(null)} onPickFolder={() => attachRepo()} />
+        <RepoImportScreen key="attach" title={noRepo ? t('リポジトリの紐付け') : t('リポジトリの付け替え')} onTake={(url) => attachRepo(url)} onCancel={() => setAdding(null)} onPickFolder={() => attachRepo()} />
       ) : !project ? (
         // テスト先を開いていない: 共通のブラウザでふつうのブラウザとして使う（開いたらすぐ使えるように。テスト先は左上のアイコン・⌘K から）
         <div className="body">
@@ -5848,8 +5860,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         onReload={() => window.echo.reloadTargetIcon()}
                       />
                     )}
-                    {/* URL だけで始めたテスト先にだけ。紐付けたら消える（#1570 #1600） */}
-                    {canAttachRepo && (
+                    {/* まだ無ければ紐付け、あれば別のリポジトリへ付け替え（#1570 #1600） */}
+                    {currentTarget && (
                       <div {...flashProps('service.repo', 'set-row')}>
                         <span className="set-k">{t('リポジトリ')}</span>
                         <span className="s-btns">
@@ -5860,7 +5872,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                               setAdding('attach');
                             }}
                           >
-                            {t('紐付ける…')}
+                            {noRepo ? t('紐付ける…') : t('付け替える…')}
                           </button>
                         </span>
                       </div>

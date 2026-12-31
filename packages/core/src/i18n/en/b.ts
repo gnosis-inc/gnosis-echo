@@ -381,6 +381,7 @@ export default {
   'リポジトリの echo-test がフォルダではないので、テスト先を置けません': 'echo-test in the repository is not a folder, so the test target cannot be placed there',
   'このリポジトリには既にテスト先があります。「リポジトリから取り込む」で開いてください': 'This repository already has a test target. Open it with "Import from Repository"',
   'テスト先そのもののフォルダです。サービスのリポジトリを選んでください': 'This is the test target\'s own folder. Choose the repository of the service',
+  'いまのテスト先が入っているリポジトリです。別のリポジトリを選んでください': 'The test target is already in this repository. Choose a different repository',
   'このプロジェクトの対象は Electron のアプリです。ブラウザを使う機能は使えません（テストは、会話の AI に頼むと作れます）': 'This project targets an Electron app. Browser features are not available (ask the AI in the chat to build tests).',
   '{name} は Web のプロジェクトだけで使えます（target.kind が {kind} です）': '{name} can only be used in web projects (target.kind is {kind}).',
   'avd は英数字と . _ - のみ': 'avd may contain only letters, digits, . _ -',

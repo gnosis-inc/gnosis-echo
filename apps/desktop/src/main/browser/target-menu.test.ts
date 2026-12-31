@@ -17,18 +17,24 @@ test('テスト先を切り替える: いま開いているテスト先のメニ
   assert.deepEqual(switchTargetRows([a], true), []);
 });
 
-test('テスト先の右クリック: 新しいタブ・設定・既定のブラウザで開く・テスト先を切り替える・一覧から外す だけで、ブランチを選ぶ行は無い', () => {
+test('テスト先の右クリック: 新しいタブ・設定・リポジトリ・既定のブラウザで開く・テスト先を切り替える・一覧から外す だけで、ブランチを選ぶ行は無い', () => {
   const ctx = (rows: ReturnType<typeof targetContextRows>) => rows.map((r) => ('separator' in r ? '---' : r.label));
   const current = targetContextRows('/t/a', { isCurrent: true, baseUrl: 'https://example.test', tree: [a, b] });
-  assert.deepEqual(ctx(current), ['新しいタブ', '---', '設定…', '---', '既定のブラウザで開く', '---', 'テスト先を切り替える', '---', '一覧から外す']);
-  const other = targetContextRows('/t/b', { isCurrent: false, baseUrl: '', tree: [a, b] });
-  assert.deepEqual(ctx(other), ['新しいタブ', '---', '開いて設定…', '---', '一覧から外す']);
+  assert.deepEqual(ctx(current), ['新しいタブ', '---', '設定…', 'リポジトリを付け替える…', '---', '既定のブラウザで開く', '---', 'テスト先を切り替える', '---', '一覧から外す']);
+  const other = targetContextRows('/t/b', { isCurrent: false, baseUrl: '', tree: [a, b], noRepo: true });
+  assert.deepEqual(ctx(other), ['新しいタブ', '---', '開いて設定…', 'リポジトリを紐付ける…', '---', '一覧から外す']);
   for (const r of [...current, ...other]) assert.ok('separator' in r || !/ブランチ/.test(r.label), 'echo はブランチを切り替えない（追うブランチ 1 本）');
 });
 
 test('テスト先の ⋯: 新しいタブは、いま開いているテスト先ならその場で 1 枚、ほかのテスト先は切り替えて 1 枚（#1412）', () => {
   assert.deepEqual(targetContextRows('/t/a', { isCurrent: true, baseUrl: '', tree: [a, b] })[0], { label: '新しいタブ', newTab: true });
   assert.deepEqual(targetContextRows('/t/b', { isCurrent: false, baseUrl: '', tree: [a, b] })[0], { label: '新しいタブ', action: { type: 'open-target-tab', dir: '/t/b' } });
+});
+
+test('テスト先の ⋯: リポジトリの行は、まだ無ければ紐付け・あれば付け替えで、どちらもそのテスト先の紐付けの画面へ', () => {
+  const repoRow = (noRepo: boolean) => targetContextRows('/t/b', { isCurrent: false, baseUrl: '', tree: [a, b], noRepo }).find((r) => 'action' in r && r.action.type === 'attach-repo');
+  assert.deepEqual(repoRow(true), { label: 'リポジトリを紐付ける…', action: { type: 'attach-repo', dir: '/t/b' } });
+  assert.deepEqual(repoRow(false), { label: 'リポジトリを付け替える…', action: { type: 'attach-repo', dir: '/t/b' } });
 });
 
 test('テスト先の ⋯: アプリのテスト先（タブを持たない）には新しいタブを出さない', () => {

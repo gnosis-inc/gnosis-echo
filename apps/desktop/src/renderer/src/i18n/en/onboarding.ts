@@ -50,6 +50,7 @@ export default {
   'テストするサービスの URL': 'URL of the service to test',
   'リポジトリから取り込む': 'Import from Repository',
   'リポジトリの紐付け': 'Link a Repository',
+  'リポジトリの付け替え': 'Change Repository',
   'リポジトリを紐付ける': 'Link a Repository',
   'リポジトリを選ぶ': 'Choose repository',
   '別のリポジトリを選ぶ': 'Choose another repository',
