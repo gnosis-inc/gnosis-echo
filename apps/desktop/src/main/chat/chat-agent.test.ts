@@ -206,6 +206,38 @@ test('会話: browser_act は止まった手で終わる（後ろの手は起こ
   assert.match(toolText(ai, 2), /「teleport」はできません/);
 });
 
+test('会話: browser_tab で開いた自分のタブを操作し、どのタブの画面かを添える。失敗は理由を返して続けられる', async () => {
+  let own: string | null = null;
+  const view = async () => ({ url: 'https://example.test/files', title: 'ファイル', outline: '- button "消す"' });
+  const page = {
+    ...fakePage(),
+    tabs: {
+      list: async () => [{ id: 't1', title: 'ホーム', url: 'https://example.test/', account: 'admin', shown: true, mine: false, target: own === null, taken: 'テストが使用中' }],
+      open: async (url: string) => ((own = url), view()),
+      use: async (id: string | null) => {
+        if (id === 'gone') throw new Error('そのタブはありません');
+        own = id;
+        return view();
+      },
+      own: () => own !== null,
+    },
+  };
+  const ai = fakeAi([
+    { calls: [call('browser_tab', { action: 'list' })] },
+    { calls: [call('browser_tab', { action: 'open', url: '/files' })] },
+    { calls: [call('browser_act', { steps: [{ action: 'click', describe: '「消す」を押す', role: 'button', name: '消す' }] })] },
+    { calls: [call('browser_tab', { action: 'use', id: 'gone' })] },
+    { calls: [call('browser_tab', { action: 'use' })] },
+    { text: 'ok' },
+  ]);
+  await runChatAgent(input, harness(ai, { page }).deps);
+  assert.match(toolText(ai, 1), /id: t1 \[admin\] ホーム .*利用者が見ている.*テストが使用中/);
+  assert.match(toolText(ai, 2), /browser_tab で選んだタブ/);
+  assert.match(toolText(ai, 3), /「消す」を押す[\s\S]*browser_tab で選んだタブ/);
+  assert.match(toolText(ai, 4), /❌ そのタブはありません/);
+  assert.match(toolText(ai, 5), /❌ use には id/);
+});
+
 test('会話: 止める依頼が来たら、次の手の前で止まる', async () => {
   const page = fakePage();
   let stop = false;

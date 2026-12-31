@@ -39,6 +39,7 @@ export type { PageStep } from '../browser/page-steps.ts';
 import { PLAN_PARAMS, buildChatText, parsePlan, type ChatTurnInput, type PlanResult } from './ai-plan.ts';
 import { t } from '../i18n.ts';
 import { ANSWER_TOOLS } from './chat-busy.ts';
+import type { ChatTab } from '../browser/chat-tab.ts';
 import type { ReviewRange } from '../review/types.ts';
 import { codeFailText, codeRef, headLines, keepCodeFile, MAX_KEEP_BYTES, type CodeRunResult } from '../code/code-runs.ts';
 import { DEFAULT_CODE_LIMITS, MAX_CODE_TIME_MS } from '../code/code-limits.ts';
@@ -72,6 +73,16 @@ export type ChatBrowser = {
  * AI がした操作は人の操作と同じく履歴に残る（後から「今のをテストにして」ができる）
  */
 export type ChatPage = {
+  /**
+   * 操作するタブを替える（無ければ browser_tab を出さない）。番の始まりは見えているタブ。open・use の後は、read・act がそのタブに効く。
+   * use の null = 見えているタブに戻す。own = 選んだタブを操作している（見えているタブに付いていくのではない）
+   */
+  tabs?: {
+    list: () => Promise<ChatTab[]>;
+    open: (url: string, account?: string) => Promise<{ url: string; title: string; outline: string } | null>;
+    use: (id: string | null) => Promise<{ url: string; title: string; outline: string } | null>;
+    own: () => boolean;
+  };
   /** 見えているタブを読む。ブラウザが開いていなければ null */
   read: () => Promise<{ url: string; title: string; outline: string } | null>;
   /** 手を 1 つ起こす（ブラウザが開いていなくても goto なら開く） */
@@ -208,25 +219,68 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
     const site = page?.login ? await page.savedLogin?.().catch(() => null) : null;
     return site ? `\n\n${t('（このログイン画面には {site} の保存したログインがあります。browser_login で入れられます）', { site })}` : '';
   };
+  /** どのタブの画面かを添える（選んだタブを操作しているときだけ） */
+  const ownNote = (): string => (page?.tabs?.own() ? `${t('（browser_tab で選んだタブ。利用者が見ているタブとは限らない）')}\n` : '');
+  const tabs = page?.tabs;
+  const tabTools: Array<AgentTool<null>> = tabs
+    ? [
+        {
+          name: 'browser_tab',
+          description:
+            t('browser_read・browser_act で操作するタブを替える。open = 裏に自分のタブを開いてそこを操作する（url はテスト先からの相対か URL。account でそのアカウントのブラウザに）、use = id のタブを操作する、shown = 利用者が見ているタブに戻す、list = 選べるタブの一覧。') +
+            t('利用者が見ているページそのものの操作なら、替えずに見えているタブを使う。別のページでの作業や、見えているタブをテスト・確認が使っていて断られたときは、open で自分のタブを開いて進める（利用者の見ているページを動かさない）。') +
+            t('操作するタブは、利用者が次に話しかけると見えているタブに戻る。前の続きなら list で自分のタブを探して use で選ぶ'),
+          parameters: {
+            type: 'object',
+            required: ['action'],
+            properties: {
+              action: { type: 'string', enum: ['open', 'use', 'shown', 'list'] },
+              url: { type: 'string', description: t('open で開く先（省略でテスト先の最初の画面）') },
+              account: { type: 'string', description: t('open で使うアカウントの id（省略で、いま操作しているタブと同じログイン）') },
+              id: { type: 'string', description: t('use で選ぶタブの id（list に出る）') },
+            },
+          },
+          run: async (i) => {
+            const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+            try {
+              if (i.action === 'list') {
+                const list = await tabs.list();
+                return [{ type: 'text', screen: true, text: list.map((x) => `- id: ${x.id} [${x.account}] ${x.title} ${x.url}${x.shown ? t('（利用者が見ている）') : ''}${x.mine ? t('（自分が開いた）') : ''}${x.target ? t('（いま操作している）') : ''}${x.taken ? ` * ${x.taken}` : ''}`).join('\n') || t('開いているタブはありません。open で開けます') }];
+              }
+              if (i.action !== 'open' && i.action !== 'use' && i.action !== 'shown') return `❌ ${t('action は open・use・shown・list のどれか')}`;
+              if (i.action === 'use' && !str(i.id)) return `❌ ${t('use には id が要ります。list で確かめてください')}`;
+              const v = i.action === 'open' ? await tabs.open(str(i.url), str(i.account) || undefined) : await tabs.use(i.action === 'use' ? str(i.id) : null);
+              if (i.action === 'open') deps.sink.did(t('別のタブを開きました（{url}）', { url: shortUrl(v?.url ?? str(i.url)) }), true);
+              return [{ type: 'text', screen: true, text: v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません') }];
+            } catch (e) {
+              const why = e instanceof Error ? e.message : String(e);
+              deps.sink.did(t('タブを替えられませんでした: {reason}', { reason: why }), false);
+              return `❌ ${why}`;
+            }
+          },
+        },
+      ]
+    : [];
   const pageTools: Array<AgentTool<null>> = page
     ? [
+        ...tabTools,
         {
           name: 'browser_read',
           description:
-            t('利用者が見ているアプリの中のブラウザ（いま選んでいるタブ）を読む。押せる要素・入力欄・見えている文字が上から 1 行ずつ。') +
+            t('利用者が見ているアプリの中のブラウザ（いま選んでいるタブ。browser_tab で替えたらそのタブ）を読む。押せる要素・入力欄・見えている文字が上から 1 行ずつ。') +
             t('「〜して」「〜を開いて」と操作を頼まれたとき、browser_act の前に使う'),
           parameters: { type: 'object', properties: {} },
           run: async () => {
             const v = await page.read();
             if (!v) return t('ブラウザが開いていません。browser_act の goto で開けます');
             deps.sink.did(t('ブラウザを読みました（{url}）', { url: shortUrl(v.url) }), true);
-            return [{ type: 'text', screen: true, text: pageText(v, MAX_SCREEN) + (await savedLoginNote()) }];
+            return [{ type: 'text', screen: true, text: ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) }];
           },
         },
         {
           name: 'browser_act',
           description:
-            t('利用者が見ているアプリの中のブラウザで、手を順に起こす（テストではなく、頼まれた操作をその場でする）。') +
+            t('利用者が見ているアプリの中のブラウザ（browser_tab で替えたらそのタブ）で、手を順に起こす（テストではなく、頼まれた操作をその場でする）。') +
             t('手は Step の JSON（click / fill / select / press / hover / scroll / upload / goto。ほかに back / forward / reload）。') +
             t('upload は file（複数なら files）に run_code で作ったファイル（code-runs/…）か files/… を書き、ファイルを選ぶ欄かそのボタン・ラベルを指す（ページに欄が 1 つなら指さなくてよい）。') +
             t('指し先は browser_read の行の role と名前（text= / selector= が添えてある要素はそれ）。') +
@@ -268,7 +322,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
               onStep: (r) => deps.sink.did(r.ok ? r.describe : `${r.describe}: ${r.reason}`, r.ok),
             });
             const v = await page.read().catch(() => null);
-            return [{ type: 'text', screen: true, text: `${pageStepLines(results, stopped)}\n\n${t('# いまの画面')}\n${v ? pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません')}` }];
+            return [{ type: 'text', screen: true, text: `${pageStepLines(results, stopped)}\n\n${t('# いまの画面')}\n${v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません')}` }];
           },
         },
         ...(page.login
