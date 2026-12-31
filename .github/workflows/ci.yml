@@ -99,8 +99,9 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     # runner は社内の PC のラベル（plan が、起きている社内の PC があるときだけ足す）。無ければ GitHub のマシン
     runs-on: ${{ matrix.runner || matrix.os }}
-    # GitHub の Windows では runner と desktop は後処理までに 30 分を超えることがある（#1392）。desktop は Linux でも 29〜31 分かかり、途中で切られる（#1554）
-    timeout-minutes: &test-timeout ${{ !matrix.runner && (matrix.group == 'desktop' || (matrix.os == 'windows-latest' && matrix.group == 'runner')) && 45 || 30 }}
+    # GitHub の Windows では runner と desktop は後処理までに 30 分を超えることがある（#1392）。desktop は Linux でも 29〜31 分かかり、途中で切られる（#1554）。
+    # Windows の desktop は通っても 36〜43 分かかり、45 分では途中で切られる（#1737）
+    timeout-minutes: &test-timeout ${{ !matrix.runner && matrix.os == 'windows-latest' && matrix.group == 'desktop' && 60 || !matrix.runner && (matrix.group == 'desktop' || (matrix.os == 'windows-latest' && matrix.group == 'runner')) && 45 || 30 }}
     permissions:
       contents: read
       issues: read # 今の main の赤（Issue main-red）を読む
