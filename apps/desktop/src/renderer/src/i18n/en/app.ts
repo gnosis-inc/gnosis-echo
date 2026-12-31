@@ -343,6 +343,7 @@ export default {
   'ログイン・秘密・受信口': 'Logins, Secrets & Inboxes',
   'ブラウザと実行': 'Browser & Runs',
   'AI と連携': 'AI & Integrations',
+  '実験的機能': 'Experimental',
   '基本': 'Basics',
   'アクセス先': 'Address & Network',
   '実行記録に残す名前': 'Names in Run Records',

@@ -1,7 +1,7 @@
 // 設定検索のテスト。lib/ を tsc で out-test/ に出してから読む。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, searchSettings } from '../out-test/settings-search.js';
+import { SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, isBetaTab, searchSettings } from '../out-test/settings-search.js';
 import { highlightRanges, scoreFields } from '../out-test/search.js';
 
 test('定義: id が重複せず、タブは既知のもの', () => {
@@ -17,6 +17,12 @@ test('左の並び: どの分類もまとまりのどれかに入り、検索か
     assert.ok(SETTINGS_SECTIONS.includes(t.section), t.key);
     assert.ok(SETTINGS_ITEMS.some((i) => i.tab === t.key), t.key);
   }
+});
+
+test('実験的機能: 一番下のまとまりで、ベータの札が付き、「ベータ」「実験的機能」でも探せる（#1736）', () => {
+  assert.equal(SETTINGS_SECTIONS.at(-1), 'experimental');
+  assert.deepEqual(SETTINGS_TABS.filter((t) => isBetaTab(t.key)).map((t) => t.key), ['prompts']);
+  for (const query of ['ベータ', '実験的機能']) assert.ok(searchSettings(query).countByTab.prompts, query);
 });
 
 test('まとめた分類: 前の分類の名前でも移った先に当たる（#1648）', () => {

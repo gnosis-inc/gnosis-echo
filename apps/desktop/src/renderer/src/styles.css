@@ -523,6 +523,12 @@ ul {
   color: var(--ok);
   border-color: var(--ok);
 }
+/* 設定の分類の名前の横に付く「ベータ」 */
+.pill.beta-tag {
+  margin-left: 8px;
+  line-height: normal;
+  vertical-align: middle;
+}
 .pill.failed {
   color: var(--ng);
   border-color: var(--ng);

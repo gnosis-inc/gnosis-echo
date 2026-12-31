@@ -86,7 +86,7 @@ import type { AiBrowserView } from '../../main/browser/ai-browsers';
 import { browserTabKey, detectOs, formatShortcut, isTextInputTarget, matchShortcut, type BrowserTabKey } from './lib/shortcuts.js';
 import type { ShortcutId } from './lib/shortcuts.js';
 import { asTheme, type ThemeSetting } from './lib/theme';
-import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, searchSettings, tabLabel } from './lib/settings-search.js';
+import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, isBetaTab, searchSettings, tabLabel } from './lib/settings-search.js';
 import { bodyAt, onBrowserSignal, openDetailFrom, shownMode, type BodyMode, type BodyState } from './lib/body-mode.js';
 import type { SettingsItem, SettingsTab } from './lib/settings-search.js';
 import { INBOX_KIND, kindOf } from './lib/inbox-form.js';
@@ -5767,17 +5767,18 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                       {project.name}
                     </div>
                   )}
-                  {SETTINGS_TABS.filter((t) => t.section === section).map((t) => {
-                    const n = settingsHits.countByTab[t.key];
+                  {SETTINGS_TABS.filter((x) => x.section === section).map((x) => {
+                    const n = settingsHits.countByTab[x.key];
                     const off = settingsQuery.trim() !== '' && !n;
                     return (
                       <button
-                        key={t.key}
-                        className={`settings-nav-item ${settingsTab === t.key ? 'on' : ''} ${off ? 'off' : ''}`}
-                        aria-current={settingsTab === t.key ? 'page' : undefined}
-                        onClick={() => setSettingsTab(t.key)}
+                        key={x.key}
+                        className={`settings-nav-item ${settingsTab === x.key ? 'on' : ''} ${off ? 'off' : ''}`}
+                        aria-current={settingsTab === x.key ? 'page' : undefined}
+                        onClick={() => setSettingsTab(x.key)}
                       >
-                        {t.label}
+                        {x.label}
+                        {isBetaTab(x.key) && <span className="pill beta-tag">{t('ベータ')}</span>}
                         {n ? <span className="settings-hitn">{n}</span> : null}
                       </button>
                     );
@@ -5787,7 +5788,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             </nav>
             <div className="settings-main">
               <header className="settings-head">
-                <h2>{tabLabel(settingsTab)}</h2>
+                <h2>
+                  {tabLabel(settingsTab)}
+                  {isBetaTab(settingsTab) && <span className="pill beta-tag">{t('ベータ')}</span>}
+                </h2>
                 <button className="drawer-close settings-close" title={t('閉じる (Esc)')} onClick={() => setSettingsOpen(false)}>
                   ✕
                 </button>

@@ -581,6 +581,7 @@ gnosis-echo app recents [--json]                          # 最近開いたテ�
 gnosis-echo app diagnostics [--out diag.json]             # 診断情報（URL・秘密・エラー本文は入らない）
 ```
 
+プロンプトの上書きはベータ（画面では設定の「実験的機能」にある）。
 画面の設定 → プロンプト・最近・診断情報を書き出す と同じ処理（`savePromptNow` / `listRecentsNow` / `diagnosticsBundle` を画面と共用）。MCP では `app_prompts` / `app_recents` / `app_diagnostics`。
 
 ### app config

@@ -1,6 +1,7 @@
 id: settings-groups
 title: 設定の左の並びから、まとめた分類を開く
-purpose: 設定の分類が意味のまとまりで並び、名前・配色・言語は「一般」に、ログイン情報・シークレット・受信口は 1 つの分類にまとまっている
+purpose: 設定の分類が意味のまとまりで並び、名前・配色・言語は「一般」に、ログイン情報・シークレット・受信口は 1
+  つの分類にまとまり、プロンプトは「実験的機能」にベータの札つきである
 features:
   - 設定
 nodes:
@@ -77,3 +78,24 @@ nodes:
           describe: 受信口の一覧がある
           selector: '[data-setting="inboxes.list"]'
       causedBy: materials
+  - id: prompts
+    after:
+      - materials-shown
+    steps:
+      - action: click
+        describe: 「実験的機能」の「プロンプト」を開く
+        selector: .settings-nav h2:text-is("実験的機能") + button
+  - id: prompts-shown
+    after:
+      - prompts
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 題が「プロンプト」で、ベータの札が付いている
+          selector: .settings-head h2:has-text("プロンプト") .pill
+          text: ベータ
+        - action: expectVisible
+          describe: プロンプトの一覧がある
+          selector: '[data-setting="prompts.list"]'
+      causedBy: prompts

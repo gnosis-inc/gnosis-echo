@@ -26,10 +26,10 @@ export type SettingsTab =
   | 'cli'
   | 'privacy';
 
-export type SettingsSection = 'project' | 'app' | 'running' | 'link';
+export type SettingsSection = 'project' | 'app' | 'running' | 'link' | 'experimental';
 
-/** 左の並びのまとまり（上から） */
-export const SETTINGS_SECTIONS: SettingsSection[] = ['project', 'app', 'running', 'link'];
+/** 左の並びのまとまり（上から）。experimental に入れた分類には、画面で「ベータ」の札が付く */
+export const SETTINGS_SECTIONS: SettingsSection[] = ['project', 'app', 'running', 'link', 'experimental'];
 
 export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: SettingsSection }> = [
   { key: 'service', label: t('対象サービス'), section: 'project' },
@@ -47,9 +47,9 @@ export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: Se
   { key: 'storage', label: t('保存容量'), section: 'running' },
   { key: 'vpn', label: t('VPN'), section: 'running' },
   { key: 'connections', label: t('接続'), section: 'link' },
-  { key: 'prompts', label: t('プロンプト'), section: 'link' },
   { key: 'phone', label: t('スマホ'), section: 'link' },
   { key: 'cli', label: t('コマンドライン'), section: 'link' },
+  { key: 'prompts', label: t('プロンプト'), section: 'experimental' },
 ];
 
 export const SECTION_LABEL: Record<SettingsSection, string> = {
@@ -57,6 +57,7 @@ export const SECTION_LABEL: Record<SettingsSection, string> = {
   app: t('アプリ'),
   running: t('ブラウザと実行'),
   link: t('AI と連携'),
+  experimental: t('実験的機能'),
 };
 
 export type SettingsItem = {
@@ -435,14 +436,14 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     tab: 'prompts',
     title: t('システムプロンプト'),
     description: t('AI に渡すシステムプロンプトをモデルごとに見る。個人とプロジェクトに、全モデル・モデル別の上書き（追記・置き換え）を置く'),
-    keywords: ['prompt', 'system prompt', 'プロンプト', 'システムプロンプト', '指示', 'チューニング', '上書き', 'モデル', 'ai', 'llm', 'instructions', 'override', 'model'],
+    keywords: ['prompt', 'system prompt', 'プロンプト', 'システムプロンプト', '指示', 'チューニング', '上書き', 'モデル', 'ai', 'llm', 'instructions', 'override', 'model', '実験的機能', 'ベータ', 'experimental', 'beta'],
   },
   {
     id: 'prompts.project',
     tab: 'prompts',
     title: t('プロジェクトの上書き'),
     description: t('プロジェクトの prompts/ にある上書きを、この PC で使うか'),
-    keywords: ['prompt', 'プロンプト', 'プロジェクト', '共有', 'prompts', '信頼', 'project', 'override', 'trust'],
+    keywords: ['prompt', 'プロンプト', 'プロジェクト', '共有', 'prompts', '信頼', 'project', 'override', 'trust', '実験的機能', 'ベータ', 'experimental', 'beta'],
   },
   {
     id: 'cli.install',
@@ -484,6 +485,11 @@ export type SettingsSearchResult = {
 
 export function tabLabel(tab: SettingsTab): string {
   return SETTINGS_TABS.find((x) => x.key === tab)?.label ?? tab;
+}
+
+/** ベータ版として出している分類か（「実験的機能」のまとまりに入っているもの） */
+export function isBetaTab(tab: SettingsTab): boolean {
+  return SETTINGS_TABS.find((x) => x.key === tab)?.section === 'experimental';
 }
 
 /** 設定項目を検索する。空の問い合わせは何も返さない。 */
