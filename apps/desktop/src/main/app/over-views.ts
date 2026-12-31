@@ -10,7 +10,8 @@ import { isOverWindow, overKindOf, scaleRect, stackOrder, type OverKind, type Ov
  * 中身は元の窓の renderer が window.open した about:blank に、同じ JS のまま描く（右の欄の別窓と同じ作り。renderer の OverPage）。
  * 元の窓の preload（window.echo）を引き継ぐので、守り方も別窓と同じ: about:blank だけ開かせる・遷移させない・そこから窓を開かせない
  */
-type Entry = { win: BrowserWindow; view: WebContentsView };
+/** rect = 最後に届いた場所（元の窓の CSS px）。拡大率が変わったら当て直す */
+type Entry = { win: BrowserWindow; view: WebContentsView; rect?: OverRect | null };
 const entries = new Map<OverKind, Entry>();
 /** 道具の窓の中身として、そのすぐ上に重ねる native の view（ページの開発者ツール） */
 const toolContents = new Set<View>();
@@ -113,6 +114,7 @@ export function dropOverViews(): void {
 export function setOverRect(kind: OverKind, rect: OverRect | null): void {
   const e = entries.get(kind);
   if (!e || e.win.isDestroyed()) return;
+  e.rect = rect;
   const { view, win } = e;
   if (!rect || rect.width <= 0 || rect.height <= 0) {
     const focused = view.webContents.isFocused();
@@ -125,6 +127,11 @@ export function setOverRect(kind: OverKind, rect: OverRect | null): void {
   if (view.webContents.getZoomFactor() !== zoom) view.webContents.setZoomFactor(zoom);
   view.setBounds(scaleRect(rect, zoom));
   view.setVisible(true);
+}
+
+/** 元の窓の拡大率が変わった: 重ねた部品の大きさと場所を合わせ直す */
+export function rescaleOverViews(): void {
+  for (const [kind, e] of entries) if (e.rect) setOverRect(kind, e.rect);
 }
 
 /** 重ねた部品にキーの焦点を移す（window.focus() では、窓の中の別の view には移らない） */

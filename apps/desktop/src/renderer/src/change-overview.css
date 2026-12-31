@@ -110,7 +110,7 @@
 /* 写真の欄だけがスクロールし、期待・気づき・「見た」は下に残る */
 .co-compare-head { display: flex; align-items: center; gap: 8px; -webkit-app-region: drag; }
 /* 画面全体を覆うので、mac は左上の信号機ボタンの分を空ける（枠の左 18px と合わせて .app > header と同じ 86px） */
-.os-mac .co-compare-head { padding-left: 68px; min-height: 22px; }
+.os-mac .co-compare-head { padding-left: calc(86px / var(--ui-zoom, 1) - 18px); min-height: calc(22px / var(--ui-zoom, 1)); }
 .co-compare-head h2 { margin: 0; font-size: 15px; }
 .co-compare-shots { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .co-compare-shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }

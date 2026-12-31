@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from './lib/i18n.js';
+import { dragPx } from './lib/ui-zoom.js';
 import { readJson, useHomeArea, useHost, writeJson } from './FloatHome';
 import { useOverPage } from './OverPage';
 import { clampPetPlace, petCardRect, type PetPlace, type PetSize } from './lib/pet-place.js';
@@ -68,8 +69,8 @@ export function EchoPet({ open, onToggle, mood, face, overPage, front, onFront, 
   const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.screenX - d.x;
-    const dy = e.screenY - d.y;
+    const dx = dragPx(d.x, e.screenX);
+    const dy = dragPx(d.y, e.screenY);
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     d.moved = true;
     setPlace(clampPetPlace({ right: d.from.right - dx, bottom: d.from.bottom - dy }, home, PET_PX));
@@ -93,8 +94,8 @@ export function EchoPet({ open, onToggle, mood, face, overPage, front, onFront, 
   const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = resize.current;
     if (!r) return;
-    const dx = (e.screenX - r.x) * (card.side === 'left' ? 1 : -1);
-    const dy = (e.screenY - r.y) * (card.below ? 1 : -1);
+    const dx = dragPx(r.x, e.screenX) * (card.side === 'left' ? 1 : -1);
+    const dy = dragPx(r.y, e.screenY) * (card.below ? 1 : -1);
     setSize({ width: Math.max(300, r.from.width + dx), height: Math.max(280, r.from.height + dy) });
   };
   const onResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {

@@ -9,6 +9,8 @@ export type PageKey =
   | { type: 'tab-step'; delta: 1 | -1 }
   /** 拡大・縮小（0 = 元の大きさ） */
   | { type: 'zoom'; dir: 1 | -1 | 0 }
+  /** echo の画面そのものの拡大・縮小（ページは変えない） */
+  | { type: 'ui-zoom'; dir: 1 | -1 | 0 }
   /** 検索しているときの Esc（検索欄を閉じる） */
   | { type: 'find-close' };
 

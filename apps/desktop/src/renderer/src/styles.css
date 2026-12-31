@@ -79,7 +79,10 @@ body {
   /* titleBarStyle: hiddenInset の信号機ボタンぶん左を空け、ヘッダー全体を
      ウィンドウのドラッグ領域にする。操作は OS メニューバーに置くので、
      ここは Zed / VS Code のタイトルバー相当の薄い帯（表示専用） */
-  padding: 6px 14px 6px 86px;
+  padding: 6px 14px 6px calc(86px / var(--ui-zoom, 1));
+  /* 縮めても信号機ボタンが下にはみ出さない高さ */
+  box-sizing: border-box;
+  min-height: calc(32px / var(--ui-zoom, 1));
   font-size: 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -93,8 +96,9 @@ body {
 /* Windows / Linux は Zed のタイトルバーと同じ形: 左端に ☰、右端に最小化・最大化・閉じる
    （main の titleBarOverlay）。高さはそのオーバーレイと揃え、右はボタン 3 つぶん空ける */
 .os-win > header {
-  height: 32px;
-  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + 8px) 0 6px;
+  /* 窓のボタンは縮めても 32px のまま。広げたときは中の ☰ が収まる高さを保つ */
+  height: max(32px, 32px / var(--ui-zoom, 1));
+  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 138px / var(--ui-zoom, 1))) + 8px) 0 6px;
   gap: 10px;
 }
 /* 右端はウィンドウのボタンが埋めるので、検索を中央に寄せるための空きは要らない */
@@ -2159,6 +2163,12 @@ main h2 {
   white-space: nowrap;
   max-width: 60%;
 }
+.set-zoom { display: inline-flex; justify-self: start; }
+.set-zoom button { border-radius: 0; min-width: 34px; font-variant-numeric: tabular-nums; }
+.set-zoom button:nth-child(2) { min-width: 56px; }
+.set-zoom button + button { border-left: none; }
+.set-zoom button:first-child { border-radius: 6px 0 0 6px; }
+.set-zoom button:last-child { border-radius: 0 6px 6px 0; }
 .set-row.common-login {
   flex-direction: column;
   align-items: stretch;
@@ -5692,6 +5702,7 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
 .bf-find-count { min-width: 48px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; margin-right: 4px; }
 .bf-find .bf-icon { width: 24px; height: 24px; }
 /* 拡大しているときの倍率（押すと元の大きさ） */
+.hd-zoom,
 .bf-zoom {
   height: 22px;
   padding: 0 8px;
@@ -5703,7 +5714,9 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.hd-zoom:hover,
 .bf-zoom:hover { color: var(--fg); }
+.hd-zoom { flex: none; }
 .bf-wait .sp { flex: 1 1 auto; }
 .bf-wait .sdot { width: 8px; height: 8px; }
 .bf-wait button {

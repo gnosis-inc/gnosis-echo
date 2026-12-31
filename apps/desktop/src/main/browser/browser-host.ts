@@ -18,6 +18,7 @@ import { clearMailCodeHold, inboxUsableFor, mailCodeAllowed, mailCodeSourceFor, 
 import { handedBounced, handedLoginDone } from './handed-login';
 import { resolveInput, searchUrl } from './address-input';
 import { nextZoom, pageKey, type PageKey } from './page-keys';
+import { uiZoomKey } from '../../renderer/src/lib/ui-zoom';
 import { drivePage, readPage, typeKeys, type DriveResult, type DriveStep, type PageView } from './page-driver';
 import { CODE_FOCUS_OK, focusCodeField, PAGE_TEXT_JS, readQrFromImage, secretOnShot } from './totp-qr';
 import { ensurePageTools } from './page-tools';
@@ -1545,7 +1546,9 @@ export class BrowserHost {
         this.deps.onKey?.({ type: 'find-close' }, this);
         return;
       }
-      const key = pageKey(input, process.platform === 'darwin');
+      const mac = process.platform === 'darwin';
+      const uiZoom = input.type === 'keyDown' ? uiZoomKey(input, mac) : null;
+      const key: PageKey | null = uiZoom === null ? pageKey(input, mac) : { type: 'ui-zoom', dir: uiZoom };
       if (!key || !this.deps.onKey) return;
       e.preventDefault();
       this.deps.onKey(key, this);
@@ -2010,7 +2013,7 @@ export class BrowserHost {
 
   // ---- 枠・見える／隠す・移動 ----
 
-  /** 枠の位置と大きさ（renderer が測って送る。CSS px = DIP） */
+  /** 枠の位置と大きさ（窓の中の px = DIP。renderer が測った CSS px に echo の画面の拡大率を掛けたもの） */
   setBounds(rect: { x: number; y: number; width: number; height: number }): void {
     this.bounds = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.max(0, Math.round(rect.width)), height: Math.max(0, Math.round(rect.height)) };
     // 枠を畳んだ（大きさ 0）ときも、タブは大きさを保つ（隠れたまま AI が操作できるように）

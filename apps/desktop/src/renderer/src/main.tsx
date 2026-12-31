@@ -6,10 +6,13 @@ import type { OnboardingView } from '../../main/app/onboarding';
 import './styles.css';
 import { currentLang } from './lib/i18n';
 import { applyTheme } from './lib/theme';
+import { setUiZoom } from './lib/ui-zoom';
 
 document.documentElement.lang = currentLang();
 applyTheme(window.echo.theme, document.documentElement);
 window.echo.onThemeChanged((v) => applyTheme(v, document.documentElement));
+setUiZoom(window.echo.uiZoom, document.documentElement);
+window.echo.onUiZoomChanged((v) => setUiZoom(v, document.documentElement));
 
 /** 初回起動（規約と宣誓 → 推奨設定 → AI の接続）が済むまで、いつもの画面は出さない */
 function Root() {

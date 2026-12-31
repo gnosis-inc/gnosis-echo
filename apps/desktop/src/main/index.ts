@@ -373,8 +373,9 @@ import { readOtherTargetLayouts, writeOtherTargetLayouts } from '@gnosis-echo/co
 import { Updater } from './app/updater';
 import { restorableState, type WindowState } from './app/window-state';
 import { isPipPopout, isSidePopout, popoutRect } from './app/side-popout';
-import { isOverKind, isOverWindow, overKindOf, readOverRect } from './app/over-name';
-import { dropOverViews, focusOver, openOverView, setOverFront, setOverRect } from './app/over-views';
+import { isOverKind, isOverWindow, overKindOf, readOverRect, type OverRect } from './app/over-name';
+import { dropOverViews, focusOver, openOverView, rescaleOverViews, setOverFront, setOverRect } from './app/over-views';
+import { displayKey, stepUiZoom, withZoom, zoomFor, type UiZooms } from './app/ui-zoom';
 import { SourceUpdater } from './app/source-updater';
 import { shortCommit, sourceOrigin, type BuildInfo } from './app/source-policy';
 import { channelMenuChoices, updateChannel, type AppUpdater, type UpdateChannel } from './app/update-policy';
@@ -515,6 +516,8 @@ type Settings = EchoAiSettings & {
   language?: LanguageSetting;
   /** 画面の配色。未設定・'system' は OS に合わせる。この PC の設定（端末ごとに画面も部屋も違うので共有しない） */
   theme?: ThemeSetting;
+  /** echo の画面の拡大率（ディスプレイごと。覚えていなければ 1）。この PC の設定 */
+  uiZooms?: UiZooms;
   /** サインイン中、設定とお気に入りを同じアカウントの端末と共有するか（未設定は true）。この PC の設定 */
   sync?: boolean;
   /** 秘密のうち、同じアカウントの端末とサーバーに読めない形で共有するもの（ai は未設定なら共有しない。ほかは未設定なら共有する = secretSelection）。この PC の設定 */
@@ -1706,9 +1709,44 @@ function frameCommand(type: 'url' | 'find' | 'find-close' | 'find-next' | 'find-
 function zoomShown(dir: 1 | -1 | 0): void {
   const h = shownBrowser();
   if (h) return h.zoom(dir);
-  const wc = win?.webContents;
-  if (wc) wc.setZoomLevel(dir === 0 ? 0 : wc.getZoomLevel() + dir * 0.5);
+  zoomUi(dir);
 }
+
+// ---- echo の画面そのものの拡大・縮小（中のブラウザのページとは別。ディスプレイごとに覚える）----
+
+const uiZoom = (): number => (win && !win.isDestroyed() && win.webContents.getZoomFactor()) || 1;
+const windowDisplay = (w: BrowserWindow): string => displayKey(screen.getDisplayMatching(w.getBounds()));
+
+/** 1 段変えて、いまのディスプレイの大きさとして覚える */
+function zoomUi(dir: 1 | -1 | 0): void {
+  if (!win || win.isDestroyed()) return;
+  const key = windowDisplay(win);
+  const saved = readSettings().uiZooms;
+  writeSettings({ uiZooms: withZoom(saved, key, stepUiZoom(zoomFor(saved, key), dir)) });
+  applyUiZoom();
+}
+
+/** いまのディスプレイで覚えている大きさにする。ページ・開発者ツール・重ねた部品は別の view なので、場所を合わせ直す */
+function applyUiZoom(): void {
+  if (!win || win.isDestroyed()) return;
+  const zoom = zoomFor(readSettings().uiZooms, windowDisplay(win));
+  if (Math.abs(uiZoom() - zoom) > 0.001) win.webContents.setZoomFactor(zoom);
+  for (const w of sidePopouts) if (!w.isDestroyed()) w.webContents.setZoomFactor(zoom);
+  for (const [pane, rect] of paneRects) panes.pane(pane)?.setBounds(toWindowPx(rect, zoom));
+  if (devtoolsRect) devtools.setRect(toWindowPx(devtoolsRect, zoom));
+  rescaleOverViews();
+  win.webContents.send('settings:uiZoomChanged', zoom);
+}
+
+/** renderer から最後に届いた、ページと開発者ツールの場所（元の窓の CSS px） */
+const paneRects = new Map<PaneId, OverRect>();
+let devtoolsRect: OverRect | null = null;
+
+/** 元の窓の CSS px → 窓の中の px（丸めは受け手がする） */
+const toWindowPx = (r: OverRect, zoom = uiZoom()): OverRect => ({ x: r.x * zoom, y: r.y * zoom, width: r.width * zoom, height: r.height * zoom });
+
+/** 右クリックのメニューを出す場所（元の窓の CSS px → 窓の中の px） */
+const menuAt = (at?: { x: number; y: number }) => ({ x: Math.round((at?.x ?? 0) * uiZoom()), y: Math.round((at?.y ?? 0) * uiZoom()) });
 
 /** ⌘D（見えているタブをお気に入りに）。中身はブラウザの IPC と一緒に作る */
 let addShownFavorite: ((pane: PaneId) => void) | null = null;
@@ -1888,6 +1926,11 @@ function buildMenu(): void {
         // ページに焦点があるときの ⌘= ⌘;（JIS の + のキー）はページのキー（page-keys）で拾う
         { label: t('縮小'), accelerator: 'CmdOrCtrl+-', click: () => zoomShown(-1) },
         { label: t('実際の大きさ'), accelerator: 'CmdOrCtrl+0', click: () => zoomShown(0) },
+        { type: 'separator' },
+        // キーは画面（App の keydown）とページ（browser-host）で拾う（Windows の AltGr の文字と JIS の + のため）。ここでは見せるだけ
+        { label: t('echo の画面を拡大'), accelerator: 'Alt+CmdOrCtrl+Plus', registerAccelerator: false, click: () => zoomUi(1) },
+        { label: t('echo の画面を縮小'), accelerator: 'Alt+CmdOrCtrl+-', registerAccelerator: false, click: () => zoomUi(-1) },
+        { label: t('echo の画面を元の大きさに'), accelerator: 'Alt+CmdOrCtrl+0', registerAccelerator: false, click: () => zoomUi(0) },
         { type: 'separator' },
         { role: 'togglefullscreen', label: t('フルスクリーン') },
         { role: 'toggleDevTools', label: t('echo の開発者ツール'), accelerator: 'Alt+Shift+CmdOrCtrl+I' },
@@ -3090,6 +3133,7 @@ const panes = new BrowserPanes({
   },
   // ページに焦点があるときの ⌘F・⌘1〜9・隣のタブ（アプリのショートカットと重なるのでメニューにしていないもの）
   onKey: (key, host) => {
+    if (key.type === 'ui-zoom') return zoomUi(key.dir);
     const sp = panes.paneOf(host);
     if (!sp) return;
     if (key.type === 'find' || key.type === 'find-close') frameCommand(key.type, sp);
@@ -5644,7 +5688,7 @@ function registerIpc(): void {
     },
   });
   setUserTrackers(userTrackers());
-  ipcMain.handle('settings:get', () => ({ project: projectSummary(), ...basicSettings() }));
+  ipcMain.handle('settings:get', () => ({ project: projectSummary(), ...basicSettings(), uiZoom: uiZoom() }));
   // 描画の最初に要るので同期で返す（preload が読む）
   ipcMain.on('i18n:lang', (e) => {
     e.returnValue = currentLang();
@@ -5653,6 +5697,13 @@ function registerIpc(): void {
     e.returnValue = themeSetting();
   });
   ipcMain.handle('settings:setTheme', (_e, value: unknown) => setThemeSetting(value));
+  ipcMain.on('settings:uiZoom', (e) => {
+    e.returnValue = uiZoom();
+  });
+  ipcMain.handle('settings:zoomUi', (_e, dir: unknown) => {
+    zoomUi(dir === 1 || dir === -1 ? dir : 0);
+    return uiZoom();
+  });
   // OS の明暗が変わったら、窓の色も合わせる
   nativeTheme.on('updated', paintWindows);
   // 言語は起動の最初に決まる（main・ランナーの文も）ので、変えたら再起動する。実行・会話などは再起動の後も続きから出る
@@ -6199,7 +6250,9 @@ function registerIpc(): void {
     return panes.closeAll({ forget: true });
   });
   ipcMain.on('browser:bounds', (_e, rect: { x: number; y: number; width: number; height: number }, pane?: PaneId) => {
-    if (rect && typeof rect.width === 'number' && typeof rect.height === 'number') panes.pane(paneOf(pane))?.setBounds(rect);
+    if (!rect || typeof rect.width !== 'number' || typeof rect.height !== 'number') return;
+    paneRects.set(paneOf(pane), rect);
+    panes.pane(paneOf(pane))?.setBounds(toWindowPx(rect));
   });
   ipcMain.on('browser:visible', (_e, visible: boolean, pane?: PaneId) => {
     if (pane === 'a' || pane === 'b') panes.pane(pane)?.setVisible(Boolean(visible));
@@ -6217,7 +6270,8 @@ function registerIpc(): void {
     if (isOverWindow(kind)) setOverFront(kind);
   });
   ipcMain.on('devtools:bounds', (_e, rect: { x: number; y: number; width: number; height: number } | null) => {
-    devtools.setRect(rect && typeof rect.width === 'number' && typeof rect.height === 'number' ? rect : null);
+    devtoolsRect = rect && typeof rect.width === 'number' && typeof rect.height === 'number' ? rect : null;
+    devtools.setRect(devtoolsRect && toWindowPx(devtoolsRect));
   });
   ipcMain.handle('browser:nav', async (_e, action: 'back' | 'forward' | 'reload' | 'stop', pane?: PaneId) => {
     // 人が最後のタブを閉じた後の再読み込みは、ブラウザを開き直す（#1320）
@@ -6425,7 +6479,7 @@ function registerIpc(): void {
   // 列の空いたところの右クリック
   ipcMain.handle('browser:bookmarkBarMenu', (_e, at: { x: number; y: number }) => {
     if (!win) return;
-    Menu.buildFromTemplate([{ label: t('新しいフォルダ'), click: newBookmarkFolder }]).popup({ window: win, x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0) });
+    Menu.buildFromTemplate([{ label: t('新しいフォルダ'), click: newBookmarkFolder }]).popup({ window: win, ...menuAt(at) });
   });
   // フォルダの右クリック: 名前を変える・消す（中のお気に入りは消さず列に戻す）
   ipcMain.handle('browser:bookmarkFolderMenu', (_e, id: string, at: { x: number; y: number }) => {
@@ -6443,7 +6497,7 @@ function registerIpc(): void {
         },
       },
     ];
-    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0) });
+    Menu.buildFromTemplate(items).popup({ window: win, ...menuAt(at) });
   });
   // お気に入りを押した: その常駐タブへ切り替える（無ければ共通のセッションに元のページで作る）
   // 「タスク」のボード（#1473）: 開いている Issue・PR / MR と、project.yaml の boards に書いた Web のボード（#1535）
@@ -6531,7 +6585,7 @@ function registerIpc(): void {
         },
       },
     ];
-    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0) });
+    Menu.buildFromTemplate(items).popup({ window: win, ...menuAt(at) });
   });
   // ---- バグ報告 ----
   // 履歴の範囲（時刻）＋ その間の console・通信の失敗 ＋ 誰が・どこで を 1 つに。本文（Markdown）は renderer が core の reportMarkdown で作る
@@ -6948,7 +7002,7 @@ function registerIpc(): void {
       // 一度名前を付けた（アカウントの）ブラウザと既定のブラウザ: 名前を変えられる（既定の名前は defaultAccountLabel に入る）
       items.push({ type: 'separator' }, { label: t('名前を変える'), click: () => askName() });
     }
-    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0) });
+    Menu.buildFromTemplate(items).popup({ window: win, ...menuAt(at) });
   });
   // パスキーを作る・使う前の人の確認（Touch ID / Mac のパスワード）と、終わり。送り主のページのホストで rpId を確かめる
   ipcMain.handle('browser:passkeyBegin', (e, kind: string, rpId: string, allow: unknown, options: unknown) =>
@@ -7072,7 +7126,7 @@ function registerIpc(): void {
       );
     }
     if (items.length === 0) return;
-    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0) });
+    Menu.buildFromTemplate(items).popup({ window: win, ...menuAt(at) });
   });
 
   ipcMain.handle('accounts:add', (_e, input: { id: string; label: string; note?: string }) =>
@@ -8155,6 +8209,8 @@ function createWindow(): void {
       nodeIntegration: false,
       // 画面は OS の砂場で動かす（preload が使うのは contextBridge・ipcRenderer・webUtils だけで、砂場でも動く）
       sandbox: true,
+      // 最初の描画から、開くディスプレイで覚えている大きさにする
+      zoomFactor: zoomFor(readSettings().uiZooms, displayKey(saved ? screen.getDisplayMatching(saved) : screen.getPrimaryDisplay())),
       additionalArguments: windowMenuArg ? ['--window-menu'] : [],
       // 他の窓の裏にあっても描画を止めない（測定やテストが待ち続けないように）
       backgroundThrottling: !backgroundWindow,
@@ -8229,6 +8285,7 @@ function createWindow(): void {
       child.showInactive();
     } else {
       sidePopouts.add(child);
+      child.webContents.setZoomFactor(uiZoom());
       child.once('closed', () => sidePopouts.delete(child));
       if (backgroundWindow) {
         // 元の窓と同じ扱い。間引かれた別窓が描くのをやめると、元の窓の撮影まで返ってこなくなる
@@ -8255,6 +8312,24 @@ function createWindow(): void {
   } else {
     void win.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
+
+  // 読み込むと拡大率は 1 に戻ることがあるので、読み終えるたびに当てる
+  win.webContents.on('did-finish-load', applyUiZoom);
+  // 別のディスプレイへ移したら、そこで覚えている大きさにする（ドラッグの途中で何度も変えないよう少し待つ）
+  let zoomTimer: ReturnType<typeof setTimeout> | null = null;
+  let zoomDisplay = windowDisplay(win);
+  const followDisplay = () => {
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => {
+      zoomTimer = null;
+      if (!win || win.isDestroyed() || windowDisplay(win) === zoomDisplay) return;
+      zoomDisplay = windowDisplay(win);
+      applyUiZoom();
+    }, 200);
+  };
+  for (const ev of ['move', 'resize'] as const) win.on(ev as 'move', followDisplay);
+  screen.on('display-metrics-changed', followDisplay);
+  win.once('closed', () => screen.removeListener('display-metrics-changed', followDisplay));
 
   if (saved?.maximized) win.maximize();
   if (saved?.fullScreen) win.setFullScreen(true);

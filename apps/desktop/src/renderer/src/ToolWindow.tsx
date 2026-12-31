@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from './lib/i18n.js';
+import { dragPx } from './lib/ui-zoom.js';
 import { readJson, useHomeArea, useHost, writeJson } from './FloatHome';
 import { useOverPage } from './OverPage';
 import { resizeTool, toolRect, type ToolSize, type ToolSpot } from './lib/tool-place.js';
@@ -76,8 +77,8 @@ export function ToolWindow({
   const onMove = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.screenX - d.x;
-    const dy = e.screenY - d.y;
+    const dx = dragPx(d.x, e.screenX);
+    const dy = dragPx(d.y, e.screenY);
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     d.moved = true;
     if (d.kind === 'size') return setSaved(resizeTool(d.from, dx, dy, home));

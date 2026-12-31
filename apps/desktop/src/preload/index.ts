@@ -214,6 +214,15 @@ const api = {
   lang: ipcRenderer.sendSync('i18n:lang') as 'ja' | 'en',
   /** 画面の配色（設定 → 外観）。最初の描画の前に要るので読み込み時に同期で取る */
   theme: ipcRenderer.sendSync('settings:theme') as 'system' | 'light' | 'dark',
+  /** echo の画面そのものの拡大率（中のブラウザのページとは別。ディスプレイごと）。読み込んだときの値で、今の値は getSettings と onUiZoomChanged */
+  uiZoom: ipcRenderer.sendSync('settings:uiZoom') as number,
+  /** 1 段拡大・縮小（0 = 元の大きさ）。変えた後の拡大率を返す */
+  zoomUi: (dir: 1 | -1 | 0): Promise<number> => ipcRenderer.invoke('settings:zoomUi', dir),
+  onUiZoomChanged: (cb: (zoom: number) => void): (() => void) => {
+    const listener = (_e: unknown, zoom: number) => cb(zoom);
+    ipcRenderer.on('settings:uiZoomChanged', listener);
+    return () => ipcRenderer.removeListener('settings:uiZoomChanged', listener);
+  },
   getSettings: () => ipcRenderer.invoke('settings:get'),
   /** 'system' は OS に合わせる。その場で切り替わる */
   setTheme: (value: 'system' | 'light' | 'dark'): Promise<'system' | 'light' | 'dark'> => ipcRenderer.invoke('settings:setTheme', value),

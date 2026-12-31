@@ -27,6 +27,25 @@ export type AppViews = {
 /** main に聞く上限。返事をしないアプリに付き合って節を止めない */
 const ASK_MS = 5_000;
 
+/**
+ * アプリの窓・重ねたページのスクショ（JPEG の base64）。撮れなければ undefined。
+ * Playwright の screenshot は webContents の拡大率（setZoomFactor）を考えず、縮めた窓は右と下に余白が付き、広げた窓は端が切れる。
+ * 範囲を渡さずに CDP で撮ると、どの拡大率でも見えているとおりの 1 枚になる
+ */
+export async function shootAppPage(page: Page): Promise<string | undefined> {
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const shot = cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }) as Promise<{ data: string }>;
+      return (await withDeadline(shot, 10_000, () => 'screenshot')).data;
+    } finally {
+      void cdp.detach().catch(() => undefined);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 const ids = new WeakMap<Page, string>();
 
 /** ページの CDP の target id（Electron の webContents.fromDevToolsTargetId で引ける）。取れなければ null（覚えるのは取れたときだけ） */

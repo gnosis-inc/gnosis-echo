@@ -217,6 +217,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     keywords: ['外観', '配色', 'テーマ', 'ダークモード', 'ライト', 'ダーク', '暗い', '明るい', '黒', '白', 'theme', 'dark mode', 'light', 'appearance', 'color'],
   },
   {
+    id: 'look.zoom',
+    tab: 'general',
+    title: t('画面の大きさ'),
+    description: t('echo の画面を縮小・拡大する。中のブラウザのページは変わらない。ディスプレイごとに覚える'),
+    keywords: ['外観', '大きさ', 'サイズ', '拡大', '縮小', 'ズーム', '文字', '小さい画面', 'iPad', 'zoom', 'scale', 'size'],
+  },
+  {
     id: 'language.ui',
     tab: 'general',
     title: t('画面の言語'),

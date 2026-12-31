@@ -90,6 +90,8 @@
     "setLanguage": { "cli": "app settings" },
     "theme": { "screen": "最初の描画の前に配色を読むだけ（CLI は app settings）" },
     "setTheme": { "cli": "app settings" },
+    "uiZoom": { "screen": "echo の画面の大きさを読むだけ" },
+    "zoomUi": { "screen": "画面の見え方の調整（人が見ている画面の大きさ。ディスプレイごと）" },
     "authStatus": { "cli": "app account status" },
     "signIn": { "cli": "app account sign-in" },
     "cancelSignIn": { "screen": "本人のサインイン・同意・資格情報の入力（人がする）" },

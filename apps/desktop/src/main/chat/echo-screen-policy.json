@@ -81,6 +81,8 @@
     "changeReport": {"how":"ask","args":"id: string, input: { to: 'issue' | 'comment'; title: string; body: string; shots: string[] }","ja":"デグレの疑いを Issue か PR のコメントに書く。GitHub / GitLab に書き込みます","en":"Report a suspected regression as an issue or PR comment. This writes to GitHub / GitLab"},
     "lang": {"how":"do","args":"","ja":"画面の言語を見る","en":"Read the screen language"},
     "theme": {"how":"do","args":"","ja":"画面の配色の設定を見る","en":"Read the screen color theme"},
+    "uiZoom": {"how":"do","args":"","ja":"画面を読み込んだときの echo の画面の大きさ（1 = 100%）を見る。今の値は getSettings の uiZoom","en":"Read the size (zoom) of the echo window contents when it was loaded (1 is 100%). For the current value, use uiZoom in getSettings"},
+    "zoomUi": {"how":"do","args":"dir: 1 | -1 | 0","ja":"echo の画面を 1 段拡大（1）・縮小（-1）・元の大きさ（0）にする。中のブラウザのページは変わらない。変えた後の大きさ（1 = 100%）を返す","en":"Make the echo window contents one step larger (1), smaller (-1), or reset (0). Pages in the built-in browser are not affected. Returns the new size (1 is 100%)"},
     "cancelSignIn": {"how":"do","args":"","ja":"サインインをやめる","en":"Cancel signing in"},
     "openWorkspacePortal": {"how":"do","args":"which: 'create' | 'manage'","ja":"ワークスペースの管理の画面を既定のブラウザで開く","en":"Open workspace management in the default browser"},
     "billingCheckout": {"how":"ask","args":"workspace: string, plan: string","ja":"有料プランの支払いの画面を開く","en":"Open the payment page for a paid plan"},
