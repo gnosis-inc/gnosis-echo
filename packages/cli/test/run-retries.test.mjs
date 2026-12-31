@@ -52,7 +52,7 @@ async function setup(failFirst, config = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-cli-run-retries-'));
   const p = new core.Project(dir);
-  p.writeConfig({ name: 'retries', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 1500, headed: false, accounts: [], ...config });
+  p.writeConfig({ name: 'retries', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 1500, accounts: [], ...config });
   fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tests', 'top.yaml'), TEST_YAML);
   const userData = path.join(dir, '_userdata');

@@ -54,16 +54,17 @@ const HELP_PARTS = [
       --tag <名> はテストの tags に足す（タグ = グループ。run --tag で選ぶ。英数字と - _ だけ・小文字）。`),
   t(`  checks screens [--screen <画面 id>] [--json]
       **テストが通る画面**。遷移図の上で通る画面（テストの route）を、テストごとに出す（! = 遷移図を通らない。--screen でその画面を通る行だけ）。`),
-  t(`  run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--headed] [--device <端末>] [--retries <n>] [--auto-continue] [--run <実行ID>] [--storage <file> | --no-login]
+  t(`  run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--device <端末>] [--retries <n>] [--auto-continue] [--run <実行ID>] [--storage <file> | --no-login]
       実行する。既定は --all = テスト（tests/）全部（直すところのあるものは飛ばす）。
       --test <id> でテスト 1 本、--op <id> で遷移図の操作 1 件（行き方・後始末つきで、節 1 つのテストとして走る）。
       --tag <名> でそのタグを持つテストだけ（繰り返せば全部持つもの = AND）。合うテストが 0 件なら終了コード 1。
       中で使うアカウント全部のログイン状態（アプリの「アカウント」で保存したもの）を渡す。
       名前付きのアカウントで保存が無ければ、走らせない（CLI は人に頼めない）。
       失敗が1件でもあれば終了コード 1。--json で機械可読な要約（テストは節ごと・機能ごとの結果も）。
-      --headed で echo の外にブラウザの窓を出す（既定は出さない。project.yaml の headed は見ない。人の操作を待つテストは、自前のブラウザなら窓が出る）。
+      ブラウザの窓は echo の外に出さない。
       echo のアプリが動いていて、このテスト先が左の一覧にあれば、アプリのタブで走らせる（別のテスト先が前に出ていてもよい。人は echo の中で見られる）。
-      --headed・--no-login・--storage・--clerk・環境変数のログイン・CI なら自前のブラウザ（--headed と人の操作待ちのほかは窓を出さず、人からは見えない）。
+      人の操作を待つ手（awaitUser）は、そのタブで人が操作して「続ける」を押すまで待つ（10 分まで）。
+      --no-login・--storage・--clerk・環境変数のログイン・CI なら自前のブラウザ（人からは見えない。awaitUser があると止まるので --auto-continue を付ける）。
       --retries <n> で、落ちたテストを最大 n 回やり直す（既定は project.yaml の retries、無ければ 0）。やり直して通ったテストは
       成功かつ flaky（--json では cases[].flaky・attempts と、要約の flaky、result.json の flaky・attempts。落ちた回は attempt-<n>/（result.json・画像・録画ごと））。
       flaky を隠さず、直す対象として残すためのもの（終了コードは成功と同じ 0）。
@@ -144,11 +145,11 @@ const HELP_PARTS = [
       **対象の画面を読む。** そのアカウントのログイン状態で対象を開き、path（省略なら開始画面）の
       AI 向けの読み取り（押せる要素・見出し）を出す。テストを書く前に、画面に何があるかを確かめる。
       ログイン画面なら「ログイン画面です」と出るので、login でログインを保存してから読み直す。`),
-  t(`  login [--account <id>] [--timeout <分>] [--json]
-      **ログインを保存する。** ブラウザのウィンドウを開き、人がパスワード・二段階認証を入れてログインする。
-      端末なら Enter で保存（保存した状態で開き直してログイン後の画面が出たら確定）。
-      端末でなければ（エージェントから呼ばれたとき）10 秒おきに保存を試し、ログインできたところで終える
-      （既定 10 分で諦めて終了コード 1）。保存先はアプリの「アカウント」と同じ。`),
+  t(`  login [--account <id>] [--timeout <分>] [--app <pid|名前>] [--json]
+      **ログインを保存する。** 動いている echo のアプリがタブを裏で開き、人がそのタブでパスワード・二段階認証を入れてログインする。
+      ログインできたとアプリが見たら保存して終わる。端末の Enter か、echo のお知らせの「ログインできた」でも保存できる
+      （既定 10 分で諦めて終了コード 1）。アプリが動いていなければ終了コード 1。--app <pid|名前> でアプリを選ぶ。
+      保存先はアプリの「アカウント」と同じ。`),
   t(`  agent list  |  agent delete <会話の id>  |  agent start <会話の id>  |  agent connection <会話の id> <接続の id> [--model <モデル>]
   app jobs  |  app job [stop|retry|trace|answer] <仕事の id> …  |  browser ai [clear <id>]   （どれも [--json]）
       **会話・仕事・AI のブラウザの管理**（画面の左の欄・仕事の一覧と同じ）。agent list は会話の一覧（続きは agent send --task <id>）、
@@ -632,7 +633,7 @@ export const STEP_REFERENCE =
                   TTY があれば端末でそのまま聞く。値は証跡に残さない。
   awaitUser       message: "…" を出してブラウザを開いたまま止まる。
                   パスワード入力など人にしかできない操作に使う。
-                  **無人実行（CLI）ではブロックするので、--auto-continue が必要**。`),
+                  CLI では echo のアプリのタブで人が操作する。**アプリを使えない無人実行では止まるので、--auto-continue が必要**。`),
   t(`環境ごとの値（手の文字のどこにでも書ける）:
   {{env.名前}}     環境変数 GNOSIS_ECHO_ENV_<名前> → project.yaml の env の順に読む。
                   同じテストを、環境変数を変えるだけで別の環境・別のデータに当てる（staging の案件 ID など）。
@@ -724,7 +725,7 @@ export const TEST_REFERENCE =
   - task の後ろで同じアカウントを使う節は、最初の手を goto にする（use は行き方を辿り直すのでよい）。共通のセッションでは task を書けない`),
   t(`注意（走らせられるが、直したほうがよいもの。test add / test check が「注意」として返し、終了コードは 0 のまま）:
   - use: が古い形の操作（cases/）を指している（gnosis-echo model import で遷移図に移し、手の id を使う）
-  - 人の操作を待つ手（awaitUser / awaitUserInput）がある。CLI では --auto-continue か --input が無いと進まず、
+  - 人の操作を待つ手（awaitUser / awaitUserInput）がある。無人の CLI では --auto-continue か --input が無いと進まず、
     確認の中にあれば、その確認は人の目頼みで自動では何も確かめていない
   - tags に形に合わないものがある（英数字と - _ だけ・小文字。長さ・個数に上限）。合わないものは落として走る`),
   t(`ログインの共有:

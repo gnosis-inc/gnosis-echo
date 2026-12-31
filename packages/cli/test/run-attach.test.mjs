@@ -41,21 +41,24 @@ nodes:
 /** --attach ならタブを頼み、tab:ready を待ってから通ったことにする。無ければそのまま通る。受けた引数は args.json に */
 const FAKE_RUNNER = `
 const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.writeFileSync(process.env.FAKE_ARGS, JSON.stringify(args));
-fs.writeFileSync(process.env.FAKE_ARGS + '.headed', String(process.env.GNOSIS_ECHO_HEADED));
+const given = process.argv.slice(2);
+fs.writeFileSync(process.env.FAKE_ARGS, JSON.stringify(given));
+const args = process.env.FAKE_OWN ? [] : given;
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\\n');
 say({ type: 'run:start', caseId: 'top', title: 'トップを見る', totalSteps: 1 });
 const done = () => { say({ type: 'step:end', record: { index: 0, describe: 'トップを開く', status: 'passed' } }); say({ type: 'run:end', status: 'passed' }); process.exit(0); };
-if (!args.includes('--attach')) done();
-say({ type: 'tab:open', channel: 'b1', account: 'default', device: 'pc' });
+if (!args.includes('--attach')) { if (process.env.FAKE_HUMAN) say({ type: 'await:user', index: 0, message: '印を押す' }); else done(); }
+if (args.includes('--attach')) say({ type: 'tab:open', channel: 'b1', account: 'default', device: 'pc' });
 let buf = '';
 process.stdin.on('data', (c) => {
   buf += c;
   for (const line of buf.split('\\n').slice(0, -1)) {
     const m = JSON.parse(line);
     if (m.type === 'tab:ready') { say({ type: 'cdp:out', channel: 'b1', data: '{"id":1}' }); }
-    if (m.type === 'cdp:in') { say({ type: 'tab:close', channel: 'b1' }); done(); }
+    if (m.type === 'cdp:in' && process.env.FAKE_HUMAN) say({ type: 'await:user', index: 0, message: '印を押す' });
+    else if (m.type === 'cdp:in') { say({ type: 'tab:close', channel: 'b1' }); done(); }
+    if (m.type === 'user:continue') done();
+    if (m.type === 'run:cancel') { say({ type: 'run:end', status: 'failed' }); process.exit(0); }
   }
   buf = buf.slice(buf.lastIndexOf('\\n') + 1);
 });
@@ -69,7 +72,7 @@ site.unref();
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-cli-run-attach-'));
   const p = new core.Project(dir);
-  p.writeConfig({ name: 'attach', baseUrl: `http://127.0.0.1:${site.address().port}`, stepTimeoutMs: 1500, headed: true, accounts: [] });
+  p.writeConfig({ name: 'attach', baseUrl: `http://127.0.0.1:${site.address().port}`, stepTimeoutMs: 1500, accounts: [] });
   fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tests', 'top.yaml'), TEST_YAML);
   const runner = path.join(dir, '_runner.cjs');
@@ -77,7 +80,7 @@ function setup() {
   const argsFile = path.join(dir, '_args.json');
   const userData = path.join(dir, '_userdata');
   core.acceptTerms(userData, 'cli');
-  const { CI: _ci, GITHUB_ACTIONS: _gha, GNOSIS_ECHO_HEADED: _h, ...base } = process.env;
+  const { CI: _ci, GITHUB_ACTIONS: _gha, ...base } = process.env;
   const env = { ...base, HOME: home, USERPROFILE: home, GNOSIS_ECHO_RUNNER: runner, FAKE_ARGS: argsFile, GNOSIS_ECHO_SESSIONS_DIR: path.join(dir, '_sessions'), GNOSIS_ECHO_USER_DATA: userData, GNOSIS_ECHO_RUNS_QUOTA_MB: '0' };
   const cliWith = (extraEnv, ...args) =>
     new Promise((resolve) => {
@@ -89,7 +92,7 @@ function setup() {
       child.on('close', (status) => resolve({ status, stdout, stderr }));
     });
   const cli = (...args) => cliWith({}, ...args);
-  return { dir, userData, cli, cliWith, headed: () => fs.readFileSync(`${argsFile}.headed`, 'utf8'), runnerArgs: () => JSON.parse(fs.readFileSync(argsFile, 'utf8')) };
+  return { dir, userData, cli, cliWith, ranRunner: () => fs.existsSync(argsFile), runnerArgs: () => JSON.parse(fs.readFileSync(argsFile, 'utf8')) };
 }
 
 test('run: このテスト先を開いたアプリがあれば、そのタブで走らせ（--attach）、タブの頼み・CDP・手の結果をアプリへ流し、答えをランナーへ返す', async () => {
@@ -214,11 +217,155 @@ test('run: 前に出ているのが別のテスト先でも、同じ userData �
   }
 });
 
-test('run: project.yaml が headed: true でも、窓を出すのは --headed のときだけ', async () => {
+test('run: --headed は無くなったと伝え、走らせずに終わる（--no-headed は今までどおり受ける）', async () => {
   const s = setup();
-  for (const [args, want] of [[[], '0'], [['--headed'], '1']]) {
-    const r = await s.cli('run', '--test', 'top', ...args);
+  const r = await s.cli('run', '--test', 'top', '--headed');
+  assert.equal(r.status, 2, r.stderr + r.stdout);
+  assert.match(r.stderr, /--headed は無くなりました.*echo のアプリ/);
+  assert.equal(s.ranRunner(), false);
+  assert.equal((await s.cli('run', '--test', 'top', '--no-headed')).status, 0);
+});
+
+/** 頼みを受けてタブを貸し、awaitUser が来たら onHuman に任せるアプリ */
+const humanApp = (s, onHuman) => {
+  const got = [];
+  return core
+    .serveControl({
+      app: 'human',
+      userData: s.userData,
+      handle: async () => ({ ok: true, op: 'status', projectRoot: s.dir }),
+      link: (_req, conn) => {
+        conn.send({ ok: true });
+        conn.onMessage((m) => {
+          got.push(m.type);
+          if (m.type === 'tab:open') conn.send({ type: 'tab:ready', channel: m.channel });
+          if (m.type === 'cdp:out') conn.send({ type: 'cdp:in', channel: m.channel, data: '{}' });
+          if (m.type === 'await:user') onHuman(conn, m);
+        });
+      },
+    })
+    .then(({ close }) => ({ got, close }));
+};
+
+test('run: 手での操作はアプリに知らせて待ち、続けるで進み、やめるで失敗にする', async () => {
+  const s = setup();
+  for (const [answer, status] of [['user:continue', 0], ['run:cancel', 1]]) {
+    const messages = [];
+    const app = await humanApp(s, (conn, m) => (messages.push(m.message), setTimeout(() => conn.send({ type: answer }), 50)));
+    try {
+      const r = await s.cliWith({ FAKE_HUMAN: '1' }, 'run', '--test', 'top');
+      assert.equal(r.status, status, r.stderr + r.stdout);
+      assert.deepEqual(messages, ['印を押す']);
+    } finally {
+      app.close();
+    }
+  }
+});
+
+test('run: アプリにつないでいても、テストが自前のブラウザで走るなら、手での操作は待たずに理由を言って止まる', async () => {
+  const s = setup();
+  const app = await humanApp(s, () => undefined);
+  try {
+    const r = await s.cliWith({ FAKE_HUMAN: '1', FAKE_OWN: '1' }, 'run', '--test', 'top');
+    assert.equal(r.status, 1, r.stderr + r.stdout);
+    assert.match(r.stdout + r.stderr, /アプリの中で実行してください/);
+    assert.ok(s.runnerArgs().includes('--human-on-tab'));
+    assert.ok(!app.got.includes('await:user'));
+  } finally {
+    app.close();
+  }
+});
+
+test('run: --auto-continue なら待たずに進み、アプリにも待っていると知らせない', async () => {
+  const s = setup();
+  const app = await humanApp(s, () => undefined);
+  try {
+    const r = await s.cliWith({ FAKE_HUMAN: '1' }, 'run', '--test', 'top', '--auto-continue');
     assert.equal(r.status, 0, r.stderr + r.stdout);
-    assert.equal(s.headed(), want, args.join(' ') || '（なし）');
+    assert.ok(!app.got.includes('await:user'));
+    assert.equal(s.runnerArgs().includes('--human-on-tab'), false);
+  } finally {
+    app.close();
+  }
+});
+
+test('run: アプリを使えないとき、手での操作は待たずに止まり、アプリで流す道を案内する', async () => {
+  const s = setup();
+  const r = await s.cliWith({ FAKE_HUMAN: '1' }, 'run', '--test', 'top');
+  assert.equal(r.status, 1, r.stderr + r.stdout);
+  assert.match(r.stdout + r.stderr, /awaitUser でブロックしています/);
+  assert.equal(s.runnerArgs().includes('--attach'), false);
+});
+
+/** login-link に、決めた知らせを順に返すアプリ */
+const loginApp = (s, replies, over = {}) => {
+  const got = { reqs: [], msgs: [] };
+  return core
+    .serveControl({
+      app: 'login',
+      userData: s.userData,
+      handle: async () => ({ ok: true, op: 'status', projectRoot: s.dir }),
+      link: (req, conn) => {
+        got.reqs.push(req);
+        conn.onMessage((m) => got.msgs.push(m.type));
+        conn.send({ ok: true });
+        for (const r of replies) conn.send(r);
+      },
+      ...over,
+    })
+    .then(({ close }) => ({ got, close }));
+};
+
+test('login: アプリに頼み、保存できたら終わる。窓のためのランナーは起こさない', async () => {
+  const s = setup();
+  const app = await loginApp(s, [{ type: 'login:saved' }]);
+  try {
+    const r = await s.cli('login', '--json');
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.deepEqual(JSON.parse(r.stdout), { account: 'default', saved: true });
+    assert.deepEqual(app.got.reqs, [{ op: 'login-link', projectRoot: s.dir, account: 'default' }]);
+    assert.equal(s.ranRunner(), false);
+  } finally {
+    app.close();
+  }
+});
+
+test('login: 人がやめた・タブが閉じた・アプリが断ったら、理由を出して終了コード 1', async () => {
+  const s = setup();
+  for (const [replies, want] of [
+    [[{ type: 'login:cancelled' }], /ログインを保存しませんでした/],
+    [[{ type: 'login:gone' }], /タブが閉じられた/],
+    [[{ type: 'login:failed', error: '鍵がない' }], /鍵がない/],
+  ]) {
+    const app = await loginApp(s, replies);
+    try {
+      const r = await s.cli('login');
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, want);
+    } finally {
+      app.close();
+    }
+  }
+  const app = await loginApp(s, [], { link: (_q, conn) => (conn.send({ ok: false, error: 'このテスト先は使えません' }), conn.close()) });
+  try {
+    const r = await s.cli('login');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /このテスト先は使えません/);
+  } finally {
+    app.close();
+  }
+});
+
+test('login: アプリが動いていない・別の userData のアプリだけなら、アプリを開くよう案内して終了コード 1', async () => {
+  const s = setup();
+  const alone = await s.cli('login');
+  assert.equal(alone.status, 1);
+  assert.match(alone.stderr, /echo のアプリが動いていません.*アプリを開いて/);
+  const app = await loginApp(s, [{ type: 'login:saved' }], { userData: '/elsewhere' });
+  try {
+    assert.equal((await s.cli('login')).status, 1);
+    assert.equal(app.got.reqs.length, 0);
+  } finally {
+    app.close();
   }
 });

@@ -34,6 +34,8 @@ export function normalizeNotificationSettings(v: unknown): NotificationSettings 
 /** 通知を押したときに renderer にしてほしいこと。 */
 export type NotifyAction =
   | { type: 'focus-input' }
+  /** CLI の手待ち（cli-waits）のタブへ */
+  | { type: 'open-wait'; id: string }
   | { type: 'open-result'; runId: string; caseId: string | null };
 
 type Store = {
@@ -141,6 +143,11 @@ export class RunPresence {
       },
       { type: 'focus-input' },
     );
+  }
+
+  /** CLI（login・run の手での操作）が人を待っている。押すとそのタブへ */
+  notifyCliWait(id: string, text: string): void {
+    this.notify('waiting', { title: t('対応待ち：{message}', { message: text }), body: t('gnosis-echo コマンドが待っています') }, { type: 'open-wait', id });
   }
 
   /** 「ぜんぶ実行」が終わった。件数と「新しく失敗」したテストの名前を伝える。 */

@@ -43,7 +43,7 @@ test('uploadAs があると、files/ の中身を実行ごとの名前で上げ�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-upload-'));
   try {
     const p = new Project(dir);
-    p.writeConfig({ name: 'up', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, headed: false });
+    p.writeConfig({ name: 'up', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000 });
     fs.mkdirSync(p.filesDir, { recursive: true });
     fs.writeFileSync(path.join(p.filesDir, 'echo-sales.csv'), '月,売上\n1月,100\n', 'utf8');
     const up = p.createNode({

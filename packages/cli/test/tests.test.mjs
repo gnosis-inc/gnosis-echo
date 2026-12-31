@@ -35,7 +35,6 @@ function project() {
   p.writeConfig({
     name: 'demo',
     baseUrl: 'http://127.0.0.1:1',
-    headed: false,
     accounts: [
       { id: 'member', label: '一般のメンバー' },
       { id: 'admin', label: '管理者' },

@@ -83,7 +83,7 @@ function project(net?: string): Project {
   const root = fs.mkdtempSync(path.join(dir, 'p-'));
   const p = new Project(root);
   const baseUrl = 'http://site.echo-vpn.test/';
-  p.writeConfig({ name: 'vpn', baseUrl, target: { kind: 'web', baseUrl }, browser: 'chromium', headed: false, viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { hosts: [] }, accounts: [], references: [], ...(net ? { net } : {}) });
+  p.writeConfig({ name: 'vpn', baseUrl, target: { kind: 'web', baseUrl }, browser: 'chromium', viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { hosts: [] }, accounts: [], references: [], ...(net ? { net } : {}) });
   return p;
 }
 

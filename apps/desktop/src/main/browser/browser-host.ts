@@ -9,6 +9,7 @@ import { BrowserWindow, Menu, app, WebContentsView, clipboard, dialog, nativeIma
 import { deviceCommand, deviceUserAgent, emulateTouch } from './device-emulation';
 import { CHOOSER_CANCEL_JS, CHOOSER_INPUT_JS, CHOOSER_REOPEN_JS, chooserDialog, drivenFromOutside, type ChooserInput } from './file-chooser';
 import { outsideTryLogin } from './try-login';
+import { onTargetSite, type TabLoginHow, type TabLoginSave } from '../run/cli-waits.ts';
 import { mirrorScript } from './mirror-script';
 import { logUrl, sessionLog } from './session-log';
 import { confirmPasskey, passkeyCodec } from './passkey-guard';
@@ -2358,6 +2359,53 @@ export class BrowserHost {
     w.resolve({ saved: Boolean(st) });
   }
 
+  /**
+   * CLI のログイン待ち（gnosis-echo login）: そのタブがログイン済みに見えるか。人がどのタブを見ていても、頼んだタブで見る。
+   * ほかのサイト（ID プロバイダーなど）にいる間は、途中の画面なので待つ
+   */
+  async tabLoginLook(tabId: string): Promise<TabLoginSave> {
+    const args = this.args;
+    const tab = this.tabs.find((x) => x.id === tabId);
+    const wc = tab?.view.webContents;
+    if (!args || args.fresh || args.common || !wc || wc.isDestroyed()) return 'gone';
+    const url = wc.getURL();
+    if (wc.isLoading() || !onTargetSite(url, args.baseUrl) || outsideTryLogin(url) || this.handed()) return 'waiting';
+    const onLogin = await collectBefore(Date.now() + EXPORT_STATE_MS, () => this.onLoginScreen(wc, args.baseUrl)).catch(() => null);
+    if (onLogin === null) return 'waiting';
+    if (onLogin) {
+      this.tabLoginUrl = url;
+      return 'login-screen';
+    }
+    return 'saved';
+  }
+
+  /** そのタブのログイン状態をアカウントの保存ファイルへ書く。sure（人が「ログインできた」と言った）なら見立てによらず保存する */
+  async tabLoginSave(tabId: string, how: TabLoginHow): Promise<TabLoginSave> {
+    const args = this.args;
+    const wc = this.tabs.find((x) => x.id === tabId)?.view.webContents;
+    if (!args || args.fresh || args.common || !wc || wc.isDestroyed()) return 'gone';
+    if (how !== 'sure') {
+      const seen = await this.tabLoginLook(tabId);
+      if (seen !== 'saved') return seen;
+    }
+    return withSessionState(args.storagePath, async () => {
+      const own = await this.exportState(wc);
+      if (!own || this.args !== args) return 'waiting';
+      // 自分で決めるときは、対象宛てのログインの状態があるときだけ（ログインの要らないページを見ただけで保存しない）
+      if (how === 'auto' && !hasAuthStateFor(own, args.baseUrl)) return 'waiting';
+      const prev = readStorageState(args.storagePath);
+      // 同じ保存ファイルを使う別のブランチのブラウザの分を消さない（writeBackNow と同じ重ね方）
+      const next = prev ? mergeStorageState(this.ownBase ?? this.storage, own, prev) : own;
+      writeStorageState(args.storagePath, next);
+      this.storage = next;
+      this.ownBase = own;
+      writeLoginMeta(args.storagePath, { ...(this.tabLoginUrl ? { loginUrl: this.tabLoginUrl } : {}), savedAt: new Date().toISOString() });
+      return 'saved';
+    });
+  }
+  /** CLI のログイン待ちで見たログイン画面 */
+  private tabLoginUrl: string | null = null;
+
   /** 人が「やめる」を押した。ブラウザは開いたまま */
   cancelLogin(): void {
     const w = this.loginWait;
@@ -4041,7 +4089,7 @@ export class BrowserHost {
    * いまのブラウザの状態（Cookie 全部と、見えているタブ・AI のタブの origin の localStorage・IndexedDB）を保存の形で。
    * AI のタブ（テストの実行など）は裏で動くので、人が別のサイトを見ていてもその分を取りこぼさない。同じ origin は見えているタブが先
    */
-  private async exportState(): Promise<StorageState | null> {
+  private async exportState(also?: WebContents): Promise<StorageState | null> {
     const ses = this.ses;
     const active = this.active?.view.webContents;
     if (!ses || !active || active.isDestroyed()) return null;
@@ -4054,7 +4102,7 @@ export class BrowserHost {
       return null;
     }
     let origins = this.storage.origins;
-    const read = [active, ...this.tabs.filter((t) => t.ai && t !== this.active).map((t) => t.view.webContents)];
+    const read = [active, ...(also && also !== active ? [also] : []), ...this.tabs.filter((t) => t.ai && t !== this.active).map((t) => t.view.webContents)];
     const done = new Set<string>();
     for (const wc of read) {
       if (wc.isDestroyed()) continue;

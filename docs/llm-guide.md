@@ -142,7 +142,7 @@ node packages/cli/dist/bin.js notes add "歯車は右上の名前の無いボタ
 
 ```bash
 gnosis-echo look --json                          # login: true ならログイン画面
-gnosis-echo login --account <id>                 # ウィンドウが開く。依頼者にログインしてもらう（終わるまで待つ）
+gnosis-echo login --account <id>                 # echo のアプリのタブで、依頼者にログインしてもらう（終わるまで待つ）
 gnosis-echo look --account <id> --path /settings # 保存したログイン状態で読み直す
 ```
 
@@ -412,7 +412,7 @@ printf %s "<パスワード>" | node packages/cli/dist/bin.js secret set EXAMPLE
 - 待っている間ブラウザは開いたままなので、**依頼者を長く待たせるとコードが期限切れになる**。
   聞く前に他の準備を終えておき、`--input-file` で待ってから声をかける
 - 受け取った値は証跡（steps.jsonl / trace）に残らない。ただし**スクリーンショットには写る**
-- `awaitUser`（人が画面を直接操作するステップ）は CLI では `--auto-continue` が必要。
+- `awaitUser`（人が画面を直接操作するステップ）は、echo のアプリが動いていればアプリのタブで人を待つ。アプリの無い無人の実行では `--auto-continue` が必要。
   値を渡すだけなら `awaitUserInput` の方を使う
 
 ## 6.5 テストをブランチに積んで PR/MR に出す

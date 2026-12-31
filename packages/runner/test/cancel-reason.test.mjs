@@ -15,14 +15,14 @@ for (const graph of [false, true]) for (const reason of [undefined, 'unattended'
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     t.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
     const p = new Project(dir);
-    p.writeConfig({ name: 'cancel', baseUrl: `http://127.0.0.1:${server.address().port}`, headed: false });
+    p.writeConfig({ name: 'cancel', baseUrl: `http://127.0.0.1:${server.address().port}` });
     const node = p.createNode({ title: '手を待つ', test: !graph, steps: [
       { action: 'goto', path: '/', describe: '開く' },
       { action: 'awaitUser', message: '操作してください', describe: '待つ' },
     ] });
     if (graph) writeTestGraph(p, { id: 'cancel', title: '待つ', purpose: '中止理由', features: ['待つ'], nodes: [{ id: 'h', use: node.id }, { id: 'c', after: ['h'], check: { confirms: '待つ', causedBy: 'h', steps: [{ action: 'expectVisible', text: 'ready', describe: '表示された' }] } }] });
     const id = graph ? 'cancel' : node.id;
-    const child = spawn(process.execPath, [fileURLToPath(new URL('../dist/index.js', import.meta.url)), '--workspace', dir, graph ? '--test' : '--case', id, '--run', 'r1', '--screen'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../dist/index.js', import.meta.url)), '--workspace', dir, graph ? '--test' : '--case', id, '--run', 'r1'], { stdio: ['pipe', 'pipe', 'pipe'] });
     t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
     let stderr = '';
     const events = [];

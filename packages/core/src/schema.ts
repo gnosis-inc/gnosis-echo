@@ -632,7 +632,6 @@ export const WorkspaceConfig = z.object({
    */
   baseUrl: WebUrl.or(z.literal('')),
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
-  headed: z.boolean().default(true),
   viewport: z.object({ width: z.number().int(), height: z.number().int() }).default({
     width: 1280,
     height: 720,

@@ -83,8 +83,6 @@ export type GraphRunArgs = {
   /** 受信口（project.yaml の inboxes。expectMessage が読む） */
   inboxes?: Inbox[];
   askLogin?: boolean;
-  /** 親が実況を映し、awaitUser の間の操作を送ってくる（DriverArgs の screen と同じ） */
-  screen?: boolean;
   /**
    * 実況の画面の写し（frame）を流すか。映す人のいない親（CLI）は false（無ければ流す）。
    * 写しは対象の画面を撮り続けるので、映さないなら撮らない（遅い機械で本編の操作が待たされる #1046）
@@ -96,6 +94,11 @@ export type GraphRunArgs = {
    * （読み込み・書き戻しはアプリ）。録画は screencast。Electron のアプリが対象のとき・自分でログインするテスト・共通のセッションの節は使わない
    */
   attach?: boolean;
+  /**
+   * 手での操作（awaitUser）のあるテストも echo のタブで走らせる（CLI の実行）。CLI は自前のブラウザの画面を映せないので、
+   * 人が触れるのはタブだけ。自分でログインする手（秘密の入力・コードの受け取り）があれば、これがあっても自前のブラウザ
+   */
+  humanOnTab?: boolean;
   /** 長い上限を付けた確認の手が時間切れになったら、画面を親に見せて延長を判断してもらう（--judge-progress。無ければ延長しない） */
   extend?: ExtendOptions;
   /** expectAi の判断を親（アプリ）の AI に頼む口（--judge-check。無ければ expectAi は理由つきで失敗） */
@@ -224,8 +227,9 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
    */
   // タスクの節のあるテストは、人のタブ（人と同じログイン状態）では走らせない。AI がログアウト・別の人への切り替えをしても、
   // 人のセッションに持ち込まない（前後の節も同じブラウザを使うので、テスト全体を自前のブラウザにする）
+  const logsInItself = plan.units.some((u) => [...u.steps, ...u.cleanup].some(({ step }) => step.action === 'awaitUserInput' || (step.action === 'fill' && step.valueFrom !== undefined)));
   const onEchoTab =
-    !handlesLogin &&
+    (!handlesLogin || (Boolean(args.humanOnTab) && !logsInItself)) &&
     !plan.units.some((u) => u.kind === 'task') &&
     !plan.units.some((u) => [...u.steps, ...u.cleanup].some((f) => f.step.action === 'download' || f.step.action === 'expectDownload'));
   /** いま操作している echo のタブ（替わったらアプリに知らせる。「ブラウザで見る」の先） */
@@ -241,7 +245,6 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
   /** echo のタブの録画で、枠の中で絵が占める大きさ（枠いっぱいなら undefined）。画面はここだけを切り出して見せる */
   const videoFrames: Record<string, () => { width: number; height: number } | undefined> = Object.create(null);
   const doneResets: Record<string, Set<string>> = Object.create(null);
-  const needsHuman = !args.screen && plan.units.some((u) => u.steps.some((s) => s.step.action === 'awaitUser'));
   let browser: Browser | undefined;
   let index = 0;
   let finallyFailed = false;
@@ -270,8 +273,6 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
     ).catch(() => async () => undefined);
     live.cur = { page, stop };
   };
-
-  const headless = !(config.headed || needsHuman);
 
   /** 失敗の理由に並べる URL。? 以降はトークンが入りうるので外し、file: は手元の絶対パスなのでファイル名だけにする */
   const shownUrl = (url: string): string => {
@@ -376,7 +377,7 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
           browser = undefined;
           await quietly(() => old.close());
         }
-        if (!browser?.isConnected()) browser = await engines[config.browser].launch({ headless, timeout: OPEN_MS / 2 });
+        if (!browser?.isConnected()) browser = await engines[config.browser].launch({ headless: true, timeout: OPEN_MS / 2 });
         const context = await newEchoContext(browser, {
           ...contextScreen(screen),
           serviceWorkers: args.inboxes?.some((inbox) => inbox.kind === 'gmail' || inbox.kind === 'echo-mail' || (inbox.kind === 'imap' && inbox.oauth)) ? 'block' : undefined,

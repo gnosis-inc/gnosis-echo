@@ -21,6 +21,8 @@ import type { ChatView, SessionTreeTarget } from '../main/chat/chat-types';
 import type { TargetLook } from '../main/app/target-look';
 import type { JobAnswer, JobView } from '../main/jobs/job-types';
 import type { AiBrowserView } from '../main/browser/ai-browsers';
+import type { CliWaitView } from '../main/run/cli-waits';
+export type { CliWaitView };
 import type { AiConnectionDraft, AiConnectionView } from '@gnosis-echo/ai';
 import type { UsageSummary } from '../main/ai/ai-usage';
 import type { PromptLayer, PromptsView } from '@gnosis-echo/ai';
@@ -691,10 +693,18 @@ const api = {
   // MFA 等で毎回の自動ログインができないサービス向け
   getSession: () => ipcRenderer.invoke('session:get'),
   startLogin: (accountId: string) => ipcRenderer.invoke('session:login', accountId),
-  /** アプリに映したログイン用ブラウザへの操作（クリック・入力）。渡すだけで保持しない。 */
-  /** 画面越しに操作できないとき、ブラウザのウィンドウで開き直す。 */
   saveLogin: () => ipcRenderer.invoke('session:save'),
   cancelLogin: () => ipcRenderer.invoke('session:cancel'),
+  /** CLI（login・run の手での操作）が人を待っているもの */
+  cliWaits: (): Promise<CliWaitView[]> => ipcRenderer.invoke('cli:waits'),
+  cliWaitAnswer: (id: string, answer: 'done' | 'cancel') => ipcRenderer.invoke('cli:wait-answer', id, answer),
+  onCliWaits: (handler: (views: CliWaitView[]) => void): (() => void) => {
+    const listener = (_e: unknown, views: CliWaitView[]) => handler(views);
+    ipcRenderer.on('cli:waits', listener);
+    return () => {
+      ipcRenderer.removeListener('cli:waits', listener);
+    };
+  },
   clearSession: (accountId: string) => ipcRenderer.invoke('session:clear', accountId),
 
   // アプリの中のブラウザ（echo-browser）。対象のページを echo の窓に埋めて人が操作する。
@@ -1102,7 +1112,7 @@ const api = {
    * （main はウィンドウを前に出すところまで。画面の移動は renderer が行う）。
    */
   onNotifyAction: (
-    handler: (action: { type: 'focus-input' } | { type: 'open-result'; runId: string; caseId: string | null }) => void,
+    handler: (action: { type: 'focus-input' } | { type: 'open-wait'; id: string } | { type: 'open-result'; runId: string; caseId: string | null }) => void,
   ): (() => void) => {
     const listener = (_e: unknown, action: Parameters<typeof handler>[0]) => handler(action);
     ipcRenderer.on('notify:action', listener);

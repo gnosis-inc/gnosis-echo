@@ -45,7 +45,7 @@ test('net add で取り込んだ接続（project.yaml の net）を通って、r
   const userData = path.join(dir, '_userdata');
   const p = new core.Project(dir);
   // サイトの名前（site.echo-vpn.test）は VPN の中の DNS でしか引けない
-  p.writeConfig({ name: 'vpn', baseUrl: peer.siteUrl, net: 'customer-vpn', stepTimeoutMs: 5000, headed: false });
+  p.writeConfig({ name: 'vpn', baseUrl: peer.siteUrl, net: 'customer-vpn', stepTimeoutMs: 5000 });
   const home = p.createNode({ title: 'トップを開く', test: false, steps: [{ action: 'goto', path: '/', describe: 'トップを開く' }] });
   core.writeTestGraph(p, {
     id: 'inside',
@@ -144,7 +144,7 @@ test('net add でコマンドで開く中継を取り込み、run が踏み台�
   const userData = path.join(dir, '_userdata');
   const p = new core.Project(dir);
   // app.bastion.test は手元では引けない（踏み台の側でだけ引ける名前の代わり）
-  p.writeConfig({ name: 'bastion', baseUrl: 'http://app.bastion.test/', net: 'bastion', stepTimeoutMs: 5000, headed: false });
+  p.writeConfig({ name: 'bastion', baseUrl: 'http://app.bastion.test/', net: 'bastion', stepTimeoutMs: 5000 });
   const home = p.createNode({ title: 'トップを開く', test: false, steps: [{ action: 'goto', path: '/', describe: 'トップを開く' }] });
   core.writeTestGraph(p, {
     id: 'behind',

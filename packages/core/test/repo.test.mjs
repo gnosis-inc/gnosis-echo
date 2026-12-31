@@ -28,7 +28,7 @@ function makeRepo() {
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
   return repo;
 }
-const input = (name) => ({ name, baseUrl: 'https://example.com', headed: false });
+const input = (name) => ({ name, baseUrl: 'https://example.com' });
 
 test('echo-test/ が無いリポジトリ: 中のどこを選んでも repo として見つかり、空', () => {
   const repo = makeRepo();
@@ -85,7 +85,7 @@ test('initProject は既存の .gitignore を上書きしない', () => {
 
 test('URL 空でも作れて開ける（アプリは先に開き、URL は開いた画面で入れる）。ブラウザを使う入口は断る', () => {
   const repo = makeRepo();
-  const project = initRepoProject(repo, { name: 'service', baseUrl: '', headed: true });
+  const project = initRepoProject(repo, { name: 'service', baseUrl: '' });
   const config = project.readConfig();
   assert.equal(config.baseUrl, '');
   assert.throws(() => requireBaseUrl(config), /対象サービスの URL がまだありません/);
@@ -111,7 +111,7 @@ test('一番上が Electron のアプリのリポジトリか見分け、その�
   fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ main: 'out/main/index.js', devDependencies: { electron: '^44.0.0' } }));
   assert.equal(isElectronAppDir(repo), true);
   // 作るときは決めつけない（URL の Web のまま）
-  const project = initRepoProject(repo, { name: 'app', baseUrl: '', headed: true });
+  const project = initRepoProject(repo, { name: 'app', baseUrl: '' });
   assert.equal(project.readConfig().target.kind, 'web');
   // 人が選んだら書き換える
   project.writeConfig({ ...project.readConfig(), target: electronTargetFor(project.root, repo) });

@@ -1,7 +1,6 @@
 format: 1
 baseUrl: http://127.0.0.1:47127
 browser: chromium
-headed: false
 viewport:
   width: 1280
   height: 720

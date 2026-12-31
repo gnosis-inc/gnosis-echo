@@ -30,7 +30,7 @@ function setup(t, url) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-run-env-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const project = new Project(root);
-  project.writeConfig({ name: 'env', baseUrl: 'http://127.0.0.1:9', accounts: [], headed: false, stepTimeoutMs: 3000, env: { CASE_ID: '1' } });
+  project.writeConfig({ name: 'env', baseUrl: 'http://127.0.0.1:9', accounts: [], stepTimeoutMs: 3000, env: { CASE_ID: '1' } });
   writeTestGraph(project, { id: 'env-check', title: 'Env', purpose: 'p', features: ['f'], nodes: [{ id: 'open', steps: [
     { action: 'goto', describe: '案件を開く', path: '/cases/{{env.CASE_ID}}' },
     { action: 'fill', describe: 'パスワード', role: 'textbox', name: 'PW', valueFrom: 'PW' },
@@ -122,7 +122,7 @@ test('古い形のテスト（cases/）でも valueFrom の値は trace に残�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-run-env-case-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const project = new Project(root);
-  project.writeConfig({ name: 'case', baseUrl: url, accounts: [], headed: false, stepTimeoutMs: 3000 });
+  project.writeConfig({ name: 'case', baseUrl: url, accounts: [], stepTimeoutMs: 3000 });
   const node = project.createNode({ title: 'PW', test: true, steps: [
     { action: 'goto', describe: '開く', path: '/cases/1' },
     { action: 'fill', describe: 'パスワード', role: 'textbox', name: 'PW', valueFrom: 'PW' },
@@ -140,7 +140,7 @@ test('数字だけの秘密を入れた本物の trace も、書き直した後�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-run-env-num-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const project = new Project(root);
-  project.writeConfig({ name: 'num', baseUrl: url, accounts: [], headed: false, stepTimeoutMs: 3000, env: { SLUG: 'acme' } });
+  project.writeConfig({ name: 'num', baseUrl: url, accounts: [], stepTimeoutMs: 3000, env: { SLUG: 'acme' } });
   writeTestGraph(project, { id: 'num', title: 'Num', purpose: 'p', features: ['f'], nodes: [{ id: 'open', makes: { org: 'org-{{env.SLUG}}' }, steps: [
     { action: 'goto', describe: '開く', path: '/cases/{{org}}' },
     { action: 'fill', describe: 'コード', role: 'textbox', name: 'PW', valueFrom: 'CODE' },

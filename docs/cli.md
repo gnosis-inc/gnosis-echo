@@ -100,7 +100,6 @@ gnosis-echo init [dir] --url <対象サービスのURL> [--name <表示名>]
 `project.yaml`・`tests/`・`files/` と、`_local/` を除外する `.gitignore`、エージェント向けの入口
 （`AGENTS.md` と、それを読み込むだけの `CLAUDE.md`。最初に `agent-context` を読むよう書いてある）を作る。
 既にあるファイルは上書きしない。アプリの「＋ 新しいテスト先」も同じものを作る。
-CLI で作る場合 `headed: false`（ブラウザ非表示）が既定。
 
 `dir` を省略すると、カレントが git リポジトリの中なら**そのルートの `echo-test/`** に作る
 （名前の既定はリポジトリ名。リポジトリ自身は宣言しなくても自動の参照になる）。
@@ -191,7 +190,7 @@ gnosis-echo checks screens [--screen <画面 id>] [--json]
 ### run
 
 ```bash
-gnosis-echo run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--headed] [--retries <n>] [--auto-continue] [--run <実行ID>] [--storage <file> | --storage <アカウント>=<file> ... | --no-login] [--clerk]
+gnosis-echo run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--retries <n>] [--auto-continue] [--run <実行ID>] [--storage <file> | --storage <アカウント>=<file> ... | --no-login] [--clerk]
 ```
 
 ログインが要るサービスでは、デスクトップアプリの「アカウント」で保存したログイン状態を自動で使う
@@ -243,12 +242,12 @@ gnosis-echo run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...
   `--junit <file>` で JUnit XML（テスト = `testsuite`、節 = `testcase`、失敗は `failure`、異常は `error`、回していない節は `skipped`）。
   `--summary <file>` で Markdown の結果表。付けなくても環境変数 `GITHUB_STEP_SUMMARY` があればそこへ追記する（GitHub Actions の Job Summary）。
   書けなくても run の結果と終了コードは変わらない（理由はログに出す）。
-- `--headed` で echo の外にブラウザの窓を出す（既定は出さない。`project.yaml` の `headed` は見ない。人の操作を待つ `awaitUser` のあるテストは、自前のブラウザなら窓が出る）
-- echo のアプリが動いていて、このテスト先が左の一覧にあれば、アプリのタブで走らせる（別のテスト先が前に出ていてもよい。人が見ているタブは替えない）。人は echo の窓の中でそのまま見られる。`--headed`・ログインを自分で決めた（`--no-login`・`--storage`・`--clerk`・環境変数 `GNOSIS_ECHO_ACCOUNT_<アカウント>_*`）・CI（環境変数 `CI`）・Chromium 以外・Electron のアプリ・echo の鍵の箱では、自前のブラウザ（窓を出すのは `--headed` と人の操作待ちのときだけ）
+- ブラウザの窓は echo の外に出さない。前の版の `--headed` は無くなった（付けると案内を出して終了コード 2）。`project.yaml` に残った `headed` は読み飛ばす
+- echo のアプリが動いていて、このテスト先が左の一覧にあれば、アプリのタブで走らせる（別のテスト先が前に出ていてもよい。人が見ているタブは替えない）。人は echo の窓の中でそのまま見られる。ログインを自分で決めた（`--no-login`・`--storage`・`--clerk`・環境変数 `GNOSIS_ECHO_ACCOUNT_<アカウント>_*`）・CI（環境変数 `CI`）・Chromium 以外・Electron のアプリ・echo の鍵の箱では、自前のブラウザ（窓は出さない）
 - `--retries <n>`（既定は `project.yaml` の `retries`、無ければ 0）で、落ちたテストを最大 n 回やり直す。やり直して通ったテストは**成功かつ flaky**:
   `--json` の `cases[].flaky: true`・`attempts`（走らせた回数）と要約の `flaky`（件数）、`result.json` の `flaky`・`attempts` に出て、CLI の人向けの結果表示にも印が付く（デスクトップアプリの画面への表示は今はない）。
   落ちた回の結果は `attempt-<n>/` に画像・録画ごと残る。終了コードは成功と同じ 0。最後まで落ちたら `attempts` だけ付いて失敗のまま。flaky は直す対象として残すもので、`scripts/flaky.json` の隔離とは別
-- `awaitUser` を含むテストは無人では止まる。`--auto-continue` で待たずに進める
+- 人の操作を待つ手（`awaitUser`）は、アプリのタブで走らせているなら、人がそのタブで操作してお知らせの「続ける」を押すまで待つ（10 分まで）。タブは保存したログインのブラウザなので、別の人としてログインすると、そのアカウントの保存したログインも替わる（別の人として入るテストには専用のアカウントを使う）。自前のブラウザのとき（上の場合と、自分でログインする・ダウンロードを受け取る・タスクの節があるテスト）は、理由を出して止まる。`--auto-continue` で待たずに進める
 - テストは**直列**に実行する（録画とブラウザ資源の競合を避けるため）
 - 実行前に対象（`baseUrl`）へアクセスして**起こしてから**始める（検証環境のコールドスタート対策。
   上限2分。起動待ちはテストの計測・成否に含めない。応答が無くてもそのまま実行に進む）
@@ -423,7 +422,7 @@ gnosis-echo connect test notion                   # 実際に API を叩いて�
 ```bash
 gnosis-echo look                                  # 開始画面を読む（最初のアカウントのログイン状態で）
 gnosis-echo look --account admin --path /settings --json
-gnosis-echo login --account admin                 # ブラウザのウィンドウで人がログインし、状態を保存する
+gnosis-echo login --account admin                 # 動いている echo のアプリのタブで人がログインし、状態を保存する
 ```
 
 - アプリの会話の AI が道具で使う「画面を読む」「ログインを頼む」と同じこと
@@ -1194,7 +1193,6 @@ env:
 | --- | --- |
 | `PLAYWRIGHT_BROWSERS_PATH` | ブラウザの場所。アプリ同梱のランチャーは未設定なら `<アプリ>/Resources/ms-playwright` を入れる |
 | `GNOSIS_ECHO_RUNNER` | ランナー実体のパスを明示する（配置を変えた環境用） |
-| `GNOSIS_ECHO_HEADED` | `1`/`0` で headed を上書き（`run --headed` が内部で使う。CLI の `run` は、どちらも無ければ窓を出さない） |
 | `GNOSIS_ECHO_BUNDLED` | アプリ同梱のランチャーが `1` を入れる（`agent-context` の `environment.bundled`） |
 | `GNOSIS_ECHO_SECRET_<名前>` | キーチェーンが使えない環境で `valueFrom: <名前>` の値を渡す |
 | `GNOSIS_ECHO_ORIGINS_<名前>` | 上の値を入れてよいページ（カンマ区切りの URL / origin）。無ければどこにも入らない |

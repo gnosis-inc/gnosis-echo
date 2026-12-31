@@ -39,6 +39,7 @@ export const HOME = {
   getSettings: { project: null },
   getSession: [],
   aiList: [],
+  cliWaits: [],
   browserBookmarks: [], browserBookmarkLayout: { folders: [], order: [] },
   listRecents: [],
   listRuns: [],
@@ -1060,6 +1061,14 @@ export const SCENES = [
   { name: 'win-1024-flow-candidate', echo: FLOW_TARGET, width: 1024, run: flowPick('.cflow-candidate-main') },
   { name: 'win-1024-browser', echo: TARGET, width: 1024 },
   // AI が見えているタブを動かしている間: ページの外側に枠、上の列に札と止める（#1517）
+  // CLI（login・run の手での操作）が人を待っているお知らせ。狭くても文面とボタンが切れない
+  ...[undefined, 640, 420].map((width) => ({ name: width ? `cli-waits-${width}` : 'cli-waits', width, echo: { ...TARGET, cliWaits: [
+    { id: 'w1', kind: 'login', text: '見本: 「管理者」としてログインしてください', tabId: 't9' },
+    { id: 'w2', kind: 'user', text: '人が印を押す（一般）: 届いた確認メールのリンクを開き、画面の番号が同じことを確かめてから「印を押す」を押してください', tabId: 't8' },
+  ] }, run: async (page) => {
+    if (process.argv.includes('--renderer')) return;
+    await page.getByTestId('cli-wait').nth(1).waitFor();
+  } })),
   { name: 'browser-ai-at-work', echo: TARGET, run: async (page) => {
     await page.locator('.bf-body').waitFor();
     await page.evaluate(() => window.__emit('onBrowserAi', { now: '「保存」を押す', running: true, by: '操作' }));

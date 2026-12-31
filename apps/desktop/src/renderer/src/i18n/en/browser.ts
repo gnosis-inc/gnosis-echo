@@ -337,6 +337,7 @@ export default {
   '別のテスト先で AI が返事を待っています': 'AI in another test target is waiting for you',
   '全部のテスト先を開く・並べ替える・足す・一覧から外す': 'Open, reorder, add or remove any test target',
   // メールのコードを任せる（#845）
+  "タブを開く": "Open the tab",
   "メールのコードを任せる": "Let echo enter the email code",
   "受信口を選ぶ": "Choose an inbox",
   "{inbox} に届くコードを待っています": "Waiting for the code in {inbox}",

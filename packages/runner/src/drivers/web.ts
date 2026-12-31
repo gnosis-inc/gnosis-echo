@@ -1112,7 +1112,6 @@ export class WebDriver implements TargetDriver {
     filesDir,
     storageState,
     askLogin,
-    screen,
     live = true,
     emit,
     waitForUser,
@@ -1131,10 +1130,6 @@ export class WebDriver implements TargetDriver {
     const downloads = new DownloadBox(path.join(outDir, 'downloads'), outDir);
     const records: StepRecord[] = [];
     const startedAt = new Date().toISOString();
-
-    // awaitUser があるケースはブラウザが見えていないと操作できない（親が画面を映して操作を伝えるなら窓は要らない）
-    const needsHuman = !screen && test.steps.some((s) => s.step.action === 'awaitUser');
-    const headed = config.headed || needsHuman;
 
     let browser: Browser | undefined;
     let overallStatus: 'passed' | 'failed' = 'passed';
@@ -1172,7 +1167,7 @@ export class WebDriver implements TargetDriver {
               browser = undefined;
               await quietly(() => old.close());
             }
-            if (!browser?.isConnected()) browser = await engines[config.browser].launch({ headless: !headed, timeout: OPEN_MS / 2 });
+            if (!browser?.isConnected()) browser = await engines[config.browser].launch({ headless: true, timeout: OPEN_MS / 2 });
             // 保存済みログイン状態があれば読み込む。「毎回クリーンなブラウザ」の原則は保つが、
             // 認証済みという出発点だけは持ち込む（MFA のあるサービスでは他に手が無い）。
             // 画面の覚え（localStorage の検索語など）は持ち込まない（前のテストの続きから始めない。testStartState）

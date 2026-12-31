@@ -8,6 +8,7 @@ import { AppMenu } from './AppMenu';
 import { Storyboard } from './Storyboard';
 import { ResultPlayer } from './ResultPlayer';
 import { RunBar } from './RunBar';
+import { CliWaitNotice } from './CliWaitNotice';
 import { DownloadViewer, type DownloadView } from './DownloadViewer';
 import { ZoomableImage } from './Lightbox';
 import { Highlight, Palette } from './Palette';
@@ -22,7 +23,7 @@ import { BookmarkBar, type BookmarkFolderRow, type BookmarkRow } from './Bookmar
 import { UpdateNotice } from './UpdateNotice';
 import { ReportPanel } from './ReportPanel';
 import { EMPTY_ISSUE_DRAFT, IssueScreen, type IssueDraft } from './IssueScreen';
-import type { IssueCapture } from '../../preload/index.ts';
+import type { CliWaitView, IssueCapture } from '../../preload/index.ts';
 import { StoragePanel } from './StoragePanel';
 import { NetworkPanel } from './NetworkPanel';
 import { DevToolsPanel } from './DevToolsPanel';
@@ -1349,8 +1350,6 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** ログインを待っている操作（記録・AI で作成）。保存できたら続ける。 */
   const loginNextRef = useRef<(() => void) | null>(null);
   const loginSavedRef = useRef(false);
-  /** ログイン用ブラウザ（裏で動いている）の画面。ここに映して、その上で操作してもらう。 */
-  /** 画面に映すのをやめて、ブラウザのウィンドウで開いている。 */
   /** 本文に「ブラウザ」（映した画面）を出している。ログインを頼まれたら自動で開き、終わったら閉じる。 */
   /**
    * 本文のモード。右タブの中身ごと入れ替わる。開いた直後はブラウザ。
@@ -1614,11 +1613,24 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     return () => clearInterval(t);
   }, [running]);
 
+  // CLI（login・run の手での操作）が人を待っている
+  const [cliWaits, setCliWaits] = useState<CliWaitView[]>([]);
+  const showTabRef = useRef<(id: string, pane: PaneId) => void>(() => undefined);
+  useEffect(() => {
+    void window.echo.cliWaits().then((views) => setCliWaits(views ?? []));
+    return window.echo.onCliWaits(setCliWaits);
+  }, []);
+
   // OS 通知が押された。main がウィンドウを前に出した後、対応待ちなら入力欄へ、終了なら結果へ。
   useEffect(() => {
     return window.echo.onNotifyAction((a) => {
       if (a.type === 'focus-input') {
         setTimeout(() => focusAnyWindow('#await-input'), 50);
+      } else if (a.type === 'open-wait') {
+        void window.echo.cliWaits().then((views) => {
+          const tabId = views.find((v) => v.id === a.id)?.tabId;
+          if (tabId) showTabRef.current(tabId, 'a');
+        });
       } else {
         if (a.caseId) setSelected({ runId: a.runId, caseId: a.caseId });
         else {
@@ -3769,6 +3781,22 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** ほかのテスト先のタブ・ブラウザを触った: 先にそのテスト先に替える（タブは閉じずに 1 列に並んだまま #1346）。替えられなければ false */
   const followTarget = async (root: string | undefined): Promise<boolean> => (root && project && root !== project.path ? openTarget(root) : true);
   const tabRoot = (id: string) => [...(bState?.tabs ?? []), ...(paneB.state?.tabs ?? [])].find((x) => x.id === id)?.root;
+  /** そのタブを本文に出す（ほかのテスト先のタブなら、テスト先も替える） */
+  const showTab = (id: string, pane: PaneId) => {
+    setAiShown(null);
+    const root = tabRoot(id);
+    const other = Boolean(root && project && root !== project.path);
+    // ほかのテスト先のタブ: 押したタブを先に前に出してから替える（替える間に、そのテスト先の別のタブを挟んで見せない）
+    const before = other ? (pane === 'b' ? paneB.state : bState)?.tabs.find((x) => x.active)?.id : undefined;
+    if (other) void window.echo.browserTab(id, pane);
+    void followTarget(root).then((ok) => {
+      // 替えられなかった: 前に出していたタブに戻す（左の欄と本文のテスト先を食い違わせない）
+      if (!ok) return before ? window.echo.browserTab(before, pane) : undefined;
+      switchMode('browser');
+      return window.echo.browserTab(id, pane);
+    });
+  };
+  showTabRef.current = showTab;
   const targetNameOf = (root: string) => sessionTree.find((x) => x.path === root)?.name ?? root.split(/[\\/]/).pop() ?? root;
   /** そのテスト先の設定を開く（前に出しているタブのテスト先でなければ、先にそのテスト先に替える） */
   const openTargetSettings = (path: string) =>
@@ -4883,20 +4911,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
           <BrowserSide
             panes={bState?.open ? [{ id: 'a' as const, state: bState }, ...(paneB.state ? [{ id: 'b' as const, state: paneB.state }] : [])] : []}
             accountLabelOf={accountLabelOf}
-            onTab={(id, pane) => {
-              setAiShown(null);
-              const root = tabRoot(id);
-              const other = Boolean(root && project && root !== project.path);
-              // ほかのテスト先のタブ: 押したタブを先に前に出してから替える（替える間に、そのテスト先の別のタブを挟んで見せない）
-              const before = other ? (pane === 'b' ? paneB.state : bState)?.tabs.find((x) => x.active)?.id : undefined;
-              if (other) void window.echo.browserTab(id, pane);
-              void followTarget(root).then((ok) => {
-                // 替えられなかった: 前に出していたタブに戻す（左の欄と本文のテスト先を食い違わせない）
-                if (!ok) return before ? window.echo.browserTab(before, pane) : undefined;
-                switchMode('browser');
-                return window.echo.browserTab(id, pane);
-              });
-            }}
+            onTab={showTab}
             onTabClose={(id, pane) => void window.echo.browserTabClose(id, pane)}
             onTabMove={(id, target, after, pane) => void window.echo.browserTabMove(id, target, after, pane)}
             onSessionMove={(tabId, target, after, pane) => void window.echo.browserSessionMove(tabId, target, after, pane)}
@@ -4958,6 +4973,13 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
           {runBarView()}
 
+          {cliWaits.map((w) => (
+            <CliWaitNotice
+              key={w.id}
+              wait={w}
+              onShowTab={w.tabId && !(showingBrowser && !aiShown && bState?.tabs.some((tab) => tab.active && tab.id === w.tabId)) ? () => showTab(w.tabId!, 'a') : null}
+            />
+          ))}
           </Notice>
 
           {showingConsult ? (

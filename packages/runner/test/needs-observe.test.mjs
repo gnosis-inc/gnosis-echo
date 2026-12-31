@@ -38,7 +38,7 @@ async function setup() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-needs-'));
   const p = new Project(dir);
-  p.writeConfig({ name: 'panel', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 2000, headed: false, accounts: [] });
+  p.writeConfig({ name: 'panel', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 2000, accounts: [] });
   writeScreen(p, {
     id: 's-top',
     title: 'トップ（一覧の欄）',
