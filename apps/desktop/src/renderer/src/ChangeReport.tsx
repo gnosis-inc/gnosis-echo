@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReviewRun } from '../../main/review/types';
 import { ipcErrorMessage } from './lib/attachments';
+import { isSubmitKey } from './lib/shortcuts';
 import { t } from './lib/i18n';
 import { regressionDraft, regressionItems } from './lib/change-overview';
 
@@ -31,6 +32,7 @@ export function ChangeReport({ change, run, onClose }: {
     setBody(draft.body);
   }, [pickedKey, change.title, change.label, change.head]);
   const withShot = picked.filter((x) => x.shot);
+  const canSend = !sending && picked.length > 0 && body.trim() !== '' && (to !== 'issue' || title.trim() !== '');
   const send = async () => {
     setSending(true);
     setResult(null);
@@ -47,7 +49,16 @@ export function ChangeReport({ change, run, onClose }: {
     }
   };
   return (
-    <section className="co-card co-report" aria-label={t('デグレを書き出す')}>
+    <section
+      className="co-card co-report"
+      aria-label={t('デグレを書き出す')}
+      onKeyDown={(e) => {
+        if (!isSubmitKey(e.nativeEvent)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat && canSend) void send();
+      }}
+    >
       <div className="co-screen-head">
         <span className="co-screen-name">{t('デグレを書き出す')}</span>
         <button type="button" className="co-link" onClick={onClose}>{t('閉じる')}</button>
@@ -70,7 +81,7 @@ export function ChangeReport({ change, run, onClose }: {
       <textarea className="co-report-body" aria-label={t('本文')} rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
       {withShot.length > 0 && <label className="co-report-shots"><input type="checkbox" checked={shots} onChange={(e) => setShots(e.target.checked)} />{t('画面の写しを添える（{n} 枚）', { n: withShot.length })}</label>}
       <div className="co-screen-actions">
-        <button type="button" className="co-primary" disabled={sending || picked.length === 0 || !body.trim() || (to === 'issue' && !title.trim())} onClick={() => void send()}>
+        <button type="button" className="co-primary" disabled={!canSend} onClick={() => void send()}>
           {sending ? t('送っています…') : to === 'comment' ? t('コメントを付ける') : t('Issue を作る')}
         </button>
       </div>

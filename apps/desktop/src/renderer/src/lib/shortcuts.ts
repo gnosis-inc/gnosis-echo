@@ -303,6 +303,11 @@ export function matchShortcut(e: KeyLike, os: Os, inInput = false): ShortcutId |
   return null;
 }
 
+/** 書いたものを送るキー（⌘⏎ / Ctrl+Enter。どの OS でもどちらでも効く）。変換の確定では送らない。押しっぱなしの繰り返し（repeat）は、呼ぶ側が受け止めて送らない */
+export function isSubmitKey(e: KeyLike & { isComposing?: boolean }): boolean {
+  return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.isComposing;
+}
+
 /** 文字を打っている最中か（input / textarea / select / contentEditable）。 */
 export function isTextInputTarget(el: { tagName?: string; isContentEditable?: boolean } | null): boolean {
   if (!el) return false;

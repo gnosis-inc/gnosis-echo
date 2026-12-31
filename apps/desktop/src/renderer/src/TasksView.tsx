@@ -3,6 +3,7 @@ import type { ProjectBoard } from '@gnosis-echo/core';
 import type { TaskAction, TaskItem, TaskList } from '../../main/review/tasks';
 import { ipcErrorMessage } from './lib/attachments';
 import { matchTask, splitNames, taskBoard, taskMoves, TASK_COLUMNS, type TaskColumn } from './lib/tasks';
+import { isSubmitKey } from './lib/shortcuts';
 import { t } from './lib/i18n';
 import { TaskCardBody } from './TaskCardBody';
 import './change-flow.css';
@@ -79,7 +80,14 @@ export function TasksView({ onOpened, onError }: {
       {list.error && <p className="chs-remote-error" role="status">{t('Issue / PR を読めませんでした: {reason}', { reason: list.error })}</p>}
       {writeError && <p className="chs-remote-error" role="status">{t('書き込めませんでした: {reason}', { reason: writeError })}</p>}
       {draft && (
-        <form className="tasks-new" aria-label={t('新しい Issue')} onSubmit={(e) => { e.preventDefault(); write(() => window.echo.tasksCreate(draft), () => setDraft(null)); }}>
+        <form className="tasks-new" aria-label={t('新しい Issue')}
+          onKeyDown={(e) => {
+            if (!isSubmitKey(e.nativeEvent)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat && !busy && draft.title.trim()) e.currentTarget.requestSubmit();
+          }}
+          onSubmit={(e) => { e.preventDefault(); write(() => window.echo.tasksCreate(draft), () => setDraft(null)); }}>
           <input aria-label={t('Issue の題')} placeholder={t('題')} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} autoFocus />
           <textarea aria-label={t('Issue の本文')} placeholder={t('本文')} rows={4} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
           <span className="tasks-actions">
