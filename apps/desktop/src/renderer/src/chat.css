@@ -295,6 +295,20 @@
 }
 .chat-shot:hover { outline: 2px solid var(--accent); }
 
+/* エージェントに頼まれた確かめの結果 */
+.chat-check { padding: 9px 12px; border-top: 1px solid var(--line); line-height: 1.6; overflow-wrap: anywhere; }
+.chat-card-head + .chat-check { border-top: 0; }
+.chat-check-head { display: flex; align-items: baseline; gap: 10px; }
+.chat-check-head .tx { flex: 1; min-width: 0; }
+.chat-check-head b { flex: none; font-size: 12px; color: var(--muted); }
+.chat-check.passed .chat-check-head b { color: light-dark(#16a34a, #5cc994); }
+.chat-check.failed .chat-check-head b { color: light-dark(#dc2626, #f2808a); }
+.chat-check.unverified .chat-check-head b { color: var(--warnfg); }
+.chat-check small { display: block; font-size: 11px; color: var(--muted); }
+.chat-check p { margin: 2px 0 0; }
+.chat-check-shot { display: block; max-width: 100%; max-height: 180px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; }
+.chat-check-shot:hover { outline: 2px solid var(--accent); }
+
 /* まとめ */
 .chat-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); }
 .chat-stats > div { background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; }

@@ -1,6 +1,17 @@
 // chat の画面の英語（見出しは画面の日本語そのもの）
 export default {
   "UI確認の質問例": "UI check examples",
+  "通った": "Passed",
+  "通った {n} / {total}": "Passed {n} / {total}",
+  "写真は残っていません": "The screenshot is no longer kept",
+  "違った": "Different",
+  "確かめられなかった": "Couldn't verify",
+  "確かめた結果": "Check results",
+  "確かめています": "Checking",
+  "まだ": "Not yet",
+  "期待: {expected}": "Expected: {expected}",
+  "写真なし: {reason}": "No screenshot: {reason}",
+  "記録を残せませんでした: {error}": "Couldn't save the record: {error}",
   "ボタン・矢印を押せない": "Buttons or arrows cannot be clicked",
   "文字の重なり・見切れ": "Overlapping or clipped text",
   "画面幅による崩れ": "Layout at different widths",

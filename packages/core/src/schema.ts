@@ -1178,6 +1178,21 @@ export const CaseResult = z.object({
   values: z.record(z.string(), z.string()).optional(),
   /** やり直し（--retries）をして走らせた回数。やり直していなければ無い。落ちた回の結果は画像・録画ごと attempt-<n>/ に残る */
   attempts: z.number().int().positive().optional(),
+  /** agent send の確かめ: 項目ごとの結果（agent-check.ts）。shot は結果の置き場からの相対、無ければ noShot に理由 */
+  checks: z
+    .array(
+      z.object({
+        title: z.string(),
+        expected: z.string(),
+        result: z.enum(['passed', 'failed', 'unverified']),
+        observed: z.string(),
+        url: z.string().optional(),
+        shot: z.string().optional(),
+        noShot: z.string().optional(),
+        at: z.string().optional(),
+      }),
+    )
+    .optional(),
   /** やり直して通った（1 回目以降に落ちて、最後は成功）。成功だが不安定で、直す対象 */
   flaky: z.literal(true).optional(),
 });

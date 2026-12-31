@@ -612,7 +612,7 @@ export function evidenceOfCaseDir(
   add('result', 'result.json');
   try {
     for (const f of fs.readdirSync(path.join(dir, 'steps'))) {
-      if (f.endsWith('.png')) add('screenshot', path.join('steps', f));
+      if (/\.(png|jpg)$/.test(f)) add('screenshot', path.join('steps', f));
     }
   } catch {
     /* steps/ が無い */

@@ -638,7 +638,12 @@ gnosis-echo agent cancel <id>                     # 止める（ブラウザを�
 - 運び方は A2A の HTTP ではなく、`browser` と同じ手元だけの口（アプリは受信ポートを開かない）
 - 1 つのタスク = アプリの会話 1 本。会話の一覧に出て、人も見て答えられる（エージェントの発言は左に「エージェント」の名札つきで出る）。会話の AI の道具（画面を読む・人の見ているタブの操作・ログインを頼む・git）を使う
 - 状態: `working`（考えている）・`input-required`（AI が質問している、か長くなって一度止めた。`--task` で続ける）・`auth-required`（人がアプリでログインするのを待っている。済めば続く）・`completed`・`failed`・`canceled`・`unknown`（echo が考えている最中に止まった。テスト先を開くと考え直す）。終わったと分からないものを `completed` にしない
-- 待った `send` は `completed` だけ終了コード 0（質問・失敗・止めた・`--timeout` で待ちきれなかったは 1。待つのをやめてもタスクは続き、Ctrl-C でも止まらない。止めるのは `agent cancel`）。
+- `completed` は「返事が終わった」だけで、合否ではない。画面で確かめた結果は、項目ごとに `passed`（通った）・`failed`（違った）・`unverified`（確かめられなかった）で返る。
+  `--json` では `metadata.echo.check` に `{ runId, projectRoot, result, items: [{ title, expected, result, observed, url }] }`。
+  全体の `result` は、違った項目があれば `failed`、無くても確かめられなかった項目があれば `unverified`、全部通ったときだけ `passed`（確かめている途中は `null`）。質問・調べものなど、画面で確かめなかった依頼では `check` が `null`
+- 確かめは実行の記録として残る（置き場と容量の片付けはテストの実行と同じ）。写真は `send` では返さず、`gnosis-echo show --run <runId>` で項目ごとの結果と写真のファイルの場所を出す。人はアプリの会話の中のカードで見る。
+  テストの実行ではないので、番号を指さない `show`・`diagnose` の「最新」と `runs stats` の成功率には入れない（`runs` の一覧には出る。`--json` では `kind: "agent-check"` が付く）
+- 待った `send` の終了コードは、`completed` で全部通ったか、確かめの無い依頼なら 0、違った項目があれば 1、確かめられなかった項目があれば 3（質問・失敗・止めた・`--timeout` で待ちきれなかったは 1。待つのをやめてもタスクは続き、Ctrl-C でも止まらない。止めるのは `agent cancel`）。
   `get` / `cancel` / `--no-wait` は頼めたら 0
 - 同時に動かすタスクは 1 つ。動いている間は `browser act` を断る（同じタブを取り合わない）。人がアプリの左の欄「AI」の「止める」を押しても止まる
 - テスト先の中から頼むと、アプリが同じテスト先を開いているときだけ受ける（違う対象を確かめて「できた」と返さない）

@@ -10,6 +10,8 @@ import { waitingHandsOff, type RunEchoCli } from './echo-cli';
 import { screenHandsOff, type EchoScreen } from './echo-screen';
 import { busyText, type ChatBusy } from './chat-busy';
 import { seeingMaterial, type ChatSeeing } from './chat-seeing';
+import { checkCards, finishCheck, openCheck, putCheckResult, saveError, startCheck } from './agent-check';
+import type { RunRecorder } from '../run/run-controller';
 import { accountToLogin, buildStart, chatStartAccount } from './build-account';
 import { NO_AI_CONNECTION } from '@gnosis-echo/ai';
 import type { AiProvider } from '@gnosis-echo/ai';
@@ -99,6 +101,14 @@ export type ChatDeps = {
   echoCli?: (project: Project) => RunEchoCli;
   /** 会話の AI が CLI に無い画面の機能を使う口と、人に確かめる窓 */
   echoScreen?: (project: Project) => EchoScreen;
+  /** CLI から頼まれた確かめを、実行の記録に書く口。無ければ証拠の置き場だけに残す */
+  checks?: {
+    begin: RunRecorder['begin'];
+    /** 記録を閉じた（証拠の置き場を上限まで片付ける） */
+    recorded: (project: Project, runId: string) => void;
+    /** 写し（JPEG の base64）に認証アプリの鍵が写っているか。text = そのページの文字。写っていれば残さない */
+    secretShown: (shot: string, text: string) => boolean;
+  };
   /** 探検で分かった対象の地図（AI に見せる文）。アカウントごと。無ければ null */
   siteMap: (project: Project, accountId: string) => string | null;
   /** renderer へ会話の写しを送る */
@@ -543,6 +553,22 @@ export class ChatController {
             }
           },
           ...(page ? { page } : {}),
+          ...(chat.via === 'cli'
+            ? {
+                check: {
+                  start: (items) => {
+                    const card = startCheck(chat, project, items);
+                    this.persist(chat);
+                    return card.items;
+                  },
+                  items: () => openCheck(chat, project.root)?.items ?? [],
+                  put: (no, r) => {
+                    putCheckResult(chat, project, openCheck(chat, project.root)!, no, r);
+                    this.persist(chat);
+                  },
+                },
+              }
+            : {}),
           ...(this.deps.changeRange ? { changeRange: (since: string, until: string | undefined, branch: string | undefined) => this.deps.changeRange!(project, since, until, branch) } : {}),
           ...(this.deps.runCode ? { runCode: this.deps.runCode } : {}),
           ...(this.deps.echoCli ? { echoCli: waitingHandsOff(this.deps.echoCli(project), this.handsOff, chat.id) } : {}),
@@ -584,7 +610,25 @@ export class ChatController {
       this.persist(chat);
       return this.turn(chat);
     }
+    this.closeChecks(chat);
     return this.persist(chat);
+  }
+
+  /** 返事が終わったら確かめを閉じる。質問・長くて一度止めたときは続きがあるので、開いたままにする */
+  private closeChecks(chat: Chat): void {
+    if (chat.lastEnd === 'limit' || pendingQuestion(chat)) return;
+    const open = checkCards(chat).filter((c) => !c.finishedAt);
+    for (const card of open) {
+      try {
+        const project = this.deps.projectAt?.(card.root) ?? this.need().project;
+        finishCheck(chat, project, card, chat.lastEnd === 'stopped', this.deps.checks?.begin);
+        this.deps.checks?.recorded(project, card.runId);
+      } catch (e) {
+        // テスト先のフォルダが消えたなど。返事は止めず、記録が無いことだけ残す
+        card.finishedAt ??= new Date().toISOString();
+        card.error = saveError(e);
+      }
+    }
   }
 
   /** 会話の中で画面を読むブラウザ。会話のアカウントなら起点（from）まで進めた状態から始める */
@@ -600,6 +644,14 @@ export class ChatController {
         }
         const v = await session.look();
         return { url: v.url, title: v.title, aria: v.aria, login: v.login };
+      },
+      shot: async () => {
+        const guard = this.deps.checks?.secretShown;
+        const v = await session.look({ shot: true });
+        if (!guard || !v.shot) return null;
+        // 見えているタブの写し（browserHost.screenshot）と同じ守り。鍵の QR を記録に残さない
+        if (guard(v.shot, v.aria)) throw new Error(t('画面に認証アプリの鍵が出ているので、写しを渡しません'));
+        return v.shot;
       },
       close: () => session.close(),
     };
@@ -789,6 +841,9 @@ export function transcriptOf(chat: Chat, jobs: Job[]): TurnTranscriptEntry[] {
       });
     } else if (c.kind === 'tool') {
       out.push({ role: 'ai', text: `${c.ok ? t('（した）') : t('（できなかった）')}${c.text}${c.url ? ` ${c.url}` : ''}` });
+    } else if (c.kind === 'check') {
+      const lines = c.items.map((x, n) => `${n + 1}. ${x.title}${t('（期待: {expected}）', { expected: x.expected })}: ${x.result ?? t('まだ')}${x.observed ? ` ${x.observed}` : ''}`);
+      out.push({ role: 'ai', text: `${c.finishedAt ? t('（確かめの記録。閉じたもの）') : t('（確かめの記録。開いたまま。続きは check_result で書く）')}\n${lines.join('\n')}` });
     } else if (c.kind === 'plan') {
       out.push({ role: 'ai', text: t('（計画を出した: {summary}）', { summary: c.summary }) });
     } else if (c.kind === 'summary') {

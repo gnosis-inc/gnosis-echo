@@ -652,6 +652,52 @@ function Shot({ shot }: { shot: string }) {
   return <ZoomableImage className="chat-shot" src={`data:image/jpeg;base64,${shot}`} alt={t('止まった時の画面')} zoomed={zoomed} onZoom={setZoomed} />;
 }
 
+/** 確かめの項目の写真。実行の記録の置き場から読む（容量の片付けで消えていることがある） */
+function CheckShot({ runId, caseId, rel, title }: { runId: string; caseId: string; rel: string; title: string }) {
+  /** undefined = 読んでいる、null = 置き場に無い */
+  const [src, setSrc] = useState<string | null | undefined>(undefined);
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void window.echo
+      .loadScreenshot(runId, caseId, rel)
+      .then((x) => live && setSrc(x))
+      .catch(() => live && setSrc(null));
+    return () => {
+      live = false;
+    };
+  }, [runId, caseId, rel]);
+  if (src === null) return <small>{t('写真は残っていません')}</small>;
+  return src ? <ZoomableImage className="chat-check-shot" src={src} alt={title} zoomed={zoomed} onZoom={setZoomed} /> : null;
+}
+
+/** エージェントに頼まれた確かめの項目と結果 */
+function CheckResultCard({ card }: { card: Extract<ChatCard, { kind: 'check' }> }) {
+  const label = { passed: t('通った'), failed: t('違った'), unverified: t('確かめられなかった') };
+  return (
+    <div className={card.items.some((i) => i.result === 'failed') ? 'chat-card stop' : 'chat-card'}>
+      <div className="chat-card-head">
+        {card.finishedAt ? t('確かめた結果') : t('確かめています')}
+        <span className="sum">{t('通った {n} / {total}', { n: card.items.filter((i) => i.result === 'passed').length, total: card.items.length })}</span>
+      </div>
+      {card.items.map((i, k) => (
+        <div key={k} className={`chat-check ${i.result ?? 'todo'}`}>
+          <div className="chat-check-head">
+            <span className="tx">{i.title}</span>
+            <b>{i.result ? label[i.result] : t('まだ')}</b>
+          </div>
+          <small>{t('期待: {expected}', { expected: i.expected })}</small>
+          {i.observed && <p>{i.observed}</p>}
+          {/* at = 書き直したら写真も読み直す */}
+          {i.shot && <CheckShot key={i.at} runId={card.runId} caseId={card.caseId} rel={i.shot} title={i.title} />}
+          {i.noShot && <small>{t('写真なし: {reason}', { reason: i.noShot })}</small>}
+        </div>
+      ))}
+      {card.error && <div className="chat-check failed">{t('記録を残せませんでした: {error}', { error: card.error })}</div>}
+    </div>
+  );
+}
+
 function Card({
   card,
   m,
@@ -684,6 +730,7 @@ function Card({
       </p>
     );
   }
+  if (card.kind === 'check') return <CheckResultCard card={card} />;
   if (card.kind === 'plan') {
     const selected = [...card.tests, ...card.skipped].filter((item) => item.selected).length;
     const editable = latest && idle && activeMine === 0;

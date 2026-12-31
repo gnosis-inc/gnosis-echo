@@ -116,6 +116,7 @@ test('記録 DB: 理由を列に書き、無い古い行は証拠から分類す
   rec(r2, 'a', 'failed'); // #985 より前の行（理由なし）。証拠はある
   rec(r2, 'b', 'failed', { device: 'iPhone 15' }); // 理由なし・証拠も無い
   rec(r2, 'c', 'cancelled');
+  rec(r2, 'agent-check-0123456789ab', 'failed'); // agent send の確かめは数えない（証拠も読まない）
   assert.equal(store.listRecords('p').find((r) => r.run === r1.id && r.test === 'a').reason, 'login');
 
   const read = [];

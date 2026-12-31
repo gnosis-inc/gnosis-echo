@@ -249,3 +249,71 @@ test('agent send: 開発中の変更を読むとき、サブモジュールの�
     app.close();
   }
 });
+
+const checkOf = (result, items) => ({ runId: 'R1', projectRoot: '/p', result, items: items.map((r) => ({ title: `項目 ${r}`, expected: 'e', result: r, observed: '見たもの' })) });
+for (const [result, code, label] of [['passed', 0, '通った'], ['failed', 1, '違った'], ['unverified', 3, '確かめられなかった']]) {
+  test(`agent send: 確かめの結果が ${result} なら終了コード ${code}。項目ごとの結果と記録の見方を出す`, async () => {
+    const app = await fakeApp([{ ok: true, op: 'task', task: { ...task('completed', [{ kind: 'text', text: '返事' }], '返事'), check: checkOf(result, ['passed', result]) } }]);
+    try {
+      const r = await cli(['agent', 'send', '確かめて', '--no-context']);
+      assert.equal(r.code, code, r.err);
+      assert.match(r.out, new RegExp(`確かめの結果: ${label}`));
+      assert.match(r.out, new RegExp(`項目 ${result}: ${label} — 見たもの`));
+      assert.match(r.out, /show --run R1 --project "\/p"/);
+      const j = await cli(['agent', 'get', 'c1', '--json']);
+      assert.equal(j.code, 0, 'get は頼めたら 0');
+      assert.equal(JSON.parse(j.out).metadata.echo.check.result, result);
+    } finally {
+      app.close();
+    }
+  });
+}
+
+test('agent send: 確かめの無い依頼は、記録が無いと言って 0', async () => {
+  const app = await fakeApp([{ ok: true, op: 'task', task: { ...task('completed', [{ kind: 'text', text: '返事' }], '返事'), check: null } }]);
+  try {
+    const r = await cli(['agent', 'send', '教えて', '--no-context']);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /確かめの記録はありません/);
+  } finally {
+    app.close();
+  }
+});
+
+test('show / runs / diagnose: 確かめの記録は番号で見られ、番号なしの「最新」はテストの実行のまま', async () => {
+  const root = path.join(home, 'checked');
+  const { project } = (fs.mkdirSync(root, { recursive: true }), fs.writeFileSync(path.join(root, 'project.yaml'), 'name: svc\nbaseUrl: https://example.test\n'), core.openProjectWithEvidence(root, path.join(home, 'user')));
+  const put = (runId, caseId, extra) => {
+    const at = '2026-11-08T00:00:00.000Z';
+    fs.mkdirSync(project.caseResultDir(runId, caseId), { recursive: true });
+    fs.writeFileSync(path.join(project.caseResultDir(runId, caseId), 'result.json'), JSON.stringify({ caseId, title: caseId, status: 'failed', startedAt: at, finishedAt: at, steps: [], ...extra }));
+    project.writeManifest({ runId, startedAt: at, finishedAt: at, baseUrl: 'https://example.test', trigger: 'cli', cases: [{ caseId, status: 'failed' }] });
+  };
+  put('2026-01', 'login', {});
+  put('2026-02', core.agentCheckId('0123456789ab'), {
+    checks: [
+      { title: '件数', expected: '12', result: 'passed', observed: '12 と出た', shot: 'steps/1.jpg' },
+      { title: '権限', expected: '無い', result: 'unverified', observed: 'アカウントが無い', noShot: '画面を見ていません' },
+    ],
+  });
+  const env = ['--project', root];
+  const prev = process.env.GNOSIS_ECHO_USER_DATA;
+  process.env.GNOSIS_ECHO_USER_DATA = path.join(home, 'user');
+  try {
+    const latest = await cli(['show', ...env, '--json']);
+    assert.equal(JSON.parse(latest.out).runId, '2026-01', latest.err);
+    const j = JSON.parse((await cli(['show', '--run', '2026-02', ...env, '--json'])).out).cases[0];
+    assert.equal(j.result, 'unverified');
+    assert.ok(path.isAbsolute(j.checks[0].shot));
+    const text = (await cli(['show', '--run', '2026-02', ...env])).out;
+    assert.match(text, /✓ 件数: 通った/);
+    assert.match(text, /− 権限: 確かめられなかった/);
+    assert.match((await cli(['runs', ...env])).out, /agent send の確かめ: 確かめられなかった（1\/2 件）/);
+    const d = await cli(['diagnose', '--run', '2026-02', ...env]);
+    assert.notEqual(d.code, 0);
+    assert.match(d.err, /テストの失敗ではありません/);
+  } finally {
+    if (prev === undefined) delete process.env.GNOSIS_ECHO_USER_DATA;
+    else process.env.GNOSIS_ECHO_USER_DATA = prev;
+  }
+});

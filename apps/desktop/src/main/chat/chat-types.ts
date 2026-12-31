@@ -52,6 +52,21 @@ export type ChatCard =
   /** 会話の AI が道具でしたこと（画面を読んだ・ログインした・コミットした 等）の 1 行。url は開ける先（PR/MR か、それを作る画面） */
   /** excerpt = 参照（ソース・設計書）を読んだときの中身。行を開くと見える（AI が何を根拠にしたかを人が確かめられるように） */
   | { kind: 'tool'; text: string; ok: boolean; url?: string; excerpt?: ToolExcerpt }
+  /**
+   * CLI から頼まれた確かめの項目と結果（agent-check.ts）。result が無い項目はまだ確かめていない。
+   * runId・caseId = 実行の記録の番号と置き場、root = 確かめたテスト先、error = 記録を書けなかった理由
+   */
+  | {
+      kind: 'check';
+      runId: string;
+      caseId: string;
+      root: string;
+      startedAt: string;
+      finishedAt?: string;
+      cancelled?: true;
+      error?: string;
+      items: Array<{ title: string; expected: string; result?: 'passed' | 'failed' | 'unverified'; observed?: string; url?: string; shot?: string; noShot?: string; at?: string }>;
+    }
   /** 払い出した仕事。中身（状態・相談）は仕事の一覧から描く */
   | { kind: 'jobs'; jobIds: string[]; startedAt: string }
   /** 〜2026-10-08 の会話に残っている古いカード（読むだけ） */
