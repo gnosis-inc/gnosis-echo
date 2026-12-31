@@ -1,3 +1,4 @@
+import { tokens } from './lib/tokens';
 import { useEffect, useState } from 'react';
 import type { AiConnectionView, AiKind } from '@gnosis-echo/ai';
 import type { UsageSummary, UsageTotals } from '../../main/ai/ai-usage';
@@ -66,11 +67,6 @@ const emptyDraft = (kind: AiKind = 'anthropic'): Draft => ({ kind, label: '', ap
 /** 利用状況の画面がある種類（main の USAGE_PAGES と揃える） */
 const HAS_USAGE_PAGE: AiKind[] = ['anthropic', 'openai', 'chatgpt'];
 
-/** 1234 → 1.2k、1234567 → 1.2M */
-const tokens = (n: number) => {
-  const one = (v: number) => v.toFixed(1).replace(/\.0$/, '');
-  return n >= 1e6 ? `${one(n / 1e6)}M` : n >= 1e3 ? `${one(n / 1e3)}k` : String(n);
-};
 const sum = (u: UsageTotals) => u.input + u.output;
 const detail = (u: UsageTotals) =>
   t('{calls} 回・入力 {input}（うちキャッシュ {cache}）・出力 {output}', { calls: u.calls, input: tokens(u.input), cache: tokens(u.cacheRead), output: tokens(u.output) });

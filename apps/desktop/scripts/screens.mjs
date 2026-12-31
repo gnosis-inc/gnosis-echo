@@ -303,6 +303,7 @@ const TARGET = {
   aiConnections: [], getTelemetry: { optedIn: false, enabled: false }, commonLogins: [], netList: [],
   // 設定「自動で確かめる」（PR / MR の取り込みだけ入）
   changeAuto: { auto: true, merge: true, commit: false },
+  gitTrack: { away: false, today: 0, targets: [] },
   // 左の欄の「変更」（#758）: AI が確認中の行と、まだ流していない行
   changeList: { auto: true, changes: [
     { id: '1b4f2c7e-0000-4000-8000-000000000001', at: AT, url: 'echo-change:' + 'a'.repeat(40), head: 'a'.repeat(40), label: 'aaaaaaa', title: '設定の保存で確認を出す', branch: 'feat/confirm-save', root: PROJECT.path, baseUrl: PROJECT.baseUrl, trigger: 'hook', run: '1b4f2c7e-0000-4000-8000-000000000011', state: 'running', message: 'AI が確認中: 設定', summary: { ai: 1, human: 0, judgement: 1, tests: 2, testsPassed: 0 }, current: true },
@@ -631,6 +632,23 @@ export const SCENES = [
     await page.locator('.settings-nav-item').filter({ hasText: /^(対象サービス|Target Service)$/ }).click();
     await page.getByRole('combobox', { name: /^(VPN 接続|VPN connection)$/ }).waitFor();
   } },
+  // 左上の「git の追跡」: テスト先ごとの入・切と、最近の調査
+  ...[undefined, 420].map((width) => ({ name: `git-track${width ? `-${width}` : ''}`, width, echo: { ...TARGET, sessionTree: [
+    { path: PROJECT.path, name: PROJECT.name, current: true, icon: FAVICON, track: true },
+    { path: '/tmp/echo-demo/other', name: 'もう一つのサービス', current: false, newChanges: 3, track: true },
+    { path: '/tmp/echo-demo/third', name: 'とても長い名前のホームページのテスト先', current: false, track: false },
+  ], gitTrack: { away: false, today: 5_773_036, targets: [
+    { path: PROJECT.path, name: PROJECT.name, current: true, track: true, ai: true, checks: [
+      { id: 'c1', label: '1111111', title: '通知設定の保存を変える (#63)', state: 'running', message: 'AI が確認中', at: new Date(Date.now() - 4 * 60_000).toISOString() },
+      { id: 'c2', label: '2222222', title: '検索の結果に件数を出し、並べ替えを次に開いたときも覚える', state: 'waiting', message: '人の対応が必要な項目があります', at: new Date(Date.now() - 3 * 3600_000).toISOString(), tokens: 3_342_000 },
+      { id: 'c3', label: '3333333', title: '一覧の並び順を覚える', state: 'stopped', message: '止めました', at: new Date(Date.now() - 5 * 3600_000).toISOString(), tokens: 912_000, superseded: true },
+    ] },
+    { path: '/tmp/echo-demo/other', name: 'もう一つのサービス', current: false, track: true, ai: false, checks: [] },
+    { path: '/tmp/echo-demo/third', name: 'とても長い名前のホームページのテスト先', current: false, track: false, ai: false, checks: [] },
+  ] } }, run: async (page) => {
+    await page.locator('.gt-open').click();
+    await page.locator('.gt-check').first().waitFor();
+  } })),
   // 対象サービスの「アイコン」（#1470）: stg と dev が同じ favicon でも、色と文字の帯で見分ける。見本は編集した値をすぐ映す
   { name: 'settings-service-icon', echo: { ...TARGET, sessionTree: [
     { path: PROJECT.path, name: PROJECT.name, current: true, icon: FAVICON, look: { hue: 120, text: 'STG', band: '#e5484d' } },

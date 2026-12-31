@@ -164,7 +164,7 @@ const merged = (n: number): ReviewPr => ({ url: changeUrl(sha(n)), repo: '', num
 function world(root: string) {
   const runs = new Map<string, ReviewRun>(), running = new Set<string>();
   const calls = { start: [] as string[], resume: [] as string[], stopped: [] as string[] };
-  const state = { epoch: 1, auto: true, most: 0, root };
+  const state = { epoch: 1, auto: true, absent: false, most: 0, root };
   const tabs = new Map<string, string>();
   const make = () => {
     const turns = new ReviewTurns(() => false, REVIEW_LANES, () => running.size);
@@ -189,7 +189,7 @@ function world(root: string) {
         return runs.get(id)!;
       },
       autoResume: async (id) => { calls.resume.push(id); begin(id); runs.get(id)!.automation!.status = 'running'; return runs.get(id)!; },
-      auto: () => ({ merge: state.auto, commit: state.auto }), setAuto: (on) => { state.auto = on; }, owns: (id) => running.has(id), busy: () => false,
+      absent: () => state.absent, auto: () => ({ merge: state.auto, commit: state.auto }), setAuto: (on) => { state.auto = on; }, owns: (id) => running.has(id), busy: () => false,
       stop: (key) => { calls.stopped.push(key); }, readRun: (_root, id) => runs.get(id) ?? null, lookTab: async () => {}, changed: () => {},
     };
     return new ChangeFlow(deps);
@@ -277,6 +277,21 @@ test('テスト先を替えたときは失敗と書かず、戻ったら続け�
   await until(() => w.calls.resume.length === 3, '3 件が続く');
   w.finish();
   await until(() => w.calls.start.length === 4, '待っていた分も始まる');
+});
+
+test('席を外した: 動いている 3 件は最後まで流し、待っている分は始めない。戻ったら動いている確認を待たずに続ける', async (t) => {
+  const root = temp(t), w = world(root);
+  for (let i = 1; i <= 5; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  await until(() => w.running.size === 3, '3 件が動く');
+  w.state.absent = true;
+  w.finish(); w.finish();
+  await until(() => w.flow.list().filter((c) => /席に戻ったら/.test(c.message)).length === 2, '2 件は席に戻るのを待つ');
+  assert.equal(w.running.size, 1);
+  assert.equal(w.calls.start.length, 3);
+  w.state.absent = false;
+  await w.flow.returned(root);
+  await until(() => w.running.size === 3, '残りの 2 件も並んで動く');
+  assert.deepEqual(w.calls.resume, [], '動いている確認は二重に始めない');
 });
 
 test('前の版: 置き換わった変更は結果か理由つきで開け、一覧の本体には混ざらない', async (t) => {

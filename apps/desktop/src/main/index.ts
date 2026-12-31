@@ -12,7 +12,7 @@ import { AutoCatchUp } from './app/auto-catch-up';
 import { CommitWatch } from './review/commit-watch';
 import { AwayWatch, awayCount } from './review/away-watch';
 import { commitsBetween, readCommitReview } from './review/commit-source';
-import { readChangeAuto, samePath as sameChangePath, writeChangeAuto, type ReviewChangeView } from './review/changes';
+import { readChangeAuto, samePath as sameChangePath, writeChangeAuto, type ChangeAutoKind, type ReviewChangeView } from './review/changes';
 import { reviewLabel } from './review/state';
 import { readReleaseFlow, selectReleaseCandidate } from './review/flow';
 import { readReviewRange as readRangeFromGit } from './review/range';
@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { BrowserWindow, ClipboardItem, Menu, MenuItem, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, powerSaveBlocker, safeStorage, screen, shell, webContents, type WebContents } from 'electron';
+import { BrowserWindow, ClipboardItem, Menu, MenuItem, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, webContents, type WebContents } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import {
   currentLang as coreLang,
@@ -326,6 +326,8 @@ import {
 import { hasPlainKey, isSealedKey, openAiKey, sealAiKey, sealConnections, type KeyCrypt } from '@gnosis-echo/ai';
 import { pingProvider, type AiProvider } from '@gnosis-echo/ai';
 import { ChatGptPlan } from '@gnosis-echo/ai';
+import type { GitTrackView } from '@gnosis-echo/core';
+import { AiMeter } from './review/ai-meter';
 import { AiUsageLog } from './ai/ai-usage';
 import { clearResume } from './jobs/job-resume';
 import type { AiAttachment } from '@gnosis-echo/ai';
@@ -465,6 +467,10 @@ type Settings = EchoAiSettings & {
   targetInfo?: Record<string, { name: string; baseUrl: string; key: string }>;
   /** テスト先のアイコンの見た目（画像の差し替え・色・文字の帯 #1470）。テスト先の鍵ごと。この PC の設定（同期しない） */
   targetLooks?: Record<string, TargetLook>;
+  /** git の追跡を切ったテスト先（鍵。この PC だけ） */
+  trackOff?: string[];
+  /** 席を外している間も、自動の AI の確認を始める（既定は始めない） */
+  aiWhileAway?: boolean;
   /**
    * ウィンドウの左の欄に並べるテスト先（並べた順）。開いたら足し、人が外すまで残す（最近のように 10 件で落とさない）。
    * 未設定のときは最近の一覧から始める
@@ -677,6 +683,8 @@ const chatgptPlan = new ChatGptPlan({
 });
 /** AI を使った量（設定 → 接続 に今日・7 日・今月を出す） */
 const aiUsage = new AiUsageLog(path.join(app.getPath('userData'), 'ai-usage'));
+/** 変更の AI の確認 1 件ごとの量（左上の「git の追跡」に出す） */
+const reviewMeter = new AiMeter();
 /** OS のプロキシ設定（PAC）に乗る fetch */
 const systemFetch = ((url: string | URL | Request, init?: RequestInit) => net.fetch(url instanceof URL ? url.href : url, init)) as typeof fetch;
 const providerDeps = {
@@ -686,7 +694,7 @@ const providerDeps = {
   fetch: systemFetch,
   // echo のサーバーの AI（#1397）。トークンは呼ぶたびに読む。こちらもプロキシを通す
   echo: { server: () => echoServerUrl(), token: () => auth.accessToken(), fetch: systemFetch },
-  onUsage: (connection: string, model: string, u: { input: number; output: number; cacheRead?: number; cacheWrite?: number }) => aiUsage.record(connection, model, u),
+  onUsage: (connection: string, model: string, u: { input: number; output: number; cacheRead?: number; cacheWrite?: number }) => { aiUsage.record(connection, model, u); reviewMeter.add(u); },
 };
 
 /** ChatGPT のログイン情報を取り消して消す（ほかの接続がまだ使っていれば残す） */
@@ -1045,11 +1053,11 @@ const remoteWatch = new RemoteWatch(
 );
 /** 追うブランチへ自動で追いつく（#1468）。git の守り（gitBusy）を持つ git の IPC の登録で作る */
 let autoCatchUp: AutoCatchUp | undefined;
-const commitWatch = new CommitWatch((root, sha, prev) => void observeReviewStep?.changes.detected(root, sha, prev));
+const commitWatch = new CommitWatch((root, sha, prev) => { if (tracked(root)) void observeReviewStep?.changes.detected(root, sha, prev); });
 let observeReviewStep: ReturnType<typeof registerReviewIpc> | undefined;
 /** 開いていないテスト先のコミットも拾って「変更」に行を足す（#1688）。アプリ（Electron・スマホ）のテスト先は「変更」が無いので見ない */
 const awayWatch = new AwayWatch({
-  targets: () => sessionTree().filter((x) => !x.appTarget && !readWouldPrompt(x.path)).map((x) => ({ root: x.path, baseUrl: new Project(x.path).readConfig().baseUrl })),
+  targets: () => sessionTree().filter((x) => x.track).map((x) => ({ root: x.path, baseUrl: new Project(x.path).readConfig().baseUrl })),
   isCurrent: (root) => root === projectPath,
   tips: catchUpTips,
   fetch: async (root) => ({ auth: (await fetchForCatchUp(root))?.failure?.kind === 'auth' }),
@@ -1061,6 +1069,52 @@ const awayWatch = new AwayWatch({
     if (root === projectPath) win?.webContents.send('change:changed');
   },
 });
+/** git の追跡が入か（テスト先ごと。既定は入）。切なら、取得・追いつき・変更の行・AI の確認を全部止める */
+const tracked = (dir: string): boolean => !(readSettings().trackOff ?? []).includes(sessionKeys(dir).key);
+const watchRemote = (dir: string): void => remoteWatch.watch(dir, tracked(dir));
+/** 席を外しているとみなす操作の無い時間（秒） */
+const ABSENT_SEC = 10 * 60;
+/** 席を外しているか（操作が無い・画面がロック）。「席を外している間も AI を使う」なら、いつも false */
+const absent = (): boolean => !readSettings().aiWhileAway && ['idle', 'locked'].includes(powerMonitor.getSystemIdleState(ABSENT_SEC));
+/** 席を外している間も AI を使うかを変える（左上の「git の追跡」・設定・CLI のどこから変えても、開いている画面を出し直す） */
+function setAiWhileAway(on: boolean): void {
+  writeSettings({ aiWhileAway: on });
+  win?.webContents.send('change:changed');
+}
+/** 席に戻ったら、待たせていた AI の確認を始める */
+function watchPresence(): void {
+  let was = absent();
+  setInterval(() => {
+    const now = absent();
+    if (was && !now && projectPath) void observeReviewStep?.changes.returned(projectPath);
+    was = now;
+  }, 15_000).unref();
+}
+/** 左上の「git の追跡」に出すもの */
+function gitTrackView(): GitTrackView {
+  const userData = app.getPath('userData');
+  return {
+    targets: sessionTree().filter((x) => x.track !== undefined).map((x) => ({
+      path: x.path, name: x.name, current: x.current, track: x.track!, ai: Object.values(readChangeAuto(userData, sessionKeys(x.path).key)).includes(true),
+      checks: observeReviewStep?.changes.checks(x.path) ?? [],
+    })),
+    away: readSettings().aiWhileAway === true,
+    today: Object.values(aiUsage.summary()).reduce((n, u) => n + u.today.input + u.today.output, 0),
+  };
+}
+/** 追跡・AI の確認を入・切する（kind = 取り込み・コミットの片方だけ。省けば両方）。AI の確認を入れたら追跡も入れる（追わなければ始まらない） */
+function setGitTrack(dir: string, set: { track?: boolean; ai?: boolean; kind?: ChangeAutoKind }): void {
+  const key = sessionKeys(dir).key;
+  if (typeof set.ai === 'boolean') writeChangeAuto(app.getPath('userData'), key, set.ai, set.kind);
+  const track = set.ai ? true : set.track;
+  if (typeof track === 'boolean' && track !== tracked(dir)) {
+    const rest = (readSettings().trackOff ?? []).filter((k) => k !== key);
+    writeSettings({ trackOff: track ? rest : [...rest, key] });
+    if (projectPath && sessionKeys(projectPath).key === key) watchRemote(projectPath);
+  }
+  win?.webContents.send('change:changed');
+  win?.webContents.send('sessions:icons');
+}
 /** まだ一覧で見ていない変更の数（テスト先ごと）。左の欄は何度も読み直すので、変わったときだけ数え直す */
 const newChanges = new Map<string, number>();
 function newChangesIn(dir: string): number {
@@ -1652,7 +1706,7 @@ function sessionTree() {
       const dir = current && projectPath ? projectPath : listed;
       const project = new Project(dir);
       const config = project.readConfig();
-      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(canAttachRepo(dir) ? { canAttachRepo: true } : {}), ...(newChangesIn(dir) > 0 ? { newChanges: newChangesIn(dir) } : {}), ...aiWorkIn(dir) });
+      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(canAttachRepo(dir) ? { canAttachRepo: true } : {}), ...(newChangesIn(dir) > 0 ? { newChanges: newChangesIn(dir) } : {}), ...(config.target.kind === 'web' && !readWouldPrompt(dir) && repoIdentitySync(dir) ? { track: tracked(dir) } : {}), ...aiWorkIn(dir) });
     } catch {
       // 読めないものは飛ばす
     }
@@ -2663,7 +2717,7 @@ function openProject(
   if (opts.recent !== false) pushRecent(dir);
   watchProject(dir);
   void commitWatch.watch(dir);
-  remoteWatch.watch(dir);
+  watchRemote(dir);
   buildMenu(); // 最近一覧と「閉じる」の有効状態を反映
   // 払い出してあった仕事を読み、前回途中だったものを再開する（相談中は答えを待ち続ける）
   jobs.open();
@@ -2833,7 +2887,7 @@ function resolveInitialProject(): void {
     projectPath = s.currentProject;
     watchProject(projectPath);
     void commitWatch.watch(projectPath);
-    remoteWatch.watch(projectPath);
+    watchRemote(projectPath);
   }
 }
 
@@ -4572,6 +4626,16 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     }
     return { ok: true, op: 'targets', targets: sessionTree() };
   }
+  if (req.op === 'git-track') {
+    if (req.track !== undefined || req.ai !== undefined) {
+      const dir = String(req.target ?? projectPath ?? '');
+      const hit = sessionTree().find((x) => x.track !== undefined && (x.path === dir || targetKey(x.path) === targetKey(dir) || x.name === dir));
+      if (!hit) return { ok: false, error: t('テスト先が一覧にありません: {dir}', { dir }) };
+      setGitTrack(hit.path, { track: req.track, ai: req.ai });
+    }
+    if (typeof req.away === 'boolean') setAiWhileAway(req.away);
+    return { ok: true, op: 'git-track', view: gitTrackView() };
+  }
   if (req.op === 'diagnostics') return { ok: true, op: 'diagnostics', bundle: diagnosticsBundle() };
   if (req.op === 'telemetry') {
     if (typeof req.crashReports === 'boolean') setCrashReports(req.crashReports);
@@ -4887,6 +4951,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
       return { ok: false, error: t('いま開いているテスト先と別のブランチです。echo はブランチを切り替えません。PR を出して --change <PR の URL> で確かめる') };
     }
     const ref = typeof req.ref === 'string' && req.ref ? req.ref : 'HEAD';
+    if (req.auto && !tracked(project.root)) return { ok: true, op: 'change', change: null, started: false, skipped: t('このテスト先の git の追跡が切なので、何もしません') };
     const r = await observeReviewStep.changes.start(ref, req.auto ? 'hook' : 'cli', { flow: true, auto: Boolean(req.auto), onlyIfNew: Boolean(req.auto), background: true, foreground: !req.auto });
     return { ok: true, op: 'change', change: view(r.change), started: r.started, ...(r.reason ? { skipped: r.reason } : {}) };
   }
@@ -5627,8 +5692,9 @@ function registerIpc(): void {
         if (projectPath) refreshNewChanges(projectPath);
       },
       // 本人の許可はアプリの保存領域に、テスト先の鍵（ブランチをまたいで同じ）で
-      auto: () => { const p = currentProject(); return p ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : { merge: false, commit: false }; },
-      setAuto: (on, kind) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); writeChangeAuto(app.getPath('userData'), sessionKeys(p.root).key, on, kind); },
+      auto: () => { const p = currentProject(); return p && tracked(p.root) ? readChangeAuto(app.getPath('userData'), sessionKeys(p.root).key) : { merge: false, commit: false }; },
+      setAuto: (on, kind) => { const p = currentProject(); if (!p) throw new Error(t('テスト先を開いていません')); setGitTrack(p.root, { ai: on, kind }); },
+      absent, meter: reviewMeter,
     },
     tabRun: (run, tabId) => {
       const p = currentProject(), id = tabId ?? browserHost.activeTabId;
@@ -5863,6 +5929,17 @@ function registerIpc(): void {
     writeSettings({ targetLooks: look ? { ...rest, [key]: look } : rest });
     win?.webContents.send('sessions:icons');
     return sessionTree();
+  });
+  // 左上の「git の追跡」
+  ipcMain.handle('git:track', () => gitTrackView());
+  ipcMain.handle('git:track:set', (_e, dir: string, set: { track?: boolean; ai?: boolean }) => {
+    const hit = sessionTree().find((x) => x.path === dir && x.track !== undefined);
+    if (hit) setGitTrack(hit.path, set ?? {});
+    return gitTrackView();
+  });
+  ipcMain.handle('git:track:away', (_e, on: boolean) => {
+    setAiWhileAway(on === true);
+    return gitTrackView();
   });
   ipcMain.handle('targets:icon:reload', () => reloadTargetIcon());
   ipcMain.handle('sessions:reorder', (_e, order: string[]) => {
@@ -7274,7 +7351,7 @@ function registerIpc(): void {
   // 追いつく: 早送りだけ。直前にもう一度確かめ、重なれば何もしない。実行中・組み立て中は入れ替えない
   ipcMain.handle('git:catchUp', () => withGit((d) => catchUp(d), rewrites));
   autoCatchUp = new AutoCatchUp({
-    state: async () => (projectPath ? catchUpState(projectPath, { fetch: remoteWatch.current.last }) : null),
+    state: async () => (projectPath && tracked(projectPath) ? catchUpState(projectPath, { fetch: remoteWatch.current.last }) : null),
     busy: () => fileSwapRefusal(appBusyOf({ running: controller.busy, building: jobs.busy })) ?? (gitBusy ? 'git' : null),
     catchUp: () =>
       withGit((d) => catchUp(d, { beforeSwap: () => fileSwapRefusal(appBusyOf({ running: controller.busy, building: jobs.busy })) }), rewrites),
@@ -9062,6 +9139,7 @@ void app.whenReady().then(() => {
       scheduler.tick();
       if (projectPath) void observeReviewStep?.changes.opened(projectPath);
       awayWatch.start();
+      watchPresence();
     }, 1500),
   );
   app.on('activate', () => {

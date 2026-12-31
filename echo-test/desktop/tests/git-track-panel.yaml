@@ -1,0 +1,104 @@
+id: git-track-panel
+title: 左上の「git の追跡」で、テスト先の追跡と AI の確認を入・切できる
+purpose: 放置中に AI を使い続けないよう、テスト先ごとの追跡・AI の確認の入・切と最近の調査を 1 か所で見て変えられることを確かめる
+features:
+  - 変更
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 左上の git の追跡を開く
+        role: button
+        name: git の追跡
+  - id: opened
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 追跡は初めから入
+          selector: .gt-panel input[aria-label="fixture-targetを追跡する"]:checked
+        - action: expectVisible
+          describe: 席を外している間は AI を使わないのが初めの設定
+          selector: .gt-foot input:not(:checked)
+        - action: expectVisible
+          describe: 済んだ調査が並んでいる
+          selector: .gt-panel .gt-check:has-text("最初")
+      causedBy: open
+  - id: off
+    after:
+      - opened
+    steps:
+      - action: click
+        describe: 追跡を切る
+        role: checkbox
+        name: fixture-targetを追跡する
+  - id: turned-off
+    after:
+      - off
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 左上の数が 0 になる
+          selector: .gt-count:text-is("0/1")
+        - action: expectVisible
+          describe: AI の確認も選べなくなる
+          selector: .gt-panel input[aria-label="fixture-targetを AI に確かめさせる"]:disabled
+      causedBy: off
+  - id: ai
+    after:
+      - turned-off
+    steps:
+      - action: click
+        describe: 追跡を入れ直す
+        role: checkbox
+        name: fixture-targetを追跡する
+      - action: click
+        describe: AI の確認を入れる
+        role: checkbox
+        name: fixture-targetを AI に確かめさせる
+  - id: ai-on
+    after:
+      - ai
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: AI の確認が入になる
+          selector: .gt-panel input[aria-label="fixture-targetを AI に確かめさせる"]:checked
+      causedBy: ai
+  - id: check
+    after:
+      - ai-on
+    steps:
+      - action: click
+        describe: 最近の調査を押す
+        selector: .gt-panel .gt-check:has-text("最初")
+  - id: shown
+    after:
+      - check
+    check:
+      confirms: 変更
+      steps:
+        - action: expectHidden
+          describe: 一覧が閉じる
+          selector: .gt-panel
+        - action: expectVisible
+          describe: その変更の画面が開く
+          selector: .chs-back
+      causedBy: check

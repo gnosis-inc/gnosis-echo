@@ -161,6 +161,8 @@ export type SessionTreeTarget = {
   waiting?: boolean;
   /** 開いていない間に見つけた、まだ「変更」の一覧で見ていない変更の数（#1688）。無ければ出さない */
   newChanges?: number;
+  /** git の変更を追いかけているか（左上の「git の追跡」）。git でない・アプリのテスト先には無い */
+  track?: boolean;
 };
 
 /** renderer から main への、質問カードのボタンの答え。文で答えるときは普通の発言（chat:send）で送り、main が開いている質問の答えにする */
