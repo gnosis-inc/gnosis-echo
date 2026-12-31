@@ -31,7 +31,7 @@ nodes:
         describe: テスト先のトップの URL を入れる
         role: textbox
         name: URL
-        value: http://127.0.0.1:4390/
+        value: http://127.0.0.1:4390/?icon-reload
       - action: press
         describe: 開く
         role: textbox
@@ -39,7 +39,7 @@ nodes:
         key: Enter
       - action: expectVisible
         describe: テスト先のページが開いた
-        page: 127.0.0.1:4390
+        page: 127.0.0.1:4390/?icon-reload
         role: heading
         name: 試験のサイト
   - id: open
