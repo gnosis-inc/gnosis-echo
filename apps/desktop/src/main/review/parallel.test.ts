@@ -161,7 +161,10 @@ const BASE = 100;
 /** develop に取り込んだ MR（n 番目のコミット。1 つ前が親） */
 const merged = (n: number): ReviewPr => ({ url: changeUrl(sha(n)), repo: '', number: 0, title: `MR ${n}`, head: sha(n), base: sha(n - 1), ancestor: sha(n - 1), merged: false, state: 'open', change: { branch: 'develop', ref: `!${n}` }, files: [{ path: `src/${n}.ts`, status: 'modified' }] });
 
-function world(root: string) {
+/** 続ける順は頼まれた時刻の順。同じ 1 ミリ秒に頼むと順番が決まらないので、時刻が進んでから次を頼む */
+const nextMs = async () => { const now = Date.now(); while (Date.now() <= now) await tick(1); };
+
+function world(t: TestContext, root: string) {
   const runs = new Map<string, ReviewRun>(), running = new Set<string>();
   const calls = { start: [] as string[], resume: [] as string[], stopped: [] as string[] };
   const state = { epoch: 1, auto: true, absent: false, most: 0, root };
@@ -195,6 +198,8 @@ function world(root: string) {
     return new ChangeFlow(deps);
   };
   let flow = make();
+  // 途中で落ちても、順番を待っているものを終わらせる（残ると見張りのタイマーでこのファイルが終わらず、CI が時間切れになって理由も出ない）
+  t.after(() => { state.epoch++; });
   return {
     calls, state, runs, running, get flow() { return flow; },
     /** 動いている確認を 1 つ終わらせる */
@@ -205,8 +210,8 @@ function world(root: string) {
 }
 
 test('次々に来る 10 件: 止まらずに 3 件ずつ並び、溜まった分はまとめて確かめ、どの行からも結果を開ける', async (t) => {
-  const root = temp(t), w = world(root);
-  for (let i = 1; i <= 10; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  const root = temp(t), w = world(t, root);
+  for (let i = 1; i <= 10; i++) { await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false }); await nextMs(); }
   await until(() => w.running.size === 3, '3 件が動く');
   assert.equal(w.flow.list().filter((c) => c.state === 'queued').length, 7);
   for (let i = 0; i < 20 && (w.running.size || w.flow.list().some((c) => c.state === 'queued' || c.state === 'planning')); i++) {
@@ -228,8 +233,8 @@ test('次々に来る 10 件: 止まらずに 3 件ずつ並び、溜まった�
 });
 
 test('開き直し: 順番待ちは最初から、途中の確認は残りから続ける。人が止めた分は続けない', async (t) => {
-  const root = temp(t), w = world(root);
-  for (let i = 1; i <= 5; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  const root = temp(t), w = world(t, root);
+  for (let i = 1; i <= 5; i++) { await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false }); await nextMs(); }
   await until(() => w.running.size === 3, '3 件が動く');
   const last = listChanges(root).find((c) => c.head === sha(BASE + 5))!;
   w.flow.stop(last.id);
@@ -247,8 +252,8 @@ test('開き直し: 順番待ちは最初から、途中の確認は残りから
 });
 
 test('開き直し: まとめて確かめていた分は 1 回だけ続ける。自動で確かめる設定を切にしたら、自動で始まった分は続けない', async (t) => {
-  const root = temp(t), w = world(root);
-  for (let i = 1; i <= 6; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  const root = temp(t), w = world(t, root);
+  for (let i = 1; i <= 6; i++) { await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false }); await nextMs(); }
   await until(() => w.running.size === 3, '3 件が動く');
   for (let i = 0; i < 3; i++) { w.finish(); await tick(20); }
   assert.equal(w.running.size, 1, 'まとめた 1 回');
@@ -263,8 +268,8 @@ test('開き直し: まとめて確かめていた分は 1 回だけ続ける。
 });
 
 test('テスト先を替えたときは失敗と書かず、戻ったら続ける', async (t) => {
-  const root = temp(t), other = temp(t), w = world(root);
-  for (let i = 1; i <= 4; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  const root = temp(t), other = temp(t), w = world(t, root);
+  for (let i = 1; i <= 4; i++) { await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false }); await nextMs(); }
   await until(() => w.running.size === 3, '3 件が動く');
   w.state.root = other; w.state.epoch++;
   await tick(20);
@@ -280,8 +285,8 @@ test('テスト先を替えたときは失敗と書かず、戻ったら続け�
 });
 
 test('席を外した: 動いている 3 件は最後まで流し、待っている分は始めない。戻ったら動いている確認を待たずに続ける', async (t) => {
-  const root = temp(t), w = world(root);
-  for (let i = 1; i <= 5; i++) await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false });
+  const root = temp(t), w = world(t, root);
+  for (let i = 1; i <= 5; i++) { await w.flow.start(sha(BASE + i), 'watch', { flow: true, onlyIfNew: true, background: true, foreground: false }); await nextMs(); }
   await until(() => w.running.size === 3, '3 件が動く');
   w.state.absent = true;
   w.finish(); w.finish();
@@ -295,8 +300,8 @@ test('席を外した: 動いている 3 件は最後まで流し、待ってい
 });
 
 test('前の版: 置き換わった変更は結果か理由つきで開け、一覧の本体には混ざらない', async (t) => {
-  const root = temp(t), w = world(root);
-  for (let i = 1; i <= 3; i++) await w.flow.start(sha(BASE + i), 'ui', { flow: false, keepOthers: true });
+  const root = temp(t), w = world(t, root);
+  for (let i = 1; i <= 3; i++) { await w.flow.start(sha(BASE + i), 'ui', { flow: false, keepOthers: true }); await nextMs(); }
   const [c, b, a] = listChanges(root);
   const at = new Date().toISOString();
   saveChange(root, { ...a!, superseded: { head: b!.head, at } });
