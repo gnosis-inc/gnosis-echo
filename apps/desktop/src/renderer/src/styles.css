@@ -5832,7 +5832,15 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
 .targets-state { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .targets-work { overflow: hidden; text-overflow: ellipsis; }
 .targets-btns { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.targets-mini { min-width: 26px; padding: 0 6px; }
+/* 並べ替え: 行ごと掴める。左端の持ち手は掴めることの印で、キーボードの ↑/↓ もここ */
+.targets-row[draggable="true"] { position: relative; cursor: grab; }
+.targets-row.dragging { opacity: 0.45; }
+.targets-row.drop-before::before, .targets-row.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; }
+.targets-row.drop-before::before { top: -1px; }
+.targets-row.drop-after::after { bottom: -1px; }
+button.targets-grip { flex: none; width: 20px; height: 28px; min-height: 0; margin: 0 -4px; padding: 0; border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: grab; }
+button.targets-grip:hover { background: none; color: var(--fg); }
+.targets-grip svg { fill: currentColor; }
 .bside-commons { padding: 6px 0 4px; border-top: 1px solid var(--line); }
 /* ほかのテスト先のブラウザ（閉じずに動いている。全部のタブを 1 列に #1346）: テスト先の名前の下にまとめる */
 .bside-list {

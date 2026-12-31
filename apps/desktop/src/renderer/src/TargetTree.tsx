@@ -34,7 +34,8 @@ export function ElsewhereWork(p: { tree: SessionTreeTarget[]; onOpen: () => void
 
 /**
  * 共通の画面「テスト先」（設定 ▸ アプリ ▸ テスト先）: 全部のテスト先を 1 つの表で見て、開く（タブを前に出す）・並べ替える・設定・外す・足す。
- * 行の操作は全部画面のボタン（右クリックだけ今までのテスト先のメニュー。ブランチの切り替えは左の欄のテスト先名の横の ⋯）。
+ * 並べ替えは行を掴んでドラッグ。キーボードでは行の左端の持ち手で ↑/↓。
+ * ほかの行の操作は全部画面のボタン（右クリックだけ今までのテスト先のメニュー。ブランチの切り替えは左の欄のテスト先名の横の ⋯）。
  * テスト先は左端に常に並べず（#1265）、ふだんは左の欄の一番上のアイコンから選ぶ。ここは管理するときだけ開く
  */
 export function TargetsPanel(p: {
@@ -49,11 +50,16 @@ export function TargetsPanel(p: {
   /** 並べ替えた後の並び（path の列）。左の欄のアイコン・まとまりもこの順 */
   onReorder: (order: string[]) => void;
 }) {
-  const move = (i: number, by: -1 | 1) => {
-    const order = p.tree.map((x) => x.path);
-    const [x] = order.splice(i, 1);
-    order.splice(i + by, 0, x!);
-    p.onReorder(order);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ path: string; after: boolean } | null>(null);
+  const movable = p.tree.length > 1;
+  const end = () => {
+    setDragging(null);
+    setDropAt(null);
+  };
+  const afterOf = (e: React.DragEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2;
   };
   return (
     <section>
@@ -64,12 +70,57 @@ export function TargetsPanel(p: {
         {p.tree.map((target, i) => (
           <li
             key={target.path}
-            className="targets-row"
+            className={`targets-row ${dragging === target.path ? 'dragging' : ''} ${dropAt?.path === target.path && dragging !== target.path ? (dropAt.after ? 'drop-after' : 'drop-before') : ''}`}
+            draggable={movable}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('application/x-gnosis-echo-target', target.path);
+              setDragging(target.path);
+            }}
+            onDragOver={(e) => {
+              if (!dragging) return;
+              // 掴んでいる行に戻ったら、前に出した落とす先の線を消す（離しても動かない）
+              if (dragging === target.path) {
+                if (dropAt) setDropAt(null);
+                return;
+              }
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              const after = afterOf(e);
+              if (dropAt?.path !== target.path || dropAt.after !== after) setDropAt({ path: target.path, after });
+            }}
+            onDrop={(e) => {
+              if (!dragging || dragging === target.path) return;
+              e.preventDefault();
+              p.onReorder(moveTarget(p.tree.map((x) => x.path), dragging, target.path, afterOf(e)));
+              end();
+            }}
+            onDragEnd={end}
             onContextMenu={(e) => {
               e.preventDefault();
               p.onTargetMenu(target.path, { x: e.clientX, y: e.clientY });
             }}
           >
+            {movable && (
+              <button
+                type="button"
+                className="targets-grip"
+                title={t('ドラッグか ↑↓ キーで並べ替え')}
+                aria-label={t('{name}を並べ替える（↑↓ キー）', { name: target.name })}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                  e.preventDefault();
+                  const to = p.tree[e.key === 'ArrowUp' ? i - 1 : i + 1];
+                  if (to) p.onReorder(moveTarget(p.tree.map((x) => x.path), target.path, to.path, e.key === 'ArrowDown'));
+                }}
+              >
+                <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true">
+                  <circle cx="2.5" cy="3" r="1.3" /><circle cx="7.5" cy="3" r="1.3" />
+                  <circle cx="2.5" cy="8" r="1.3" /><circle cx="7.5" cy="8" r="1.3" />
+                  <circle cx="2.5" cy="13" r="1.3" /><circle cx="7.5" cy="13" r="1.3" />
+                </svg>
+              </button>
+            )}
             <span className="targets-icon" aria-hidden>
               <TargetIcon target={target} />
             </span>
@@ -84,8 +135,6 @@ export function TargetsPanel(p: {
               <button type="button" onClick={() => p.onOpen(target.path)} aria-label={t('{name}を開く', { name: target.name })}>
                 {t('開く')}
               </button>
-              <button type="button" className="targets-mini" disabled={i === 0} title={t('上へ')} aria-label={t('{name}を上へ', { name: target.name })} onClick={() => move(i, -1)}>↑</button>
-              <button type="button" className="targets-mini" disabled={i === p.tree.length - 1} title={t('下へ')} aria-label={t('{name}を下へ', { name: target.name })} onClick={() => move(i, 1)}>↓</button>
               <button type="button" onClick={() => p.onRemove(target.path)} aria-label={t('{name}を一覧から外す', { name: target.name })}>
                 {t('外す')}
               </button>

@@ -1,0 +1,114 @@
+id: targets-reorder
+title: 設定のテスト先の一覧を、行を掴むか矢印キーで並べ替えられる
+purpose: 上下のボタンを何度も押さずに、テスト先を掴んで好きな位置へ動かせることを確かめる。並びは左上のアイコンにもそのまま出る
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+      - action: click
+        describe: テスト先を足す
+        role: button
+        name: ＋ テスト先を足す
+      - action: click
+        describe: 2件目を作る
+        role: button
+        name: 始める
+        exact: true
+  - id: list
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: テスト先の一覧を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: テスト先の一覧
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: listed
+    after:
+      - list
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先が一覧の先頭にある
+          selector: .targets-list > li:first-child .targets-name[title="fixture-target"]
+        - action: expectHidden
+          describe: 上へ動かすボタンは無い
+          role: button
+          name: fixture-targetを上へ
+      causedBy: list
+  - id: drag
+    after:
+      - listed
+    steps:
+      - action: drag
+        describe: 足したテスト先の行を掴んで、元のテスト先の行の上へ運ぶ
+        selector: .targets-list > li:nth-child(2) .targets-name
+        to:
+          selector: .targets-list > li:first-child .targets-icon
+        edge: top
+  - id: dragged
+    after:
+      - drag
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 足したテスト先が一覧の先頭に来た
+          selector: .targets-list > li:first-child .targets-name[title="127.0.0.1"]
+        - action: expectVisible
+          describe: 左上のアイコンも同じ並びになった
+          selector: .bside-favs > li:first-child .bside-fav[aria-label="127.0.0.1に切り替える"]
+      causedBy: drag
+  - id: key
+    after:
+      - dragged
+    steps:
+      - action: press
+        describe: 元のテスト先の持ち手で ↑ を押す
+        role: button
+        name: fixture-targetを並べ替える（↑↓ キー）
+        key: ArrowUp
+  - id: keyed
+    after:
+      - key
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 元のテスト先が先頭に戻った
+          selector: .targets-list > li:first-child .targets-name[title="fixture-target"]
+      causedBy: key
