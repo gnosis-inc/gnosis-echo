@@ -6,7 +6,6 @@ import path from 'node:path';
 import { AiError } from './ai-provider.ts';
 import {
   CHATGPT_API,
-  CHATGPT_ISSUER,
   DEAD_REFRESH,
   DYNAMIC_CLIENT,
   PLAN_JWKS,
@@ -15,13 +14,14 @@ import {
   PLAN_TOKEN,
   authorizeUrl,
   modelsFrom,
-  planForm,
-  planScopesOf,
   type PlanCredential,
   type PlanModel,
   type SignInResult,
 } from './chatgpt-plan-protocol.ts';
+import { EXPIRY_SKEW_MS, MissingKeyError, PlanSignInError, RejectedError, checkIdClaims, firstCredential, nextCredential, planPost, type IdTokenExpect, type PlanFetch } from './chatgpt-plan-token.ts';
 import { t } from './i18n.ts';
+
+export { PlanSignInError };
 
 /**
  * ChatGPT のプラン（Plus / Pro）で AI を使う（Sign in with ChatGPT の「オープンソースのクライアント」向けの流れ）。
@@ -39,9 +39,6 @@ const CALLBACK_PATH = '/auth/callback';
 /** 公式の例と同じ受信口。使われていれば空いている口にする（変えてよいのはポートだけ） */
 const PREFERRED_PORT = 1455;
 const PENDING_MS = 10 * 60 * 1000;
-const EXPIRY_SKEW_MS = 60 * 1000;
-
-type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown>; text: () => Promise<string> }>;
 
 export type PlanDeps = {
   /** userData/chatgpt-plan（資格情報 1 つにつき 1 ファイルと、この PC の host id） */
@@ -49,17 +46,9 @@ export type PlanDeps = {
   encrypt: (plain: string) => Buffer | null;
   decrypt: (data: Buffer) => string | null;
   openExternal: (url: string) => Promise<void>;
-  fetch: Fetch;
+  fetch: PlanFetch;
   now?: () => number;
 };
-
-/** ログインし直しが要る（取り消された・リフレッシュが切れた・プランの利用が許可されていない） */
-export class PlanSignInError extends AiError {
-  constructor(message: string) {
-    super(message, false);
-    this.name = 'PlanSignInError';
-  }
-}
 
 export function pkcePair(): { verifier: string; challenge: string } {
   const verifier = crypto.randomBytes(32).toString('base64url');
@@ -72,7 +61,7 @@ type Jwk = crypto.JsonWebKey & { kid?: string };
  * ID トークンを確かめて中身を返す（署名・発行元・宛先・期限・nonce）。
  * 署名は OpenAI が公開している鍵（JWKS）で確かめる。
  */
-export function verifyIdToken(token: string, keys: Jwk[], expect: { clientId: string; nonce?: string; now: number }): { sub: string; email?: string } {
+export function verifyIdToken(token: string, keys: Jwk[], expect: IdTokenExpect): { sub: string; email?: string } {
   const [h, p, s] = token.split('.');
   if (!h || !p || !s) throw new Error(t('ChatGPT の ID トークンが読めません'));
   const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8')) as { alg?: string; kid?: string };
@@ -89,14 +78,7 @@ export function verifyIdToken(token: string, keys: Jwk[], expect: { clientId: st
     Buffer.from(s, 'base64url'),
   );
   if (!ok) throw new Error(t('ChatGPT の ID トークンの署名が合いません'));
-  const c = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as Record<string, unknown>;
-  const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
-  if (c.iss !== CHATGPT_ISSUER) throw new Error(t('ChatGPT の ID トークンの発行元が違います'));
-  if (!aud.includes(expect.clientId)) throw new Error(t('ChatGPT の ID トークンの宛先が違います'));
-  if (typeof c.exp !== 'number' || c.exp * 1000 < expect.now - EXPIRY_SKEW_MS) throw new Error(t('ChatGPT の ID トークンが期限切れです'));
-  if (expect.nonce !== undefined && c.nonce !== expect.nonce) throw new Error(t('ChatGPT の ID トークンが今回のログインのものではありません'));
-  if (typeof c.sub !== 'string' || !c.sub) throw new Error(t('ChatGPT の ID トークンにアカウントがありません'));
-  return { sub: c.sub, ...(typeof c.email === 'string' && c.email ? { email: c.email } : {}) };
+  return checkIdClaims(JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as Record<string, unknown>, expect);
 }
 
 export class ChatGptPlan {
@@ -174,27 +156,18 @@ export class ChatGptPlan {
       if (prev && cb.clientId && cb.clientId !== prev.clientId) throw new Error(t('ChatGPT のログインの戻りが、この接続の登録と違います'));
       const clientId = prev?.clientId ?? cb.clientId;
       if (!clientId || clientId === DYNAMIC_CLIENT) throw new Error(t('ChatGPT への echo の登録が終わっていません。もう一度ログインしてください'));
-      const body = (await this.post(PLAN_TOKEN, {
+      const body = await planPost(this.deps.fetch, PLAN_TOKEN, {
         grant_type: 'authorization_code',
         client_id: clientId,
         code: cb.code,
         code_verifier: verifier,
         redirect_uri: redirectUri,
         resource: CHATGPT_API,
-      })) as Record<string, unknown>;
+      });
       if (typeof body.id_token !== 'string' || typeof body.access_token !== 'string') throw new Error(t('ChatGPT のログインの応答にトークンがありません'));
       const who = await this.verify(body.id_token, { clientId, nonce, now: this.now() });
       if (prev && prev.subject !== who.sub) throw new Error(t('この接続とは別の ChatGPT アカウントでログインしました。同じアカウントでログインしてください'));
-      const cred: PlanCredential = {
-        subject: who.sub,
-        email: who.email ?? prev?.email,
-        clientId,
-        scopes: planScopesOf(body.scope),
-        idToken: body.id_token,
-        accessToken: body.access_token,
-        refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
-        expiresAt: this.now() + (typeof body.expires_in === 'number' ? body.expires_in : 3600) * 1000,
-      };
+      const cred = firstCredential(body, { ...who, email: who.email ?? prev?.email }, clientId, this.now());
       const id = opts.id ?? crypto.randomUUID();
       this.save(id, cred);
       return { credentialId: id, email: cred.email, planAllowed: cred.scopes.includes(PLAN_SCOPE) };
@@ -233,7 +206,7 @@ export class ChatGptPlan {
     if (!c.refreshToken) throw new PlanSignInError(again);
     let body: Record<string, unknown>;
     try {
-      body = (await this.post(PLAN_TOKEN, { grant_type: 'refresh_token', client_id: c.clientId, refresh_token: c.refreshToken, resource: CHATGPT_API })) as Record<string, unknown>;
+      body = await planPost(this.deps.fetch, PLAN_TOKEN, { grant_type: 'refresh_token', client_id: c.clientId, refresh_token: c.refreshToken, resource: CHATGPT_API });
     } catch (e) {
       // 断られた（取り消し・期限切れ）ならトークンを捨ててログインし直し。通信できないだけなら保存はそのまま
       if (e instanceof RejectedError && DEAD_REFRESH.test(e.code)) {
@@ -243,16 +216,7 @@ export class ChatGptPlan {
       throw e instanceof RejectedError ? new AiError(e.message, false) : new AiError(t('ChatGPT のログインを更新できませんでした（{error}）', { error: (e as Error).message }), true);
     }
     if (typeof body.access_token !== 'string') throw new AiError(t('ChatGPT のログインの応答にトークンがありません'), false);
-    // アクセストークン・期限・スコープ・入れ替わったリフレッシュトークンは一緒に置き換える
-    const next: PlanCredential = {
-      ...c,
-      accessToken: body.access_token,
-      refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : c.refreshToken,
-      idToken: typeof body.id_token === 'string' ? body.id_token : c.idToken,
-      scopes: typeof body.scope === 'string' ? planScopesOf(body.scope) : c.scopes,
-      expiresAt: this.now() + (typeof body.expires_in === 'number' ? body.expires_in : 3600) * 1000,
-    };
-    this.save(id, next);
+    this.save(id, nextCredential(c, body, this.now()));
     return body.access_token;
   }
 
@@ -271,7 +235,7 @@ export class ChatGptPlan {
     fs.rmSync(this.file(id), { force: true });
     if (!c?.refreshToken) return;
     try {
-      await this.post(PLAN_REVOKE, { token: c.refreshToken, token_type_hint: 'refresh_token', client_id: c.clientId });
+      await planPost(this.deps.fetch, PLAN_REVOKE, { token: c.refreshToken, token_type_hint: 'refresh_token', client_id: c.clientId });
     } catch {
       // 取り消せなくても手元からは消えている（ChatGPT の設定からも切れる）
     }
@@ -338,30 +302,6 @@ export class ChatGptPlan {
     return Array.isArray(keys) ? (keys as Jwk[]) : [];
   }
 
-  private async post(url: string, body: Record<string, string>): Promise<unknown> {
-    const res = await this.deps.fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: planForm(body),
-    });
-    if (res.ok) {
-      const text = await res.text();
-      return text ? (JSON.parse(text) as unknown) : {};
-    }
-    const text = await res.text().catch(() => '');
-    let code = '';
-    let reason = text.slice(0, 200);
-    try {
-      const j = JSON.parse(text) as { error?: string | { code?: string; message?: string }; error_description?: string };
-      code = typeof j.error === 'string' ? j.error : (j.error?.code ?? '');
-      reason = j.error_description ?? (typeof j.error === 'string' ? j.error : j.error?.message) ?? reason;
-    } catch {
-      // JSON でなければそのまま
-    }
-    if (res.status >= 400 && res.status < 500) throw new RejectedError(t('ChatGPT のログインが断られました（{detail}）', { detail: `${res.status}${reason ? `: ${reason}` : ''}` }), code);
-    throw new Error(t('ChatGPT のログインの窓口につながりませんでした（{status}）', { status: res.status }));
-  }
-
   // ---- 保存（OS のキーチェーンで暗号化） ----
 
   private file(id: string): string {
@@ -393,17 +333,6 @@ export class ChatGptPlan {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.tmp`, JSON.stringify({ data: data.toString('base64') }), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(`${file}.tmp`, file);
-  }
-}
-
-/** ID トークンの kid が手元の公開鍵に無い（鍵が入れ替わったかもしれない） */
-class MissingKeyError extends Error {}
-
-class RejectedError extends Error {
-  readonly code: string;
-  constructor(message: string, code: string) {
-    super(message);
-    this.code = code;
   }
 }
 

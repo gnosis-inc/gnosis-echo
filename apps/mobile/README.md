@@ -1,6 +1,6 @@
 # echo 認証アプリ（ベータ版）
 
-> **ベータ版です。使える機能はまだ少なく、今できるのは二段階認証のコードを作ることと、PC の echo とつなぐことです。** App Store・Google Play ではまだ配っていません。画面や保存の形は、予告なく変わることがあります。
+> **ベータ版です。使える機能はまだ少なく、今できるのは二段階認証のコードを作ること、PC の echo とつなぐこと、ChatGPT のプランにログインすることです。** App Store・Google Play ではまだ配っていません。画面や保存の形は、予告なく変わることがあります。
 
 ## iOS・Android のアプリ
 
@@ -24,6 +24,19 @@ iOS は Xcode とシミュレーターの実行環境（`xcodebuild -downloadPla
 ### サインイン
 
 アプリでは、最初に echo のアカウントでサインインします（PC の echo と同じ発行元・同じクライアント・同じ戻り先 `gnosis-echo://auth/callback`。OAuth の PKCE）。iOS は OS のサインイン用の画面（`ios/App/App/EchoAuth.swift` の ASWebAuthenticationSession）、Android は Custom Tabs で開きます。この端末に残すのは名前・メールなど表示に使うものだけで、トークンはまだ使う機能が無いので保存しません。`test/native.mjs` は、サインインの画面が出ること・ブラウザが開くこと・合わない戻りを断ることまで確かめ、本物のサインインは人が行います。ブラウザで使う版は戻り先を受け取れないので、サインインを求めず合言葉で開きます。
+
+### AI をつなぐ
+
+「AI をつなぐ」の ChatGPT を押すと、ChatGPT の Plus・Pro のプランで AI を使えるようにログインします。ログインの流れ・ID トークンの確かめ・鍵の更新は PC の echo と同じ部品（`packages/ai` の `chatgpt-plan-web.ts` と `chatgpt-plan-token.ts`）で、`chatgpt.mjs` が端末との間をつなぎます。今はログインまでで、AI に頼む画面はまだありません。
+
+- OpenAI が認める戻り先は端末自身（`http://127.0.0.1:<番号>/auth/callback`）だけなので、ログインの間だけ受け取り口を開けます（`EchoLoopback`）。端末の中からだけ届き、始めたログインと合わない戻りは断り、1 度受けたら終わりです。
+- 鍵は端末の鍵で暗号化して OS 側に置き（`echo.ai.v1`）、確かめるページには渡しません。「ChatGPT を切る」で OpenAI にも取り消しを送って消します。
+
+```sh
+(cd apps/mobile && node verify-ai.mjs)       # PC の Chromium・WebKit で、偽の OpenAI と
+node apps/mobile/test/native.mjs ios ai       # シミュレーターで、本物の受け取り口と
+node apps/mobile/test/native.mjs android ai   # エミュレーターで
+```
 
 ### ページを操作する部品
 

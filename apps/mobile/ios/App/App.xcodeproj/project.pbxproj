@@ -21,6 +21,7 @@
 		E0C401A12F00000100000003 /* EchoKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000004 /* EchoKeys.swift */; };
 		E0C401A12F00000100000005 /* EchoApprove.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000006 /* EchoApprove.swift */; };
 		E0C401A12F00000100000007 /* EchoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000008 /* EchoPage.swift */; };
+		E0C401A12F00000100000009 /* EchoLoopback.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F0000010000000A /* EchoLoopback.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +40,7 @@
 		E0C401A12F00000100000004 /* EchoKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoKeys.swift; sourceTree = "<group>"; };
 		E0C401A12F00000100000006 /* EchoApprove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoApprove.swift; sourceTree = "<group>"; };
 		E0C401A12F00000100000008 /* EchoPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoPage.swift; sourceTree = "<group>"; };
+		E0C401A12F0000010000000A /* EchoLoopback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoLoopback.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +83,7 @@
 				E0C401A12F00000100000004 /* EchoKeys.swift */,
 				E0C401A12F00000100000006 /* EchoApprove.swift */,
 				E0C401A12F00000100000008 /* EchoPage.swift */,
+				E0C401A12F0000010000000A /* EchoLoopback.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
@@ -178,6 +181,7 @@
 				E0C401A12F00000100000003 /* EchoKeys.swift in Sources */,
 				E0C401A12F00000100000005 /* EchoApprove.swift in Sources */,
 				E0C401A12F00000100000007 /* EchoPage.swift in Sources */,
+				E0C401A12F00000100000009 /* EchoLoopback.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

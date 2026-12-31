@@ -7,8 +7,9 @@ import { load } from './store.mjs';
 import { scan, stop as stopScan } from './scan.mjs';
 import { approvalCard, changeCard, failedCard } from './work.mjs';
 import { canApprove, offerKey } from './approve.mjs';
+import { AI_KEYS, Cancelled, canPlan, openPlan } from './chatgpt.mjs';
 
-await load(['echo.auth.v1', 'echo.account.v1']);
+await load(['echo.auth.v1', 'echo.account.v1', ...AI_KEYS]);
 
 const el = id => document.getElementById(id);
 // iOS・Android のアプリ（Capacitor）の中か。画面のファイルはアプリに入っているので service worker は要らない（#1439）
@@ -18,10 +19,11 @@ let vault, generation = 0, timer, pcTimer;
 let updates = [];
 function show(id) {
   say('');
-  for (const view of ['signin', 'unlock', 'home', 'register', 'connect']) el(view).hidden = id !== view;
+  for (const view of ['signin', 'unlock', 'home', 'ai', 'register', 'connect']) el(view).hidden = id !== view;
   // アプリで端末の鍵を使うときは、ロックしても合言葉なしで開き直すだけなので出さない
   el('lock').hidden = id === 'unlock' || id === 'signin' || (deviceAvailable() && hasDevice());
   el('signout').hidden = !native;
+  el('ai-open').hidden = !canPlan();
   el('who').textContent = account()?.name || account()?.email || '';
   el('register').reset();
   el('connect').reset();
@@ -266,6 +268,49 @@ function lock() {
   el('enter').classList.toggle('primary', !hasBio());
 }
 el('lock').onclick = lock;
+/** ログインはできたが、プランで呼べなかった */
+let aiFailed = false;
+/** 端末の鍵で開き直したときに戻る画面。ログインに 1 分以上かかってロックしても、AI の画面に戻る */
+let screen = 'home';
+/** ChatGPT の行を今の状態に描く。wait: ログインの画面が開いている */
+async function drawAi(wait = '') {
+  const a = (await openPlan()).account();
+  const ready = !!a?.signedIn && a.planAllowed && !aiFailed;
+  el('chatgpt-state').textContent = wait || (!a ? 'Plus・Pro のプラン' : !a.planAllowed ? 'プランの利用が許可されていません' : !a.signedIn ? 'ログインが切れました' : aiFailed ? 'まだ使えません' : a.email || 'つながっています');
+  el('chatgpt').disabled = !!wait;
+  el('chatgpt').classList.toggle('on', !wait && ready);
+  el('chatgpt-off').hidden = !!wait || !a;
+}
+el('ai-open').onclick = async () => { show(screen = 'ai'); await drawAi(); };
+el('ai-back').onclick = () => show(screen = 'home');
+el('chatgpt').onclick = async () => {
+  const plan = await openPlan();
+  const before = plan.account();
+  const signedIn = before?.signedIn && before.planAllowed;
+  if (signedIn && !aiFailed) return;
+  say('');
+  try {
+    if (!signedIn) {
+      await drawAi('ログインを待っています');
+      await plan.signIn({ consent: before?.planAllowed === false });
+    }
+    // つながったかは、使えるモデルを読めるかで確かめる
+    if (plan.account().planAllowed) {
+      aiFailed = true;
+      await drawAi('確かめています');
+      if (!(await plan.models()).length) throw Error('このアカウントのプランで使える AI がありません。');
+      aiFailed = false;
+    }
+  } catch (e) { if (!(e instanceof Cancelled)) say(e?.message || 'ChatGPT につなげませんでした。'); }
+  await drawAi();
+};
+el('chatgpt-off').onclick = async () => {
+  el('chatgpt-off').disabled = true;
+  try { await (await openPlan()).remove(); aiFailed = false; }
+  catch { say('切れませんでした。もう一度押してください。'); }
+  finally { el('chatgpt-off').disabled = false; }
+  await drawAi();
+};
 el('signin-go').onclick = async () => {
   try { if (await signIn()) lock(); }
   catch (e) { if (e?.code !== 'CANCELLED') say(e?.message || 'サインインの画面を開けませんでした。'); }
@@ -274,7 +319,14 @@ listen(async url => {
   try { if (await finish(url)) lock(); }
   catch (e) { say(e.message); }
 });
-el('signout').onclick = async () => { await signOut(); lock(); };
+el('signout').onclick = async () => {
+  // 同じ端末で次にサインインした人が、前の人のプランを使えないようにする。取り消しの返事は待たない
+  const off = canPlan() ? openPlan().then(plan => plan.remove()).then(() => { aiFailed = false; }) : null;
+  screen = 'home';
+  await signOut();
+  lock();
+  try { await off; } catch { say('ChatGPT を切れませんでした。もう一度サインインして、AI をつなぐ画面で切ってください。'); }
+};
 // ほかの認証アプリと同じく、コードを貼りに別のアプリへ行って戻るくらいではロックしない。離れて 1 分でロックする（#1439 の B）
 const GRACE = 60000;
 let hiddenAt = 0, hiddenTimer;
@@ -300,7 +352,7 @@ function opened(result) {
   if (!hasDevice() && document.hidden && Date.now() - hiddenAt >= GRACE) return lock();
   vault = result;
   el('unlock').reset();
-  show('home');
+  show(screen);
 }
 async function openDevice() {
   show('unlock');

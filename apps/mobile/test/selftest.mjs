@@ -1,7 +1,7 @@
 // アプリ（iOS・Android）の中で画面を動かして確かめる（#1439 の N1）。ECHO_MOBILE_SELFTEST を付けた build にだけ入る。
 // 結果は手元の受け口（native.mjs が立てる）へ送る。1 回目は作って登録、2 回目（アプリを開き直した後）は開いて同じコードが出るか
 import { code, parse } from './otp.mjs';
-import { REPORT, SITE } from './selftest-config.mjs';
+import { AI, REPORT, SITE } from './selftest-config.mjs';
 import { getItem, setItem } from './store.mjs';
 const SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // RFC 6238 の公開試験値
 const $ = s => document.querySelector(s);
@@ -21,6 +21,20 @@ const set = (s, v) => { const e = $(s); e.value = v; e.dispatchEvent(new Event('
       await p.load(SITE + '/login');
       await report({ stage: 'page', ok: true, steps: out, shot: (await p.shot()).data });
       await p.close();
+    } catch (e) { await report({ stage: 'error', ok: false, error: String(e?.stack ?? e), steps }); }
+    return;
+  }
+  // AI をつなぐ画面だけの確かめ（native.mjs <ios|android> ai）。仮の人でサインインした後から始める
+  if (AI) {
+    try {
+      // 保存を読み終えて最初の画面が出るまで待つ
+      await until(() => !$('#signin').hidden || !$('#home').hidden);
+      if (!getItem('echo.account.v1')) {
+        await setItem('echo.account.v1', JSON.stringify({ id: 'user_selftest', name: 'selftest', email: '' }));
+        // 読み直すと OS 側からの返事が失われることがあるので、ロックのし直しで仮の人を読ませる
+        dispatchEvent(new Event('storage'));
+      }
+      await (await import('./ai-steps.mjs')).steps(new URL(REPORT).origin, report);
     } catch (e) { await report({ stage: 'error', ok: false, error: String(e?.stack ?? e), steps }); }
     return;
   }

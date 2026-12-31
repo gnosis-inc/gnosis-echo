@@ -215,7 +215,7 @@ export function pageScript(key, op, args) {
       o.selected = true;
       el.dispatchEvent(new win.Event('input', { bubbles: true }));
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
-      return { ok: true, ...about(el) };
+      return { ok: true, ...about(el), same: el.value === o.value, value: clip(el.selectedOptions[0]?.textContent, 120) };
     }
     const edit = el.isContentEditable;
     if (!edit && (!field(el) || INPUT[el.type] && el.type !== 'range')) return { error: `「${nameOf(el)}」は文字を入れる欄ではありません` };

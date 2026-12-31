@@ -2,10 +2,13 @@
 //   node test/native.mjs ios       … Xcode と iOS のシミュレーターの実行環境が要る
 //   node test/native.mjs android   … JDK 21・Android SDK・エミュレーターが要る（JAVA_HOME・ANDROID_HOME）
 //   どちらも後ろに page を付けると、ページの操作（page.mjs）だけを確かめる。試験サイトは test/site.mjs
+//   ai を付けると、AI をつなぐ画面（chatgpt.mjs）だけを確かめる
 // 1 回目: 合言葉を決めて公開試験値の鍵を登録し、コードを確かめる。アプリを閉じて開き直した 2 回目: 合言葉で開いて同じ鍵のコードが出る
 import { createServer } from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { serve } from './site.mjs';
@@ -17,12 +20,13 @@ const PORT = 47129;
 const APP = 'com.gnosisecho.app';
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...opts });
 const shots = '../../docs/screenshots/1439';
-const pageOnly = process.argv[3] === 'page';
+const pageOnly = process.argv[3] === 'page', aiOnly = process.argv[3] === 'ai';
 mkdirSync(shots, { recursive: true });
 
 const reports = [];
 let notify;
 const server = createServer((req, res) => {
+  if (req.method === 'GET') return login(req, res);
   let body = '';
   req.on('data', c => body += c);
   req.on('end', () => {
@@ -30,7 +34,7 @@ const server = createServer((req, res) => {
     try {
       const r = JSON.parse(body);
       // サインインの画面が開いている間に撮るので、撮り終えるまで答えない（answer を呼ぶまで待たせる）
-      if (r.stage === 'signin-open') r.answer = done; else done();
+      if (r.stage === 'signin-open' || r.stage === 'ai-login') r.answer = done; else done();
       reports.push(r);
       notify?.();
     } catch { done(); }
@@ -90,7 +94,43 @@ async function pageSteps() {
   assert.deepEqual(r.steps.filter(s => !s[1]).map(s => s[0]), []);
   console.log(platform, 'page OK', r.steps.length);
 }
-run('node', ['build.mjs'], { env: { ...process.env, ECHO_MOBILE_SELFTEST: `http://${host}:${PORT}/report`, ECHO_MOBILE_SELFTEST_SITE: site?.url ?? '' } });
+// 偽のログインの画面。受け取り口がほかの戻りを断ることを手元から確かめてから、合う戻り先へ移す
+let go = '', loopback, away = () => {};
+const seen = [];
+async function login(req, res) {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/go') return res.writeHead(200, { 'content-type': 'text/plain' }).end(go);
+  if (url.pathname !== '/authorize') return res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>ログイン</title><p>ログイン<script>setInterval(async()=>{const u=await fetch("/go").then(r=>r.text()).catch(()=>"");if(u)location.href=u},500)</script>');
+  const back = new URL(url.searchParams.get('redirect_uri')), state = url.searchParams.get('state');
+  const port = loopback(back.port);
+  const ask = async path => fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(5000) }).then(r => r.status, e => String(e.cause?.code ?? e));
+  const good = `${back.pathname}?code=c&client_id=oaiapp_1&state=${state}`;
+  seen.push(['host', back.hostname], ['bad state', await ask('/auth/callback?code=x&state=not-ours')], ['no state', await ask('/auth/callback?code=x')], ['other path', await ask('/?state=' + state)]);
+  await away();
+  seen.push(['after away', await ask('/auth/callback?code=x&state=not-ours')]);
+  go = back.origin + good;
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function aiSteps(shot, reopen) {
+  const stage = async name => {
+    const r = await next(60000);
+    console.log(platform, r.stage, JSON.stringify(r.steps), r.error ?? '');
+    assert.equal(r.stage, name, r.error);
+    assert.deepEqual(r.steps.filter(s => !s[1]), []);
+  };
+  const r = await next(60000);
+  assert.equal(r.stage, 'ai-login', r.error);
+  shot(resolve(tmpdir(), `echo-${platform}-ai-login.png`))();
+  r.answer();
+  await stage('ai');
+  console.log(platform, JSON.stringify(seen));
+  assert.deepEqual(seen, [['host', '127.0.0.1'], ['bad state', 400], ['no state', 400], ['other path', 404], ['after away', 400]]);
+  shot(resolve(tmpdir(), `echo-${platform}-ai-connected.png`))();
+  reopen();
+  await stage('ai-reopen');
+}
+run('node', ['build.mjs'], { env: { ...process.env, ECHO_MOBILE_SELFTEST: `http://${host}:${PORT}/report`, ECHO_MOBILE_SELFTEST_SITE: site?.url ?? '', ECHO_MOBILE_SELFTEST_AI: aiOnly ? '1' : '' } });
 run('npx', ['cap', 'sync', platform]);
 try {
   if (platform === 'ios') {
@@ -108,9 +148,14 @@ try {
     try { run('xcrun', ['simctl', 'uninstall', udid, APP]); } catch {}
     run('xcrun', ['simctl', 'install', udid, `${dd}/Build/Products/Debug-iphonesimulator/App.app`]);
     run('xcrun', ['simctl', 'launch', udid, APP]);
-    const shot = file => () => run('xcrun', ['simctl', 'io', udid, 'screenshot', `${shots}/${file}`]);
+    const shot = file => () => run('xcrun', ['simctl', 'io', udid, 'screenshot', resolve(shots, file)]);
     if (pageOnly) await pageSteps();
-    else {
+    else if (aiOnly) {
+      loopback = port => port;
+      // ログインの途中で別のアプリへ行って戻っても、受け取り口が開いている
+      away = async () => { run('xcrun', ['simctl', 'launch', udid, 'com.apple.Preferences']); await wait(5000); run('xcrun', ['simctl', 'launch', udid, APP]); await wait(2000); };
+      await aiSteps(shot, () => { run('xcrun', ['simctl', 'terminate', udid, APP]); run('xcrun', ['simctl', 'launch', udid, APP]); });
+    } else {
       await signin(shot('ios-app-signin.png'), shot('ios-app-signin-sheet.png'), () => {});
       expect(await next(), 'first');
       run('xcrun', ['simctl', 'io', udid, 'screenshot', `${shots}/ios-app-home.png`]);
@@ -136,9 +181,13 @@ try {
     run(adb, ['install', '-r', apk]);
     const start = () => run(adb, ['shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`]);
     start();
-    const shot = file => () => run('sh', ['-c', `"${adb}" exec-out screencap -p > ${shots}/${file}`]);
+    const shot = file => () => run('sh', ['-c', `"${adb}" exec-out screencap -p > '${resolve(shots, file)}'`]);
     if (pageOnly) await pageSteps();
-    else {
+    else if (aiOnly) {
+      loopback = port => { run(adb, ['forward', `tcp:${SITE_PORT + 2}`, `tcp:${port}`]); return SITE_PORT + 2; };
+      try { await aiSteps(shot, () => { run(adb, ['shell', 'am', 'force-stop', APP]); start(); }); }
+      finally { try { run(adb, ['forward', '--remove', `tcp:${SITE_PORT + 2}`]); } catch {} }
+    } else {
       await signin(shot('android-app-signin.png'), shot('android-app-signin-sheet.png'), url => run(adb, ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`]));
       expect(await next(), 'first');
       run('sh', ['-c', `"${adb}" exec-out screencap -p > ${shots}/android-app-home.png`]);

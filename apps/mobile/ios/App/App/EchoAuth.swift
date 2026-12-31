@@ -56,5 +56,6 @@ class EchoBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(EchoStorePlugin())
         bridge?.registerPluginInstance(EchoApprovePlugin())
         bridge?.registerPluginInstance(EchoPagePlugin())
+        bridge?.registerPluginInstance(EchoLoopbackPlugin())
     }
 }

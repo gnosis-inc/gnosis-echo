@@ -28,8 +28,15 @@
 <div id="pcs"></div>
 <button class="primary" id="add">＋ アカウントを追加</button>
 <button id="pair">PC の echo とつなぐ</button>
+<button hidden id="ai-open">AI をつなぐ</button>
 <button hidden id="bio-setup">生体認証で開けるようにする</button>
 <button type="button" id="signout">サインアウト</button>
+</section>
+<section hidden id="ai">
+<h1>AI をつなぐ</h1>
+<div class="rows"><button type="button" id="chatgpt"><b>ChatGPT</b><small id="chatgpt-state"></small></button></div>
+<button type="button" hidden id="chatgpt-off">ChatGPT を切る</button>
+<button type="button" id="ai-back">戻る</button>
 </section>
 <form hidden id="register" autocomplete="off">
 <h2>アカウントを追加</h2>
