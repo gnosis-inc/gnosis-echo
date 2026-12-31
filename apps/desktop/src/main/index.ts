@@ -353,6 +353,7 @@ import type { ReviewEnvironment, ReviewMarkPr, ReviewRun } from './review/types'
 import type { ActionTarget, DriveStep, PageView } from './browser/page-driver';
 import { pageStepsProblem, runPageSteps, type PageActResult, type PageStep, type PageStepResult } from './browser/page-steps';
 import { tabTaken } from './browser/tab-taken';
+import { ChatTabs, ChatTarget, chatTabList, chatTabUrl } from './browser/chat-tab';
 import { BrowserPanes, type PaneId } from './browser/browser-panes';
 import { launchRestore } from './browser/launch-restore';
 import { DevToolsDock } from './browser/devtools-dock';
@@ -3829,9 +3830,9 @@ function reviewHolds(tabId?: string): string | null {
   return tabTaken({ review: Boolean(id && observeReviewStep?.holdsTab(id)), run: false });
 }
 
-/** 会話の AI が見えているタブを操作してよいか。流れているテストのタブも断る（人の手を待って止まっている間はよい） */
-function chatTabTaken(): string | null {
-  const active = browserHost.isOpen ? browserHost.state().tabs.find((x) => x.active) : undefined;
+/** 会話の AI がそのタブ（無ければ見えているタブ）を操作してよいか。流れているテストのタブも断る（人の手を待って止まっている間はよい） */
+function chatTabTaken(tabId?: string): string | null {
+  const active = browserHost.isOpen ? browserHost.state().tabs.find((x) => (tabId ? x.id === tabId : x.active)) : undefined;
   return tabTaken({ review: false, run: Boolean(active?.ai && controller.busy && !controller.waiting) });
 }
 
@@ -5089,6 +5090,9 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
   return { ok: false, error: t('知らない頼みです') };
 }
 
+/** 会話の AI が裏に開いたタブ（会話ごと） */
+const chatTabs = new ChatTabs();
+
 const chats = new ChatController({
   jobs,
   ai: aiFor,
@@ -5146,27 +5150,83 @@ const chats = new ChatController({
   },
   // 会話の AI が人の見ているタブ（ペイン A）を読む・操作する（CLI のエージェントと同じ口）。
   // 考えている間に別のテスト先へ切り替えたら、見えているタブはそのテスト先のものなので触らない
-  page: (project, stopped) => {
+  page: (project, stopped, chatId) => {
     const shown = () => currentProject()?.root === project.root;
+    const by = tc('ai-kind', '操作');
+    const target = new ChatTarget({ exists: (id) => browserHost.hasTab(id) });
+    const used = new Set<string>();
+    const listed = () => {
+      chatTabs.prune((id) => browserHost.hasTab(id));
+      return chatTabList(browserHost.isOpen ? browserHost.listTabs() : [], { mine: (id) => chatTabs.has(chatId, id), target: (id) => target.is(id), taken: (id) => reviewHolds(id) ?? chatTabTaken(id) });
+    };
+    /** ログイン・コードは、見えているタブにだけ入れられる */
+    const onlyShown = () => {
+      if (target.id) throw new Error(t('保存したログインと認証コードは、利用者が見ているタブにだけ入れられます。browser_tab の shown で戻るか、利用者に頼んでください'));
+    };
     return {
+      tabs: {
+        list: async () => {
+          if (!shown()) throw new Error(notShownTarget(project.root));
+          return listed();
+        },
+        open: async (raw, account) => {
+          if (!shown()) throw new Error(notShownTarget(project.root));
+          if (browserHost.waitingLogin) throw new Error(t('echo がログインを待っています。人がログインし終えてから頼む'));
+          const url = chatTabUrl(raw, project.readConfig().baseUrl);
+          if (!url) throw new Error(t('開く URL は http:// か https:// で始めてください'));
+          if (account && !listAccounts(project).some((a) => a.id === account)) throw new Error(t('アカウント「{id}」はありません（accounts で確かめる）', { id: account }));
+          if (stopped()) throw new Error(t('止めました'));
+          await reviewTabOpening;
+          // アカウントの指定が無ければ、いま操作しているタブと同じブラウザ（ログイン状態）に。どちらも裏に開き、前には出さない
+          // 見えているタブをテスト・確認が使っていれば、そのブラウザは終わると閉じるので、同じアカウントのブラウザの方に開く
+          const from = account ? undefined : (target.id ?? (browserHost.isOpen ? browserHost.activeTabId : null)) ?? undefined;
+          const lent = from && (reviewHolds(from) ?? chatTabTaken(from)) ? browserHost.tabState(from)?.tabs.find((x) => x.id === from)?.account : undefined;
+          const as = account ?? (lent && listAccounts(project).some((a) => a.id === lent) ? lent : undefined);
+          const id = from && lent === undefined ? browserHost.newTabBehind(from, url, cliGroup('echo')) : await browserHost.openTabBehind(browserArgs(project, { account: as, url }), cliGroup('echo'));
+          if (!id) throw new Error(t('開けませんでした'));
+          chatTabs.add(chatId, id);
+          target.set(id);
+          return pageDrive.read(id);
+        },
+        use: async (id) => {
+          if (!shown()) throw new Error(notShownTarget(project.root));
+          if (id !== null && !listed().some((x) => x.id === id)) throw new Error(t('そのタブはありません。browser_tab の list で確かめてください'));
+          target.set(id);
+          return id ? pageDrive.read(id) : pageDrive.readShown();
+        },
+        own: () => target.id !== undefined,
+      },
       read: async () => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        return pageDrive.readShown();
+        const id = target.id;
+        return id ? pageDrive.read(id) : pageDrive.readShown();
       },
-      act: async (step) =>
-        shown()
-          ? pageDrive.act(step, tc('ai-kind', '操作'), stopped, undefined, undefined, chatTabTaken)
-          : { ok: false, reason: notShownTarget(project.root) },
+      act: async (step) => {
+        if (!shown()) return { ok: false, reason: notShownTarget(project.root) };
+        let id: string | undefined;
+        try {
+          id = target.id;
+        } catch (e) {
+          return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+        }
+        if (id) used.add(id);
+        return pageDrive.act(step, by, stopped, id, undefined, () => chatTabTaken(id));
+      },
       login: async () => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        return pageDrive.login(tc('ai-kind', '操作'), stopped, chatTabTaken);
+        onlyShown();
+        return pageDrive.login(by, stopped, chatTabTaken);
       },
-      savedLogin: async () => (shown() ? browserHost.savedLoginHere() : null),
+      savedLogin: async () => (shown() && !target.id ? browserHost.savedLoginHere() : null),
       totp: async (key?: string) => {
         if (!shown()) throw new Error(notShownTarget(project.root));
-        return pageDrive.totp(tc('ai-kind', '操作'), stopped, key, chatTabTaken);
+        onlyShown();
+        return pageDrive.totp(by, stopped, key, chatTabTaken);
       },
-      end: () => pageDrive.endShown(),
+      end: () => {
+        for (const id of used) pageDrive.end(id);
+        pageDrive.endShown();
+      },
     };
   },
   agent: agentDepsFor,

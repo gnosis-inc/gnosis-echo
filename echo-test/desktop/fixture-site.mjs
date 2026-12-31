@@ -13,6 +13,7 @@
 //               （上限で次の接続へ切り替えるテスト #1499）
 //               頼みに「hello のテストを流して」があれば、echo の道具で設定を変えてテストを走らせ、echo_screen で画面の機能を呼ぶ（#1563）
 //               「押すボタンを押して」なら、トップの「押す」を押し、しばらく考えてから返事（会話の AI の札のテスト）
+//               「別のタブで作業して」なら、browser_tab で裏にタブを開き、そこで「押す」を押す（#1734）
 //               頼みに「書き足しの試験」があれば 6 秒かけて返事だけ。考えている途中の書き足しとして「割り込みの一言」が届いたらすぐ受け取ったと返す
 //               （AI が考えている間に書き足すテスト）
 //   /upload  CSV を選ぶ欄（複数可）。選んだファイルごとに「名前: 行数 行」を出す
@@ -138,6 +139,13 @@ function fakeChat(body, port) {
         }),
       );
     return reply({ role: 'assistant', content: '押しました' }, results.length === 1 ? FAKE_THINK_MS : 0);
+  }
+  // 会話の AI が自分のタブで作業する台本（tests/chat-own-tab.yaml #1734）: 裏に開く → そこで「押す」を押す → 結果を返す
+  if (msgs.some((m) => m.role === 'user' && text(m.content).includes('別のタブで作業して'))) {
+    if (results.length === 0) return reply(call('browser_tab', { action: 'open', url: '/' }));
+    if (results.length === 1) return reply(call('browser_act', { steps: [{ action: 'click', describe: '「押す」を押す', role: 'button', name: '押す' }] }));
+    const said = text(results.at(-1).content);
+    return reply({ role: 'assistant', content: said.includes('✅ 「押す」を押す') && said.includes('押された') ? '別のタブで押しました' : `失敗（${said}）` });
   }
   let message;
   if (JSON.stringify(msgs).includes('上限の切り替え')) message = { role: 'assistant', content: `${body.model} が答えました` };

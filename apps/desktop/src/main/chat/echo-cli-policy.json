@@ -7,7 +7,7 @@
     "notes": ["show", "list", "add", "share", "delete"],
     "agent": ["list", "get", "delete", "connection"],
     "app": ["status", "run", "explore", "cancel", "open", "schedule", "telemetry", "side", "jobs", "job", "settings", "update", "account", "sync", "authenticators", "ai", "prompts", "recents", "diagnostics", "logins", "targets", "config"],
-    "browser": ["status", "tabs", "tab", "open", "close", "move", "autologin", "net", "passkeys", "save-login", "history", "console", "storage", "audit", "memory", "timings", "speed", "fill", "mark", "rule", "conditions", "bookmark", "ai"],
+    "browser": ["status", "tabs", "open", "close", "move", "autologin", "net", "passkeys", "save-login", "history", "console", "storage", "audit", "memory", "timings", "speed", "fill", "mark", "rule", "conditions", "bookmark", "ai"],
     "review": ["checks", "add", "edit", "rm", "prepare", "flow"],
     "changes": ["list", "stop", "takeover", "rm", "auto", "seen"],
     "accounts": ["list", "add", "update", "rm", "forget", "logout"],
@@ -33,7 +33,7 @@
   ],
   "tool": {
     "run": "echo", "look": "look_screen", "login": "login",
-    "browser read": "browser_read", "browser act": "browser_act", "browser login": "browser_login", "browser totp": "browser_totp", "browser shot": "browser_read",
+    "browser read": "browser_read", "browser act": "browser_act", "browser tab": "browser_tab", "browser login": "browser_login", "browser totp": "browser_totp", "browser shot": "browser_read",
     "git status": "git_status", "git log": "git_log", "git branch": "git_branch", "git commit": "git_commit",
     "git push": "git_push", "git pr": "git_pr", "git issue": "git_issue"
   },

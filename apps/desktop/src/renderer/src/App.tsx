@@ -2659,9 +2659,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     () =>
       window.echo.onBrowserAi((view) => {
         setPageAi(view);
+        // タブを指した操作（AI が裏に開いた自分のタブなど）では、利用者の見ている画面を替えない（#1734）
         const was = pageAiRef.current;
-        pageAiRef.current = view !== null;
-        if (view && !was && view.by !== 'PR review') {
+        pageAiRef.current = view !== null && !view.tabId;
+        if (pageAiRef.current && !was && view?.by !== 'PR review') {
           setAiShown(null);
           switchMode('browser');
         }
