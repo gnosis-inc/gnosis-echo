@@ -268,26 +268,34 @@ function lock() {
   el('enter').classList.toggle('primary', !hasBio());
 }
 el('lock').onclick = lock;
-/** ログインはできたが、プランで呼べなかった */
-let aiFailed = false;
+/** プランで呼べると確かめたか。残さないので、アプリを開き直したら確かめ直す */
+let aiOk = false;
 /** 端末の鍵で開き直したときに戻る画面。ログインに 1 分以上かかってロックしても、AI の画面に戻る */
 let screen = 'home';
 /** ChatGPT の行を今の状態に描く。wait: ログインの画面が開いている */
 async function drawAi(wait = '') {
   const a = (await openPlan()).account();
-  const ready = !!a?.signedIn && a.planAllowed && !aiFailed;
-  el('chatgpt-state').textContent = wait || (!a ? 'Plus・Pro のプラン' : !a.planAllowed ? 'プランの利用が許可されていません' : !a.signedIn ? 'ログインが切れました' : aiFailed ? 'まだ使えません' : a.email || 'つながっています');
+  const ready = !!a?.signedIn && a.planAllowed && aiOk;
+  el('chatgpt-state').textContent = wait || (!a ? 'Plus・Pro のプラン' : !a.planAllowed ? 'プランの利用が許可されていません' : !a.signedIn ? 'ログインが切れました' : !aiOk ? 'まだ使えません' : a.email || 'つながっています');
   el('chatgpt').disabled = !!wait;
   el('chatgpt').classList.toggle('on', !wait && ready);
   el('chatgpt-off').hidden = !!wait || !a;
 }
-el('ai-open').onclick = async () => { show(screen = 'ai'); await drawAi(); };
+el('ai-open').onclick = async () => {
+  show(screen = 'ai');
+  // 確かめている・ログインを待っている間に開き直したときは、その表示のまま
+  if (el('chatgpt').disabled) return;
+  const a = (await openPlan()).account();
+  if (a?.signedIn && a.planAllowed && !aiOk) await connectAi(); else await drawAi();
+};
 el('ai-back').onclick = () => show(screen = 'home');
-el('chatgpt').onclick = async () => {
+el('chatgpt').onclick = connectAi;
+/** ログインしていなければログインし、プランで呼べるかを確かめる */
+async function connectAi() {
   const plan = await openPlan();
   const before = plan.account();
   const signedIn = before?.signedIn && before.planAllowed;
-  if (signedIn && !aiFailed) return;
+  if (signedIn && aiOk) return;
   say('');
   try {
     if (!signedIn) {
@@ -296,17 +304,17 @@ el('chatgpt').onclick = async () => {
     }
     // つながったかは、使えるモデルを読めるかで確かめる
     if (plan.account().planAllowed) {
-      aiFailed = true;
+      aiOk = false;
       await drawAi('確かめています');
       if (!(await plan.models()).length) throw Error('このアカウントのプランで使える AI がありません。');
-      aiFailed = false;
+      aiOk = true;
     }
-  } catch (e) { if (!(e instanceof Cancelled)) say(e?.message || 'ChatGPT につなげませんでした。'); }
+  } catch (e) { if (!(e instanceof Cancelled) && screen === 'ai') say(e?.message || 'ChatGPT につなげませんでした。'); }
   await drawAi();
-};
+}
 el('chatgpt-off').onclick = async () => {
   el('chatgpt-off').disabled = true;
-  try { await (await openPlan()).remove(); aiFailed = false; }
+  try { await (await openPlan()).remove(); aiOk = false; }
   catch { say('切れませんでした。もう一度押してください。'); }
   finally { el('chatgpt-off').disabled = false; }
   await drawAi();
@@ -321,7 +329,7 @@ listen(async url => {
 });
 el('signout').onclick = async () => {
   // 同じ端末で次にサインインした人が、前の人のプランを使えないようにする。取り消しの返事は待たない
-  const off = canPlan() ? openPlan().then(plan => plan.remove()).then(() => { aiFailed = false; }) : null;
+  const off = canPlan() ? openPlan().then(plan => plan.remove()).then(() => { aiOk = false; }) : null;
   screen = 'home';
   await signOut();
   lock();

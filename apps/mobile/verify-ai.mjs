@@ -107,6 +107,10 @@ try {
       await row.click();
       await text('まだ使えません');
       assert.doesNotMatch(await row.getAttribute('class') ?? '', /\bon\b/);
+      // 開き直しても、成功には見せずに確かめ直す
+      await openAi();
+      await text('まだ使えません');
+      assert.doesNotMatch(await row.getAttribute('class') ?? '', /\bon\b/);
       ai.models = 200;
       const again = ai.asked.length;
       await row.click();
