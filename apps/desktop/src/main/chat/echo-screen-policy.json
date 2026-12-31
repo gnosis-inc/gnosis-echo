@@ -228,7 +228,7 @@
     "googleSignIn": {"how":"ask","args":"","ja":"Google のアカウントでつなぐ","en":"Connect a Google account"},
     "googleSignInCancel": {"how":"do","args":"","ja":"Google のログインをやめる","en":"Cancel the Google sign-in"},
     "googleSignOut": {"how":"ask","args":"","ja":"Google のアカウントとのつながりを外す","en":"Disconnect the Google account"},
-    "githubSignIn": {"how":"other","args":"","ja":"GitHub でログインする（入れるコードが 設定 → 接続 の画面に出るので、人がそこで押す）","en":"Sign in with GitHub (the code to enter is shown under Settings → Connections, so a person does it there)","use":"setConnection"},
+    "githubSignIn": {"how":"other","args":"","ja":"GitHub でログインする（入れるコードが 設定 → GitHub・GitLab の画面に出るので、人がそこで押す）","en":"Sign in with GitHub (the code to enter is shown under Settings → GitHub & GitLab, so a person does it there)","use":"setConnection"},
     "githubSignInCancel": {"how":"do","args":"","ja":"GitHub のログインをやめる","en":"Cancel the GitHub sign-in"},
     "setConnection": {"how":"ask","args":"service: string, value: string","ja":"外部サービスの接続の鍵を登録する","en":"Register the key of an external service","secret":1},
     "secretsSet": {"how":"ask","args":"name: string, value: string, pages?: string[]","ja":"シークレットの値を登録する","en":"Register a secret value","secret":1},

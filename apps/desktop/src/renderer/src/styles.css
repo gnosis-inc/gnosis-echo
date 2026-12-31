@@ -3777,7 +3777,7 @@ main.stage-consult > .notice {
 .note-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .notes-actions { display: flex; gap: 10px; margin-top: 4px; }
 
-/* 設定 → 接続 */
+/* 設定 → AI の接続 */
 .ai-conn-list {
   gap: 10px;
 }

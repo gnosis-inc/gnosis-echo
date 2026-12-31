@@ -181,7 +181,7 @@ async function withRepositoryRequest<T>(repository: ReviewRepository, work: (get
 async function withGithubRequest<T>(base: string, token: string | null, work: (get: Request) => Promise<T>, readOnly = false): Promise<T> {
   return work(async (route, init) => {
     const method = init?.method ?? 'GET', write = method !== 'GET';
-    if (write && readOnly) throw new Error(t('GitHub のトークンが保存されていないので書き込めません。アプリの接続設定で GitHub をつないでください'));
+    if (write && readOnly) throw new Error(t('GitHub のトークンが保存されていないので書き込めません。アプリの「設定 → GitHub・GitLab」で GitHub をつないでください'));
     const response = await fetch(`${base}${route}`, {
       method,
       headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(write ? { 'Content-Type': 'application/json' } : {}) },
@@ -223,7 +223,7 @@ class GitlabFailure extends Error {
   constructor(status: number) { super(`HTTP ${status}`); this.status = status; }
 }
 function gitlabHint(status: number): string {
-  if (status === 401) return t('認証が切れています。アプリの接続設定のトークン（gitlab.com の場合）か、glab auth login でのログインを確かめてください');
+  if (status === 401) return t('認証が切れています。アプリの「設定 → GitHub・GitLab」のトークン（gitlab.com の場合）か、glab auth login でのログインを確かめてください');
   if (status === 403) return t('権限がないか、中継（プロキシ）が止めています。接続先と権限を確認してください');
   if (status === 404) return t('MR またはプロジェクトが見つかりません');
   return t('接続先の状態を確認してください');

@@ -190,8 +190,8 @@ export class ChatGptPlan {
   /** 呼び出しに付けるアクセストークン（切れていればリフレッシュ。同じ資格情報のリフレッシュは 1 本にまとめる） */
   async accessToken(id: string): Promise<string> {
     const c = this.load(id);
-    if (!c) throw new PlanSignInError(t('ChatGPT のログイン情報が見つかりません。設定 → 接続 でログインし直してください'));
-    if (!c.scopes.includes(PLAN_SCOPE)) throw new PlanSignInError(t('ChatGPT プランの利用が許可されていません。設定 → 接続 でログインし直して許可してください'));
+    if (!c) throw new PlanSignInError(t('ChatGPT のログイン情報が見つかりません。設定 → AI の接続 でログインし直してください'));
+    if (!c.scopes.includes(PLAN_SCOPE)) throw new PlanSignInError(t('ChatGPT プランの利用が許可されていません。設定 → AI の接続 でログインし直して許可してください'));
     if (c.accessToken && c.expiresAt - EXPIRY_SKEW_MS > this.now()) return c.accessToken;
     let p = this.refreshing.get(id);
     if (!p) {
@@ -202,7 +202,7 @@ export class ChatGptPlan {
   }
 
   private async refresh(id: string, c: PlanCredential): Promise<string> {
-    const again = t('ChatGPT のログインが切れました。設定 → 接続 でログインし直してください');
+    const again = t('ChatGPT のログインが切れました。設定 → AI の接続 でログインし直してください');
     if (!c.refreshToken) throw new PlanSignInError(again);
     let body: Record<string, unknown>;
     try {

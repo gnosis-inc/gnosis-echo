@@ -859,7 +859,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const [choosing, setChoosing] = useState<{ root: string; projects: RepoProjectEntry[] } | null>(null);
   /** テスト先を足す画面（URL から / リポジトリから）。出している間は本文をこの画面にする */
   const [adding, setAdding] = useState<'url' | 'repo' | 'attach' | null>(null);
-  /** 取り込む画面で最初に開くサービス（設定 → 接続 から来たとき） */
+  /** 取り込む画面で最初に開くサービス（設定 → GitHub・GitLab から来たとき） */
   const [repoService, setRepoService] = useState<'github' | 'gitlab'>('github');
 
   const [running, setRunning] = useState(false);
@@ -6195,7 +6195,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                       />
                       {(refDraft.mode === 'notion' || refDraft.mode === 'gdrive') &&
                         !connections.find((c) => c.service === (refDraft.mode as 'notion' | 'gdrive'))
-                          ?.connected && <p className="s-hint">{t('未接続（「接続」タブで認証）')}</p>}
+                          ?.connected && <p className="s-hint">{t('未接続（「Notion・Google Drive」タブで認証）')}</p>}
                       <span className="s-btns">
                         <button
                           className="primary"
@@ -6831,7 +6831,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                   <p>{t('操作の記録は残っています。接続を保存すると会話に戻ります。依頼文を確認して送信し、作られたテストを実行してください。')}</p>
                 </div>}
                 <AiConnections flash={flashProps} startAdding={historyAiSetup} onSaved={historyAiSetup ? (id) => void resumeHistoryTest(id) : undefined} />
+              </>}
+
+              {settingsTab === 'repos' && (
                 <ServiceConnections
+                  key="repos"
+                  only={['github', 'gitlab']}
                   flash={flashProps}
                   list={connections}
                   onChange={setConnections}
@@ -6841,7 +6846,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                     setSettingsOpen(false);
                   }}
                 />
-              </>}
+              )}
+
+              {settingsTab === 'sources' && (
+                <ServiceConnections key="sources" only={['notion', 'gdrive']} flash={flashProps} list={connections} onChange={setConnections} />
+              )}
 
               {settingsTab === 'prompts' && <PromptsPanel flash={flashProps} />}
 

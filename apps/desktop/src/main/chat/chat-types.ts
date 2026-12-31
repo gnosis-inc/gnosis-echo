@@ -111,7 +111,7 @@ export type ChatView = {
   /** 起点のノード（枝として作る場合）。無ければルート */
   from?: string;
   accountId: string;
-  /** この会話で使う AI の接続（設定 → 接続 の id）。無い・消えたなら既定の接続 */
+  /** この会話で使う AI の接続（設定 → AI の接続 の id）。無い・消えたなら既定の接続 */
   connectionId?: string;
   /** この会話で使うモデル（接続の中で選んだもの）。無ければ接続に登録したモデル */
   model?: string;

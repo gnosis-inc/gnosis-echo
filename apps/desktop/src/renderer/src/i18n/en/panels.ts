@@ -294,14 +294,13 @@ export default {
   共有されているもの: 'Shared with Me',
   見つかりませんでした: 'Nothing found',
   このフォルダには何もありません: 'This folder is empty',
-  '共有されているものがありません。読みたいフォルダやファイルを、「設定 → 接続」の Google Drive のサービスアカウントのアドレスに共有してください':
-    'Nothing is shared yet. Share the folders or files you want to read with the Google Drive service account address in "Settings → Connections".',
+  '共有されているものがありません。読みたいフォルダやファイルを、「設定 → Notion・Google Drive」の Google Drive のサービスアカウントのアドレスに共有してください':
+    'Nothing is shared yet. Share the folders or files you want to read with the Google Drive service account address in "Settings → Notion & Google Drive".',
   '全体#diff': 'Full File',
   "ログアウト": "Sign out",
   "Google でログイン": "Sign in with Google",
   "トークン#button": "Token",
   "gh CLI のログインで引き続き接続しています": "Still connected through your gh CLI login",
-  "外部サービス": "External Services",
   "GitHub でログイン": "Sign in with GitHub",
   "GitHub の画面に入れるコード": "Code to enter on GitHub",
   "ログアウトしました。GitHub 側の許可は、GitHub の Settings → Applications で外せます": "Signed out. To remove echo's access on GitHub, go to Settings → Applications on GitHub",

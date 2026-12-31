@@ -306,7 +306,7 @@ export async function googleAccessToken(): Promise<string | null> {
       // 更新の間に入り直していたら、新しいログインは消さない
       if (googleLogin()?.refreshToken === login.refreshToken) store.remove();
       if (access?.refreshToken === login.refreshToken) access = null;
-      throw new Error(t('Google のログインが切れました。「設定 → 接続」でログインし直してください'));
+      throw new Error(t('Google のログインが切れました。「設定 → Notion・Google Drive」でログインし直してください'));
     }
     throw new Error(t('Google のログインを更新できませんでした（{error}）', { error: body.error ?? '' }));
   }

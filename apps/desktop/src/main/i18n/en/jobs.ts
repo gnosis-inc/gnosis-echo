@@ -615,7 +615,7 @@ export default {
   // review/context.ts
   'タスクの節があるテストは、人が選んだときだけ流します': 'Tests with a task section run only when a person chooses them',
   // index.ts（タスクの節の AI。#1002。流れは core の task-agent.ts）
-  'AI のキーをまだ読み込んでいないため、タスクの節を動かせません（echo の「設定 → 接続」で「試す」を押すと読み込みます。そのあと、もう一度流してください）': 'The AI key has not been loaded yet, so the task section cannot run (press Try It in Settings → Connections in echo to load it, then run again)',
+  'AI のキーをまだ読み込んでいないため、タスクの節を動かせません（echo の「設定 → AI の接続」で「試す」を押すと読み込みます。そのあと、もう一度流してください）': 'The AI key has not been loaded yet, so the task section cannot run (press Try It in Settings → AI Connections in echo to load it, then run again)',
   "expectNumber: 当たった要素すべての数の和を読む（一覧の各行の金額など）。無ければ要素は 1 つだけ": "expectNumber: read the sum of the numbers in all matched elements (amounts in list rows, etc.). Without it, only one element may match",
   "expectNumber: 要素の文字のうち数を読む部分の正規表現（1 つ目の括弧）。無ければ最初の数": "expectNumber: regex for the part of the element's text to read the number from (first group). Defaults to the first number",
   "expectNumber: 許す差（小数の誤差用、既定 0）": "expectNumber: allowed difference (for decimal error, default 0)",

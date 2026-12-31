@@ -1,0 +1,96 @@
+id: settings-git-services-first
+title: GitHub・GitLab は AI の接続と別の項目でつなぐ
+purpose: 設定では GitHub・GitLab がアプリのいちばん上の項目にあり、AI の接続には AI だけ、Notion・Google Drive
+  は資料の項目に分かれている（#1735）
+features:
+  - 接続
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: ai
+    after:
+      - open
+    check:
+      confirms: 接続
+      steps:
+        - action: expectVisible
+          describe: AI の接続を足すボタンがある
+          role: button
+          name: ＋ 接続を追加
+        - action: expectHidden
+          describe: AI の接続の画面に GitHub の行は無い
+          selector: '[data-setting="connections.github"]'
+      causedBy: open
+  - id: git
+    after:
+      - ai
+    steps:
+      - action: click
+        describe: GitHub・GitLab の項目を開く
+        role: button
+        name: GitHub・GitLab
+  - id: gitShown
+    after:
+      - git
+    check:
+      confirms: 接続
+      steps:
+        - action: expectVisible
+          describe: GitHub は、押すだけでログインできるボタンが出ている
+          role: button
+          name: GitHub でログイン
+        - action: expectVisible
+          describe: GitLab の行も同じ画面にある
+          selector: '[data-setting="connections.gitlab"]'
+        - action: expectHidden
+          describe: Google Drive の行はここには無い
+          selector: '[data-setting="connections.gdrive"]'
+      causedBy: git
+  - id: sources
+    after:
+      - gitShown
+    steps:
+      - action: click
+        describe: Notion・Google Drive の項目を開く
+        role: button
+        name: Notion・Google Drive
+      - action: click
+        describe: Google Drive のサービスアカウントの欄を開く
+        role: button
+        name: サービスアカウント
+  - id: sourcesShown
+    after:
+      - sources
+    check:
+      confirms: 接続
+      steps:
+        - action: expectVisible
+          describe: サービスアカウントを入れる欄が開いている
+          role: textbox
+          name: サービスアカウント
+      causedBy: sources

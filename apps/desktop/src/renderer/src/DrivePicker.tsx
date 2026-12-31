@@ -114,7 +114,7 @@ export function DrivePicker({
               ? t('見つかりませんでした')
               : folderId
                 ? t('このフォルダには何もありません')
-                : t('共有されているものがありません。読みたいフォルダやファイルを、「設定 → 接続」の Google Drive のサービスアカウントのアドレスに共有してください')}
+                : t('共有されているものがありません。読みたいフォルダやファイルを、「設定 → Notion・Google Drive」の Google Drive のサービスアカウントのアドレスに共有してください')}
           </div>
         )}
         {entries && entries.length > 0 && (

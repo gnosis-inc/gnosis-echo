@@ -63,7 +63,7 @@ export async function googleSendBlock(hasGoogleData: boolean, allowed: boolean, 
   }
   const on = await connected().catch(() => false);
   if (!on) {
-    return t('この会話には Google でログインして読んだ資料があり、Google ドライブの接続が切れているので AI に送りません。「設定 → 接続」で接続し直すか、新しい会話で続けてください。');
+    return t('この会話には Google でログインして読んだ資料があり、Google ドライブの接続が切れているので AI に送りません。「設定 → Notion・Google Drive」で接続し直すか、新しい会話で続けてください。');
   }
   return null;
 }

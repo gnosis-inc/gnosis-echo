@@ -64,7 +64,7 @@ export async function listRemoteRepos(service: RepoService, fetchFn: Fetch = fet
     }
     return { service, connected: true, repos: list.map((r) => ({ service, host: 'github.com', fullName: r.full_name, cloneUrl: r.clone_url, private: r.private, updatedAt: r.pushed_at ?? '' })) };
   }
-  // 保存したトークン（設定の「接続」・環境変数）は gitlab.com か指定の GitLab だけに送る。
+  // 保存したトークン（設定の「GitHub・GitLab」・環境変数）は gitlab.com か指定の GitLab だけに送る。
   // 無ければ glab でログイン済みのホストを、それぞれのホストのトークンで読む
   if (conn) {
     const host = (process.env.GNOSIS_ECHO_GITLAB_HOST ?? '').trim() || 'gitlab.com';
@@ -167,7 +167,7 @@ export async function importRepo(base: string, url: string): Promise<{ dir: stri
     }
     const stderr = (first as { stderr?: string }).stderr?.trim();
     throw new Error(
-      t('取り込めませんでした（{url}）。private のリポジトリは、SSH 鍵・gh CLI のログイン・設定の「接続」のトークンのどれかで届く必要があります', { url }) +
+      t('取り込めませんでした（{url}）。private のリポジトリは、SSH 鍵・gh CLI のログイン・設定の「GitHub・GitLab」のトークンのどれかで届く必要があります', { url }) +
         (stderr ? `\n${stderr.split('\n').slice(-3).join('\n')}` : ''),
     );
   }
