@@ -19,6 +19,7 @@
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		E0C401A12F00000100000001 /* EchoAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000002 /* EchoAuth.swift */; };
 		E0C401A12F00000100000003 /* EchoKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000004 /* EchoKeys.swift */; };
+		E0C401A12F00000100000005 /* EchoApprove.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C401A12F00000100000006 /* EchoApprove.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,6 +36,7 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		E0C401A12F00000100000002 /* EchoAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoAuth.swift; sourceTree = "<group>"; };
 		E0C401A12F00000100000004 /* EchoKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoKeys.swift; sourceTree = "<group>"; };
+		E0C401A12F00000100000006 /* EchoApprove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoApprove.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +77,7 @@
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				E0C401A12F00000100000002 /* EchoAuth.swift */,
 				E0C401A12F00000100000004 /* EchoKeys.swift */,
+				E0C401A12F00000100000006 /* EchoApprove.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
@@ -170,6 +173,7 @@
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				E0C401A12F00000100000001 /* EchoAuth.swift in Sources */,
 				E0C401A12F00000100000003 /* EchoKeys.swift in Sources */,
+				E0C401A12F00000100000005 /* EchoApprove.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

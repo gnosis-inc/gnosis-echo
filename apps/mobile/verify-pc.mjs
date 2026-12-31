@@ -5,11 +5,12 @@
 // PC の側は box.mjs で同じ形を作る（PC の実装 mobile-link.ts と同じ形であることは apps/desktop の mobile-link.test.ts で確かめている）。
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
 import { chromium, webkit, devices } from 'playwright';
 import QRCode from 'qrcode';
 import { SCHEME, toB64u, fromB64u, seal, open } from './box.mjs';
 import { code, parse } from './otp.mjs';
+import { approvalText } from './approve.mjs';
 import protocol from '../../packages/protocol/dist/index.js';
 
 const APP = 'http://127.0.0.1:47127';
@@ -20,6 +21,8 @@ const RFC_SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const blobs = new Map();
 const tokens = new Map();
 let gen = 0;
+/** 次の 1 回だけ読み取りを失敗させる箱の名前（電波が切れたのと同じ） */
+const failOnce = new Set();
 const server = http.createServer(async (req, res) => {
   const cors = req.headers.origin === APP ? {
     'access-control-allow-origin': APP,
@@ -38,6 +41,7 @@ const server = http.createServer(async (req, res) => {
   }
   const name = decodeURIComponent(u.pathname.slice('/v1/blobs/'.length));
   const cur = blobs.get(name);
+  if (req.method === 'GET' && failOnce.delete(name)) return send(503);
   if (req.method === 'GET') return cur ? send(200, cur.data, { etag: `"${cur.gen}"` }) : send(404);
   const want = req.headers['if-none-match'] === '*' ? 0 : Number(/\d+/.exec(req.headers['if-match'] ?? '')?.[0]);
   if ((cur?.gen ?? 0) !== want) return send(412);
@@ -188,9 +192,12 @@ try {
       assert.equal(blobs.has(`mobile/${main.box}/calls/e.end.json`), false, '知らせは見たら消す');
       // 新しい呼び出しが来て描き直しても、答えたものは「送りました」のまま
       const later = { id: 'c.consult', kind: 'consult', title: '会員登録: 住所の欄', text: '郵便番号はどれを使いますか', at: Date.now() };
+      // 最初の読み取りが失敗しても、次の見回りで出る
+      failOnce.add(`mobile/${main.box}/calls/${later.id}.json`);
       blobs.set(`mobile/${main.box}/calls/${later.id}.json`, { data: await seal(main, `calls/${later.id}.json`, { v: 1, ...later }), gen: ++gen });
       const consult = page.locator('.calls li', { hasText: '会員登録: 住所の欄' });
       await consult.waitFor({ timeout: 15000 });
+      assert.equal(failOnce.size, 0, '最初の読み取りは失敗させている');
       await q.getByText('送りました').waitFor();
       await consult.locator('textarea').fill('100-0001 を使ってください');
       await consult.getByRole('button', { name: '送る' }).click();
@@ -198,6 +205,82 @@ try {
       assert.deepEqual(await answerOf('c.consult'), { v: 1, id: 'c.consult', text: '100-0001 を使ってください' });
       // PC が受けて呼び出しを消すと、スマホからも消える
       for (const c of [...calls, later]) blobs.delete(`mobile/${main.box}/calls/${c.id}.json`);
+      await page.waitForFunction(() => document.querySelectorAll('.calls li').length === 0, null, { timeout: 15000 });
+
+      // 変更の判断・落ちたテスト・CI の承認（#1440）
+      assert.equal(await approvalText({ box: 'box', id: 'a.1', challenge: 'c', plan: '{"env":"本番"}', allowDestroy: true }), 'gnosis-echo-approve:1\nbox\na.1\nc\n7CFaXyvRix3oeQuclz3Skb1Cycze6uggHPz1zqxuEyU\ndestroy', 'PC の mobile-work.test.ts と同じ値');
+      const put = async c => blobs.set(`mobile/${main.box}/calls/${c.id}.json`, { data: await seal(main, `calls/${c.id}.json`, { v: 1, ...c }), gen: ++gen });
+      const photo = color => page.evaluate(color => {
+        const c = document.createElement('canvas');
+        c.width = 800; c.height = 500;
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, 800, 500);
+        x.fillStyle = color; x.fillRect(40, 40, 300, 60);
+        return c.toDataURL('image/jpeg', 0.7);
+      }, color);
+      const change = { id: 'v.list', kind: 'change', title: '注文の一覧', text: '古い順に並んでいる <b>x</b>', at: Date.now(), change: { label: '#12', title: '一覧の並びを変える', summary: '新しい注文が上に来るようになります。', expected: '新しい順に並ぶ', observed: 'different', before: { image: await photo('#195ac7'), at: Date.UTC(2026, 11, 1, 3) }, after: { image: await photo('#b4441a'), at: Date.now() } } };
+      const failed = { id: 'f.save', kind: 'failed', title: 'メモの保存', text: '保存を押す\nボタンが見つかりません', at: Date.now() - 1 };
+      const plan = JSON.stringify({ env: 'prod', ref: 'main', commit: 'abcdef1234', job: 'apply', total: 2, counts: { create: 1, update: 0, delete: 1, replace: 0 }, changes: [{ action: 'delete', address: 'db.main' }, { action: 'create', address: 'bucket.logs' }], more: 0, outputs: [], destroy: true });
+      const approval = { id: 'a.prod', kind: 'approval', title: 'prod', text: '', at: Date.now() - 2, until: Date.now() + 600_000, plan, challenge: 'once' };
+      await put(change);
+      await put(failed);
+      const changeLi = page.locator('.calls li', { hasText: '注文の一覧' });
+      await changeLi.locator('figure').nth(1).waitFor({ timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('.calls img')].every(i => i.naturalWidth === 800));
+      assert.deepEqual(await changeLi.locator('figcaption').allTextContents(), ['変更前（12/1 撮影）', '変更後']);
+      await changeLi.getByText('想定と異なる。古い順に並んでいる <b>x</b>').waitFor();
+      await page.screenshot({ path: '../../docs/screenshots/1440/' + engine.name() + '-change.png', fullPage: true });
+      await changeLi.locator('.shot').nth(1).click();
+      await page.locator('dialog.zoom').click();
+      await page.locator('dialog.zoom').waitFor({ state: 'detached' });
+      // 書いている途中に別の呼び出しが来ても、書いたものを消さない
+      await changeLi.locator('textarea').fill('並びが逆');
+      await put(approval);
+      const approvalLi = page.locator('.calls > li', { hasText: 'CI の承認' });
+      await approvalLi.waitFor({ timeout: 15000 });
+      assert.equal(await changeLi.locator('textarea').inputValue(), '並びが逆');
+      await changeLi.getByRole('button', { name: '異なる' }).click();
+      await changeLi.getByText('送りました').waitFor();
+      assert.deepEqual(await answerOf('v.list'), { v: 1, id: 'v.list', verdict: 'different', text: '並びが逆' });
+      await page.locator('.calls > li', { hasText: 'メモの保存' }).getByRole('button', { name: 'AI に直しを頼む' }).click();
+      await page.locator('.calls > li', { hasText: 'メモの保存' }).getByText('送りました').waitFor();
+      assert.deepEqual(await answerOf('f.save'), { v: 1, id: 'f.save', action: 'fix' });
+      // ブラウザで開いたスマホ版からは承認できない
+      await approvalLi.getByText('アプリからできます').waitFor();
+      assert.equal(await approvalLi.getByRole('button', { name: '生体認証で承認' }).count(), 0);
+      // アプリの中（端末の鍵は模擬。生体認証を取り消すと何も送らない）
+      const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+      const jwk = pair.publicKey.export({ format: 'jwk' });
+      const approver = toB64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]));
+      let cancel = true;
+      await page.exposeFunction('bioSign', text => cancel ? null : sign('sha256', Buffer.from(text), pair.privateKey).toString('base64url'));
+      await page.evaluate(pub => {
+        window.Capacitor = { isNativePlatform: () => true, Plugins: { EchoApprove: {
+          key: async () => ({ pub }),
+          sign: async ({ text }) => { const sig = await window.bioSign(text); if (!sig) throw Object.assign(Error('やめた'), { code: 'CANCELLED' }); return { sig }; },
+        } } };
+      }, approver);
+      blobs.delete(`mobile/${main.box}/calls/a.prod.json`);
+      await put({ ...approval, id: 'a.prod2' });
+      const approve = approvalLi.getByRole('button', { name: '生体認証で承認' });
+      await approve.waitFor({ timeout: 15000 });
+      assert.deepEqual(await open(main, 'approver.json', blobs.get(`mobile/${main.box}/approver.json`).data), { v: 1, pub: approver });
+      await page.screenshot({ path: '../../docs/screenshots/1440/' + engine.name() + '-approval.png', fullPage: true });
+      await approve.click();
+      await page.getByText('認めるなら印を付けてください').waitFor();
+      await approvalLi.getByRole('checkbox').check();
+      await approve.click();
+      await page.waitForTimeout(300);
+      assert.equal(await answerOf('a.prod2'), null, '取り消したら送らない');
+      cancel = false;
+      await approve.click();
+      await approvalLi.getByText('送りました').waitFor();
+      const got = await answerOf('a.prod2');
+      assert.equal(got.action, 'approve');
+      assert.equal(got.allowDestroy, true);
+      assert.ok(verify('sha256', Buffer.from(await approvalText({ box: main.box, id: 'a.prod2', challenge: 'once', plan, allowDestroy: true })), createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(got.sig, 'base64url')));
+      await page.evaluate(() => { delete window.Capacitor; });
+      for (const id of ['v.list', 'f.save', 'a.prod2']) blobs.delete(`mobile/${main.box}/calls/${id}.json`);
       await page.waitForFunction(() => document.querySelectorAll('.calls li').length === 0, null, { timeout: 15000 });
 
       // PC で外す（トークンが消える）と、次に読んだとき外れる

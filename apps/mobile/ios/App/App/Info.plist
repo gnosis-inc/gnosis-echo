@@ -35,6 +35,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>CI の承認を、あなた本人が行うことを確かめるために使います。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>二段階認証の QR と、PC の echo の QR を読むために使います。</string>
 	<key>UIApplicationSceneManifest</key>
