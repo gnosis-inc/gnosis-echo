@@ -170,7 +170,7 @@ export function demoEcho(lang, shots, video, x = TEXT[lang]) {
     browserState: browser, browserOpen: browser, browserTab: browser, browserVisible: true, browserHistory: [], netRules: [],
     originConfirmed: true, authStatus: { configured: true, user: null }, updateStatus: null,
     getNotifications: { awaiting: true, finished: true, sound: true }, getStorage: { quotaMB: 2000, usedMB: 120, runs: 4 }, getIdentity: { name: '', hostLabel: '' }, getTelemetry: { optedIn: false, enabled: false },
-    connectionsStatus: [], listRefs: [], aiConnections: [], commonLogins: [], netList: [], inboxesList: [], notesList: [], authenticators: [],
+    connectionsStatus: [], issueDests: [], listRefs: [], aiConnections: [], commonLogins: [], netList: [], inboxesList: [], notesList: [], authenticators: [],
     filesList: { files: [], received: [], missing: [] }, secretsStatus: { keyring: true, secrets: [] },
     gitStatus: git, gitFetch: git,
     changeAuto: { auto: true }, changeList: { auto: true, changes }, changeRemote: { items: changes.slice(0, -1).map(pull) }, reviewFlow: flow,

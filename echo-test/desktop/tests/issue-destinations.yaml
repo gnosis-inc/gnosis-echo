@@ -1,0 +1,158 @@
+id: issue-destinations
+title: Issue の送り先（Slack・Discord・Notion）を足して選ぶ
+purpose: Issue を書く画面で送り先を足せる。Webhook でない URL
+  は断られ、正しい形なら複製を送る先に選ばれた状態で並ぶ。書きかけの題は残る。選び方は、出さずに閉じて開き直しても残る（外には何も送らない）
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 右上の Issue を押す
+        role: button
+        name: Issue を書く
+      - action: fill
+        describe: 題を書く
+        role: textbox
+        name: 題
+        value: ボタンが押せない
+      - action: click
+        describe: 送り先を足す欄を開く
+        role: button
+        name: ＋ 送り先
+  - id: wrong
+    after:
+      - open
+    steps:
+      - action: click
+        describe: Discord を選ぶ
+        role: button
+        name: Discord
+      - action: fill
+        describe: Webhook でない URL を入れる
+        role: textbox
+        name: Webhook の URL
+        value: https://example.com/hook
+      - action: click
+        describe: 送り先を保存を押す
+        role: button
+        name: 送り先を保存
+  - id: refused
+    after:
+      - wrong
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: Discord の Webhook ではないと断られている
+          text: Discord の Webhook の URL ではありません
+      causedBy: wrong
+  - id: add
+    after:
+      - refused
+    steps:
+      - action: fill
+        describe: Webhook の形の URL を入れる
+        role: textbox
+        name: Webhook の URL
+        value: https://discord.com/api/webhooks/1/echo-test
+      - action: fill
+        describe: 送り先の名前を入れる
+        role: textbox
+        name: 送り先の名前
+        value: 開発チーム
+      - action: click
+        describe: 送り先を保存を押す
+        role: button
+        name: 送り先を保存
+  - id: added
+    after:
+      - add
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 足した送り先が選ばれた状態で 1 つ並んでいる
+          selector: "[data-testid=issue-dest]:has(input:checked)"
+          count: 1
+        - action: expectText
+          describe: 足した送り先の名前が出ている
+          selector: "[data-testid=issue-dest]"
+          contains: 開発チーム
+        - action: expectValue
+          describe: 書きかけの題が残っている
+          role: textbox
+          name: 題
+          value: ボタンが押せない
+      causedBy: add
+  - id: reopen
+    after:
+      - added
+    steps:
+      - action: click
+        describe: 出さずに閉じる
+        role: button
+        name: 閉じる
+        exact: true
+      - action: click
+        describe: もう一度 Issue を開く
+        role: button
+        name: Issue を書く
+  - id: kept
+    after:
+      - reopen
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 選んだ送り先が、開き直しても選ばれている
+          selector: "[data-testid=issue-dest]:has(input:checked)"
+          count: 1
+      causedBy: reopen
+  - id: uncheck
+    after:
+      - kept
+    steps:
+      - action: click
+        describe: 送り先のチェックを外す
+        selector: "[data-testid=issue-dest] input"
+      - action: click
+        describe: 出さずに閉じる
+        role: button
+        name: 閉じる
+        exact: true
+      - action: click
+        describe: もう一度 Issue を開く
+        role: button
+        name: Issue を書く
+  - id: unkept
+    after:
+      - uncheck
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 送り先は並んだまま
+          selector: "[data-testid=issue-dest]"
+        - action: expectCount
+          describe: 外した送り先は、開き直しても外れている
+          selector: "[data-testid=issue-dest]:has(input:checked)"
+          count: 0
+      causedBy: uncheck

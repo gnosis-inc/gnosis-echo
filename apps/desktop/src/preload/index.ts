@@ -50,10 +50,10 @@ import type { PaneId, PaneState } from '../main/browser/browser-panes';
 import type { BranchTest, BrowserLog, Conditions, HistoryEntry, ReleaseFlow, Report, ReportStep, UrlSuggestion } from '@gnosis-echo/core';
 import type { Authenticator, CaseResult, CommonLoginInfo, TestPlan } from '@gnosis-echo/core';
 import type { ScheduleInput, ScheduleView, TestSummary } from '../main/index';
-import type { IssueFields, IssueOptions, RunStats } from '@gnosis-echo/core';
+import type { IssueDestInput, IssueDestView, IssueFields, IssueOptions, IssueSent, RunStats } from '@gnosis-echo/core';
 
 /** Issue を作って開いた結果（作れなかったときは書く画面を開く） */
-export type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; masked?: number; dropped?: string[]; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
+export type IssueOpened = { created: boolean; opened: boolean; copied: boolean; imageCopied?: boolean; url?: string; number?: number; reason?: string; masked?: number; dropped?: string[]; /** Slack・Discord・Notion へ送った複製の結果 */ sent?: IssueSent[]; /** 作成画面に本文が入り切らず一部を省いたときの全文 */ fullBody?: string };
 /** Issue の写し: 窓（PNG の data URL、ページの所は空）・窓の中の幅（CSS px）・見えているページの写しと枠（CSS px）・撮らなかったページがあるか・出す先 */
 export type IssueCapture = {
   /** ページを映していないときだけ echo の窓の写し */
@@ -446,7 +446,11 @@ const api = {
   /** 出す先のリポジトリで選べる担当者・ラベルなど（ログインが無いなど、選べないときは null） */
   issueOptions: (): Promise<IssueOptions | null> => ipcRenderer.invoke('issue:options'),
   /** 書き込んだ写し（PNG の data URL）つきで Issue を作って開く（作れなければ写しをクリップボードに入れて書く画面を開く） */
-  issueSubmit: (input: { title: string; body: string; /** 作成画面に入り切らないときの短い版（長い順） */ shorter?: string[]; png?: string | null; fields?: IssueFields }): Promise<IssueOpened> => ipcRenderer.invoke('issue:submit', input),
+  issueSubmit: (input: { title: string; body: string; /** 作成画面に入り切らないときの短い版（長い順） */ shorter?: string[]; png?: string | null; fields?: IssueFields; /** 複製を送る先の id（Issue ができたときだけ送る） */ to?: string[]; /** もうできている Issue。渡すと作り直さず、複製だけを送り直す */ issueUrl?: string }): Promise<IssueOpened> => ipcRenderer.invoke('issue:submit', input),
+  /** Issue の送り先（Slack・Discord・Notion）。Webhook の URL は返らない */
+  issueDests: (): Promise<IssueDestView[]> => ipcRenderer.invoke('issue:dests'),
+  addIssueDest: (input: IssueDestInput): Promise<IssueDestView[]> => ipcRenderer.invoke('issue:dests:add', input),
+  removeIssueDest: (id: string): Promise<IssueDestView[]> => ipcRenderer.invoke('issue:dests:rm', id),
 
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (config: unknown) => ipcRenderer.invoke('config:set', config),

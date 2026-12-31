@@ -645,6 +645,22 @@ export default {
   '秘密の置き場を別のプロセスが書き換え中です: {file}': 'Another process is updating the secret store: {file}',
   // local-dir
   '手元の置き場がリンクになっているので使いません: {path}': 'The local folder is a link, so it is not used: {path}',
+  // Issue の送り先
+  '送り先の種類が分かりません': 'Unknown destination type',
+  'Slack の Incoming Webhook の URL ではありません（https://hooks.slack.com/services/…）': 'This is not a Slack incoming webhook URL (https://hooks.slack.com/services/…)',
+  'Discord の Webhook の URL ではありません（https://discord.com/api/webhooks/…）': 'This is not a Discord webhook URL (https://discord.com/api/webhooks/…)',
+  '同じ名前の送り先があります: {name}': 'A destination with this name already exists: {name}',
+  '送り先がありません: {name}（あるのは {list}）': 'No such destination: {name} (available: {list})',
+  '送り先が消されています': 'This destination has been removed',
+  '{service} につながりませんでした（{detail}）': 'Could not reach {service} ({detail})',
+  '{service} の Webhook が使えません。消されたか、止められています（{detail}）': 'The {service} webhook no longer works. It was removed or disabled ({detail})',
+  'Notion のトークンが通りませんでした。設定 → 接続 で入れ直してください': 'Notion rejected the token. Enter it again in Settings → Connections',
+  'Notion に書き込めませんでした。ページに Integration を招待し、「コンテンツを挿入」の権限を付けてください（{detail}）': 'Could not write to Notion. Invite the integration to the page and give it the "Insert content" capability ({detail})',
+  '{service} に送れませんでした（{detail}）': 'Could not send to {service} ({detail})',
+  'Notion が未接続です。設定 → 接続 で Notion のトークンを保存してください': 'Notion is not connected. Save a Notion token in Settings → Connections',
+  'Notion のページかデータベースの URL ではありません': 'This is not the URL of a Notion page or database',
+  'このデータベースには書き込めません': 'This database cannot be written to',
+  'ページは作りましたが、写しを付けられませんでした': 'The page was created, but the screenshot could not be attached',
   // schema（#1366）
   'http(s) の URL を書いてください': 'Write an http(s) URL',
   'https の URL を書いてください': 'Write an https URL',

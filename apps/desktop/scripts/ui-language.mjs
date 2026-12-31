@@ -14,7 +14,7 @@ export async function verifyUiLanguage(page, url, lang, width, shot, baseline = 
       getSession: [{ id: 'default', label: '共通', implicit: true, saved: false, autoLogin: {}, passkeys: [] }, { id: 'admin', label: '管理者', saved: true, savedAt: '2026-11-04T10:00:00Z', autoLogin: {}, passkeys: [] }],
       sessionTree: [], listRecents: [], listRuns: [], jobList: [], testsList: [],
       aiList: [], aiConnections: [], netRules: [], browserBookmarks: [], browserBookmarkLayout: { folders: [], order: [] }, browserOpen: state, browserHistory: [], originConfirmed: true,
-      chatList: [], listRefs: [], connectionsStatus: [], aiUsage: {}, getStorage: { quotaMB: 1024 }, getIdentity: {},
+      chatList: [], listRefs: [], connectionsStatus: [], issueDests: [], aiUsage: {}, getStorage: { quotaMB: 1024 }, getIdentity: {},
       browserStorage: { origin: target, cookies: [cookie], localStorage: [], sessionStorage: [], passkeys: [] },
       browserAudit: { findings: [{ kind: 'name', label: 'Unnamed button', detail: 'Missing name', target: { role: 'button' } }], counts: { name: 1 }, labels: { name: 'Names' } },
     };

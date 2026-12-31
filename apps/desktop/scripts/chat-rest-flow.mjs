@@ -17,7 +17,7 @@ export async function verifyChatRest(page, url, lang, screenshot) {
       getSettings: { project: { path: '/test/try', name: 'Try echo', baseUrl: target } },
       getSession: [], sessionTree: [], listRecents: [], listRuns: [], jobList: [], testsList: [],
       aiList: [], browserBookmarks: [], browserBookmarkLayout: { folders: [], order: [] }, browserOpen: state, browserHistory: history, originConfirmed: true,
-      listRefs: [], connectionsStatus: [], aiUsage: {}, getStorage: { quotaMB: 1024 }, getIdentity: {},
+      listRefs: [], connectionsStatus: [], issueDests: [], aiUsage: {}, getStorage: { quotaMB: 1024 }, getIdentity: {},
       aiConnections: [{ id: 'test-ai', kind: 'anthropic', label: 'Test AI', model: 'test-model', hasKey: true, isDefault: true }],
     };
     const handlers = {};

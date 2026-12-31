@@ -238,6 +238,9 @@ import {
   type FileDiff,
   gitOpenPullRequest,
   gitCreateIssue,
+  listIssueDests,
+  pickIssueDests,
+  sendIssueToDests,
   gitIssueOptions,
   gitPushWithPr,
   projectGitStatus,
@@ -4574,14 +4577,38 @@ async function cmdGit(project: Project, positional: string[], flags: Record<stri
         row(t('種類'), o.types);
         return;
       }
+      if (flagBool(flags, 'dests')) {
+        const dests = listIssueDests();
+        if (asJson) return json(dests);
+        if (dests.length === 0) out(t('送り先がありません。アプリの 設定 → 接続 で足してください'));
+        for (const d of dests) out(`${d.name} (${d.kind})`);
+        return;
+      }
       const title = flagString(flags, 'title');
       if (!title) fail(t('--title で Issue の題を渡してください'));
+      const body = flagString(flags, 'body') ?? '';
+      let to: string[] = [];
+      try {
+        to = pickIssueDests(flagList(argv, 'to')).map((d) => d.id);
+      } catch (e) {
+        fail((e as Error).message);
+      }
+      const copyTo = async (issueUrl: string) => {
+        if (to.length === 0) return [];
+        const { sent } = await sendIssueToDests(to, { title: title!, body, issueUrl });
+        if (sent.some((s) => !s.ok)) process.exitCode = 1;
+        if (!asJson) for (const s of sent) out(s.ok ? `${t('{name} に送りました', { name: s.name })}${s.url ? `: ${s.url}` : ''}` : t('{name} に送れませんでした: {reason}', { name: s.name, reason: s.reason ?? '' }));
+        return sent;
+      };
       const fields = { assignees: flagList(argv, 'assignee'), labels: flagList(argv, 'label'), milestone: flagString(flags, 'milestone'), type: flagString(flags, 'type') };
-      const r = await gitCreateIssue(project.root, { title, body: flagString(flags, 'body') ?? '', fields });
+      const r = await gitCreateIssue(project.root, { title, body, fields });
       if (r.state === 'manual') process.exitCode = 1;
-      if (asJson) return json({ state: r.state, url: r.url, ...(r.number ? { number: r.number } : {}), ...(r.reason ? { reason: r.reason } : {}), ...(r.masked ? { masked: r.masked } : {}), ...(r.dropped ? { dropped: r.dropped } : {}), ...(r.fullBody ? { bodyCut: true } : {}) });
+      // 送るのは、できた Issue の複製（リンクつき）。Issue ができていなければ送らない
+      const sent = r.state === 'created' && r.url ? await copyTo(r.url) : [];
+      if (asJson) return json({ state: r.state, url: r.url, ...(r.number ? { number: r.number } : {}), ...(r.reason ? { reason: r.reason } : {}), ...(r.masked ? { masked: r.masked } : {}), ...(r.dropped ? { dropped: r.dropped } : {}), ...(r.fullBody ? { bodyCut: true } : {}), ...(to.length ? { sent } : {}) });
       if (r.state === 'manual') {
         out(t('Issue を作れませんでした: {reason}', { reason: r.reason ?? '' }));
+        if (to.length > 0) out(t('Issue ができていないので、複製は送っていません'));
         if (r.url) out(t('Issue を作る画面: {url}', { url: r.url }));
         if (r.fullBody) out(t('本文は長いので、作る画面では一部を省きました'));
         return;
