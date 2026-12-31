@@ -8,7 +8,7 @@ import { reviewContext } from './src/context.mjs';
 const config = () => reviewContext()?.policy.config;
 const targetBranch = () => config()?.targetBranch ?? 'main';
 const remote = () => reviewContext()?.repository.remote ?? 'origin';
-import { blockingChecks, byAgentApp, isExternal, REQUIRED_CHECK, decodeState, factsOf, handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS, reviewStatus } from './core.mjs';
+import { approvedAt, blockingChecks, byAgentApp, isExternal, REQUIRED_CHECK, decodeState, factsOf, handoverNote, refreshComment, MAX_RISK3_ROUNDS, OWNER_MERGES, REVIEW_STATUS, reviewStatus } from './core.mjs';
 import { hidePaths, inputLeaks, leaks } from './safety.mjs';
 function association(number) {
   try {
@@ -60,6 +60,11 @@ export function loadPr(number) {
     cleanup();
     throw e;
   }
+}
+
+/** 承認する人が、今の版（head）に Approve を付けているか（外の人の PR を AI に見せる・マージする許可）。読めなければ投げて止める */
+export function approved(number, head, trusted) {
+  return approvedAt({ reviews: JSON.parse(sh('gh', ['api', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--paginate'])), trusted, head });
 }
 
 /**
@@ -172,6 +177,12 @@ export function mergeIfAllowed({ number, pr, trusted, repliesUntil, can }) {
       console.error(`#${number} はマージしません: CI の ${red[0].name ?? red[0].context} が ${red[0].conclusion || red[0].state || red[0].status} です（直してから回し直してください）`);
       process.exitCode = 1;
       return;
+    }
+    // 外の人の PR は、レビューの間に Approve が取り消されていないかを直前にもう一度確かめる（足されたコミットは下の版の照合で止まる）
+    if (pr.external && !approved(number, pr.head, trusted)) {
+      console.error(`#${number} はマージしません: 外の人の PR で、今の版（${pr.head.slice(0, 7)}）への承認する人の Approve がありません`);
+      process.exitCode = 1;
+      return false;
     }
     // gh pr merge は承認が足りないと bypass を使わずに止まる。マージの API は bypass が効き、sha が今の版と違えば GitHub が拒む
     if (ownPr({ pr, trusted, required })) sh('gh', ['api', '-X', 'PUT', `repos/{owner}/{repo}/pulls/${number}/merge`, '-f', `sha=${pr.head}`, '-f', 'merge_method=merge']);

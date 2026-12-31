@@ -48,7 +48,7 @@ test('同じ判定入力に同じ最終リスク・必須修正・マージ可�
     { input: { level: 2, userVisible: false }, expected: [1, [], true] },
     { input: { level: 2, userVisible: true, userFacingChanges: ['  '] }, expected: [2, [], false] },
     { input: { level: 1, mustFix: [{ item: '直す', critical: false }] }, expected: [1, ['直す'], false] },
-    { input: { level: 1 }, external: true, expected: [3, [], false] },
+    { input: { level: 1 }, hold: '理由', expected: [3, [], false] },
     { input: { level: 1, previous: [{ item: '前回', status: 'fixed' }] }, outstanding: ['前回'], sameHead: true, expected: [1, ['前回'], false] },
     { input: { level: 1 }, outstanding: ['前回'], expected: [1, ['前回'], false] },
     { input: { level: 1, previous: [{ item: '前回', status: 'fixed' }] }, outstanding: ['前回'], expected: [1, [], true] },
@@ -60,7 +60,7 @@ test('同じ判定入力に同じ最終リスク・必須修正・マージ可�
     const input = visibleLevel({ why: '記録した判断', ...c.input });
     const admitted = admitNew(input.mustFix ?? [], { later: Boolean(c.outstanding), recheck: c.recheck });
     const decided = carryOver(c.outstanding ?? [], { ...input, ...admitted }, { sameHead: c.sameHead });
-    const level = decided.toOwner?.length ? 3 : finalLevel({ decided, external: c.external });
+    const level = decided.toOwner?.length ? 3 : finalLevel({ decided, hold: c.hold });
     assert.deepEqual([level, decided.mustFix, mergeable({ level, mustFix: decided.mustFix, errors: 0, userFacingChanges: changesOf(decided) }).ok], c.expected);
   }
   assert.equal(countRisk3({ state: { risk3Rounds: 1 }, level: 3, errors: 0, external: false, mustFix: ['直す'] }), 1);

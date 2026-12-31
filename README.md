@@ -125,6 +125,7 @@ echo-test/            echo 自身を対象にした echo のテスト（desktop�
 ```mermaid
 flowchart TD
     pr["変更を PR で出す"] --> check["CI と AI の確認"]
+    outside["外の人が PR を出す"] -->|"承認する人が差分を見て<br>Approve"| check
     check -->|"リスク 0〜2 はそのまま<br>リスク 3 は承認する人がマージ"| main(["main に入る"])
 
     main -->|"サイトの変更なら、すぐ"| site["テストして公開"]

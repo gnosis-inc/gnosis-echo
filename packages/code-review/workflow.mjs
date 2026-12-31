@@ -1,6 +1,6 @@
 // PR が叶えたいユースケースを壊しうるか（リスク）を LLM が決め、ユースケースごとの担当（docs/review/reviewers/）が見る（docs/review/README.md）。
 //
-//   npm run review -- <PR 番号> [--risk] [--dry-run] [--merge] [--external] [--only a,b] [--with claude|codex]
+//   npm run review -- <PR 番号> [--risk] [--dry-run] [--merge] [--only a,b] [--with claude|codex]
 //   npm run review -- --local [--risk] [--only a,b] [--with claude|codex]   まだ PR にしていない手元の変更（origin/main との差分）
 //
 // 流れ:
@@ -8,8 +8,8 @@
 //   2. 0 ならそのままマージ。1・2・3 なら担当が見て、指摘と「リスクを上げる・下げる・そのまま」の提案を出す
 //   3. 決める役（LLM）が、最初の判断と担当の提案を突き合わせて最終のリスクと「マージ前に必ず直すもの」を決める
 //   4. 最終が 0・1・2 で必ず直すものが無ければマージ。3 はマージせず、承認する人が GitHub でマージする
-//   5. リスク 3 で必須修正が無い回は 2 回まで。必須修正を残した完了回は 3 回で以降は確かめだけ。その後は AI を呼ばず、増えた差分と返事をコメントに足すだけ（外の人の PR は対象外）
-// 機械的に決めるのは「外の人の PR は 3」だけ（PR の文章で LLM を誘導できるので、LLM の判断だけでマージまで届かせない）。
+//   5. リスク 3 で必須修正が無い回は 2 回まで。必須修正を残した完了回は 3 回で以降は確かめだけ。その後は AI を呼ばず、増えた差分と返事をコメントに足すだけ
+// 外の人の PR は、承認する人が今の版に GitHub で Approve を付けてから見る。その後は同じ流れ。CI・レビューの仕組みに触る PR などは機械的に 3（externalHold）。
 //
 // 作った AI と逆の AI に先に頼む（Claude が作ったものは Codex、Codex が作ったものは Claude、人や不明なものは両方）。
 // 逆の AI は努力義務。未導入・認証切れ・利用上限・時間切れで答えなければ、使ってよい残りの AI（作った AI を含む）に同じ段を頼む（#1396）。
@@ -32,7 +32,7 @@ import { runSizeCommand } from './src/size-command.mjs';
 import { carriedFrom, carriedSection } from './src/previous-round.mjs';
 import { assessPrompt, promptFor, decidePrompt } from './prompts.mjs';
 import { hidePaths, hideDeep, inputLeaks, leaks } from './safety.mjs';
-import { aiOrder, candidates, planAI, failureKind, noOpinion, FAILURE_KINDS, STAGES, authorOf, sensitivePatterns, factsOf, handedOver, gatedLevel, finalLevel, pickReviewers, unchangedSince, floorLevel, countRisk3, seenFor, report, mergeable, assessSchema, strict, REVIEW_SCHEMA, DECIDE_SCHEMA } from './core.mjs';
+import { aiOrder, candidates, planAI, failureKind, noOpinion, FAILURE_KINDS, STAGES, authorOf, sensitivePatterns, factsOf, handedOver, gatedLevel, externalHold, finalLevel, pickReviewers, unchangedSince, floorLevel, countRisk3, seenFor, report, mergeable, assessSchema, strict, REVIEW_SCHEMA, DECIDE_SCHEMA } from './core.mjs';
 import { matchesSchema, visibleLevel, changesOf, offScreenOf, testedOf, countFixRounds } from './policy-parity.mjs';
 
 export function reviewSchema(reviewers) {
@@ -148,10 +148,16 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
   try {
     // 受け手が回す札は、札の版のときだけ見る（MR が先に進んでいれば、新しい版の札が別に出ている）
     if (expectHead && pr.head !== expectHead) throw new Error(`#${number} は札の版 ${expectHead.slice(0, 7)} から ${pr.head.slice(0, 7)} に進みました`);
-    // 外の人の PR は、頼まれたときだけ見る（AI を誘導する文が入っているかもしれないので、人がまず目を通してから）
-    if (pr.external && !argv.includes('--external')) {
+    // 外の人の PR は、承認する人が今の版に Approve を付けてから見る（AI を誘導する文が入っているかもしれないので、人がまず目を通す）。
+    // 承認がどの版に付いたかを確かめられない forge（GitLab）は、--external で人が見たことを示し、必ず 3 にする
+    const approved = Boolean(pr.external && forge.approved && (await forge.approved(number, pr.head, trustedLogins())));
+    if (pr.external && forge.approved && !approved) {
+      throw new Error(`#${number} は外の人の PR です。承認する人が差分を見て、今の版（${pr.head.slice(0, 7)}）に GitHub で Approve を付けてから回してください（コミットが足されると、前の Approve は数えません）`);
+    }
+    if (pr.external && !forge.approved && !argv.includes('--external')) {
       throw new Error(`#${number} は外の人の PR です。人が目を通してから --external を付けて回してください`);
     }
+    const hold = externalHold({ external: pr.external, approved, files: pr.files, diff: pr.diff });
     // 担当を絞った・AI を選んだ実行は試し。正式な判定（コメント・ラベル）もマージもしない
     const trial = Boolean(arg('--only') || arg('--with'));
     const riskOnly = argv.includes('--risk');
@@ -160,7 +166,7 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
     const repliesUntil = new Date().toISOString();
     const previous = local || riskOnly ? null : await forge.previousReview(number, trusted);
     // リスク 3 で AI が上限まで見た PR は、承認に回す（AI を呼ばない）。試しの実行は書き込まないので止めない
-    if (!trial && !pr.external && handedOver(previous?.state)) {
+    if (!trial && (!pr.external || approved) && handedOver(previous?.state)) {
       if (!argv.includes('--dry-run')) await beforeWrite();
       await forge.handover({ number, pr, previous, patterns, repliesUntil, dryRun: argv.includes('--dry-run'), merge: argv.includes('--merge') });
       return outcome({ level: 3, mustFix: previous.state.mustFix ?? [] });
@@ -197,7 +203,7 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
     let assessment = visibleLevel(gatedLevel(assessed.output));
     console.error(`  最初の判断: リスク ${assessment.level}（${assessed.engine}）`);
     if (riskOnly) {
-      const text = hidePaths(`リスク ${finalLevel({ decided: assessment, external: pr.external })}: ${assessment.why}${pr.external ? '（外の人の PR なので 3）' : ''}`, pr.tree);
+      const text = hidePaths(`リスク ${finalLevel({ decided: assessment, hold })}: ${assessment.why}${hold ? `（${hold} 3）` : ''}`, pr.tree);
       if (leaks(text)) throw new Error('結果に秘密らしいものが混ざっていたので、出しません（gitleaks）');
       console.log(text);
       return;
@@ -251,8 +257,8 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
     // 作り手の「直さない」を受け入れた件は、承認する人がマージするまで持ち越して 3 にする（次の回が 0・1 でも消さない）
     const pendingOwner = [...new Set([...(previous?.state?.pendingOwner ?? []), ...(decided.declined ?? []), ...(decided.toOwner ?? [])])];
     const unchanged = unchangedSince(previous, pr.head);
-    const level = pendingOwner.length ? 3 : floorLevel({ level: finalLevel({ decided, external: pr.external }), previous, unchanged });
-    if (level !== finalLevel({ decided, external: pr.external }) && !pendingOwner.length) {
+    const level = pendingOwner.length ? 3 : floorLevel({ level: finalLevel({ decided, hold }), previous, unchanged });
+    if (level !== finalLevel({ decided, hold }) && !pendingOwner.length) {
       decided.why = `${decided.why}（前回 AI が見た版から何も変わっていないので、前回のリスク ${level} より下げません）`;
     }
     // 承認待ち（直さないとした件・確かめだけの回の重大な指摘）で 3 に上げたときは、コメントの最終の判断と理由にも出す
@@ -262,7 +268,7 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
       decided.level = 3;
     }
 
-    const rounds = countRisk3({ state: previous?.state, level, errors, external: pr.external, unchanged, mustFix: decided.mustFix });
+    const rounds = countRisk3({ state: previous?.state, level, errors, external: pr.external && !approved, unchanged, mustFix: decided.mustFix });
     const fixRounds = countFixRounds({ state: previous?.state, mustFix: decided.mustFix, errors, unchanged });
     const since = new Date().toISOString();
     // 引き継ぐ状態も、埋める前に手元のパスを伏せる（コメントからは見えなくても、復元できるので）
@@ -271,7 +277,7 @@ export async function main({ forge = github, engines: engineAdapters = ENGINES, 
     // 実際に答えた AI（段ごとの記録から）。作った AI と同じ AI が見たかも残す
     const answered = [...new Set(attempts.filter((a) => a.ok).map((a) => a.ai))];
     const ai = { author, answered, sameAsAuthor: answered.includes(author), attempts };
-    const text = hidePaths(report({ level, external: pr.external, assessment, decided, results, author, engines: answered, attempts, carried, head: pr.head, since, state, skipped, errors, recheck, platform: context?.repository.provider === 'gitlab' ? 'GitLab' : 'GitHub', statusName: config?.statusName }), pr.tree);
+    const text = hidePaths(report({ level, hold, assessment, decided, results, author, engines: answered, attempts, carried, head: pr.head, since, state, skipped, errors, recheck, platform: context?.repository.provider === 'gitlab' ? 'GitLab' : 'GitHub', statusName: config?.statusName }), pr.tree);
     // 画面やログにも出す前に、秘密が混ざっていないか調べる
     if (leaks(text)) throw new Error('結果に秘密らしいものが混ざっていたので、出しません（gitleaks）');
     console.log(text);
