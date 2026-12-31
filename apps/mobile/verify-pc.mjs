@@ -15,6 +15,8 @@ import protocol from '../../packages/protocol/dist/index.js';
 
 const APP = 'http://127.0.0.1:47127';
 const PORT = 47128;
+// 書き込みを断るファイル（送り損ねの確かめ）と、断った回数
+let refuse = '', refused = 0;
 const SERVER = `http://127.0.0.1:${PORT}`;
 const RFC_SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
@@ -40,6 +42,7 @@ const server = http.createServer(async (req, res) => {
     return send(200, JSON.stringify({ items: [...blobs.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ name: k, generation: String(v.gen) })) }), { 'content-type': 'application/json' });
   }
   const name = decodeURIComponent(u.pathname.slice('/v1/blobs/'.length));
+  if (refuse && req.method === 'PUT' && name.endsWith(refuse)) { refused++; return send(503); }
   const cur = blobs.get(name);
   if (req.method === 'GET' && failOnce.delete(name)) return send(503);
   if (req.method === 'GET') return cur ? send(200, cur.data, { etag: `"${cur.gen}"` }) : send(404);
@@ -256,7 +259,7 @@ try {
       await page.exposeFunction('bioSign', text => cancel ? null : sign('sha256', Buffer.from(text), pair.privateKey).toString('base64url'));
       await page.evaluate(pub => {
         window.Capacitor = { isNativePlatform: () => true, Plugins: { EchoApprove: {
-          key: async () => ({ pub }),
+          key: async () => ({ pub: window.testPub ?? pub }),
           sign: async ({ text }) => { const sig = await window.bioSign(text); if (!sig) throw Object.assign(Error('やめた'), { code: 'CANCELLED' }); return { sig }; },
         } } };
       }, approver);
@@ -266,6 +269,20 @@ try {
       await approve.waitFor({ timeout: 15000 });
       assert.deepEqual(await open(main, 'approver.json', blobs.get(`mobile/${main.box}/approver.json`).data), { v: 1, pub: approver });
       await page.screenshot({ path: '../../docs/screenshots/1440/' + engine.name() + '-approval.png', fullPage: true });
+      // 指紋・顔の登録が変わって鍵が替わったら置き直す。そのとき通信が切れていても、戻れば届く
+      const offered = async () => (await open(main, 'approver.json', blobs.get(`mobile/${main.box}/approver.json`).data)).pub;
+      const changed = approver.slice(0, -4) + 'AAAA';
+      refuse = 'approver.json';
+      refused = 0;
+      await page.evaluate(p => { window.testPub = p; }, changed);
+      for (let i = 0; !refused && i < 75; i++) await page.waitForTimeout(200);
+      assert(refused, '替わった鍵を送ろうとする');
+      assert.equal(await offered(), approver);
+      refuse = '';
+      const end = Date.now() + 15000;
+      while (await offered() !== changed && Date.now() < end) await page.waitForTimeout(200);
+      assert.equal(await offered(), changed, '次の見回りで届く');
+      await page.evaluate(() => { delete window.testPub; });
       await approve.click();
       await page.getByText('認めるなら印を付けてください').waitFor();
       await approvalLi.getByRole('checkbox').check();

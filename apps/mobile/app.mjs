@@ -91,10 +91,9 @@ async function refreshPcs(current) {
       const sig = JSON.stringify(items.map(i => [i.id, i.site, i.user, i.secret, i.digits, i.period, i.algorithm]));
       view.state.textContent = items.length ? '' : 'PC の echo に認証アプリの鍵がありません。';
       view.keys = items;
-      if (canApprove() && !view.offered) {
-        // 生体認証が使えない端末では置けない（承認のカードに理由を出す）
-        view.offered = true;
-        await offerKey(entry).catch(() => {});
+      if (canApprove()) {
+        // 送り損ねた・登録が変わって鍵が替わったときは、次の見回りで置き直す。生体認証が使えない端末では置けない（承認のカードに理由を出す）
+        view.offered = await offerKey(entry, view.offered).catch(() => view.offered);
         if (current !== generation) return;
       }
       await refreshCalls(entry, view, current);
@@ -131,7 +130,7 @@ function pcSection(entry) {
     await dropPc(entry);
   };
   el('pcs').append(section);
-  return { section, state, list: section.querySelector('div'), calls: section.querySelector('ol'), updates: [], sig: '', keys: [], callSig: '', cards: new Map(), offered: false, sent: new Set() };
+  return { section, state, list: section.querySelector('div'), calls: section.querySelector('ol'), updates: [], sig: '', keys: [], callSig: '', cards: new Map(), offered: '', sent: new Set() };
 }
 
 // ---- PC からの呼び出し（#1439 の ④）: PC の echo が人を待っているものに、その場で答える ----

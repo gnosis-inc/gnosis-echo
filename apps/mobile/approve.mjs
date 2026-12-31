@@ -12,12 +12,14 @@ export async function approvalText({ box, id, challenge, plan, allowDestroy }) {
   return ['gnosis-echo-approve:1', box, id, challenge, toB64u(new Uint8Array(hash)), allowDestroy ? 'destroy' : 'keep'].join('\n');
 }
 
-/** 公開鍵を箱に置く（同じなら何もしない）。指紋・顔の登録を変えると鍵が替わり、PC で認め直すまで承認できない */
-export async function offerKey(link) {
+/** 公開鍵を箱に置き、置けた鍵を返す（offered = 前に置けた鍵。同じなら通信しない）。指紋・顔の登録を変えると鍵が替わり、PC で認め直すまで承認できない */
+export async function offerKey(link, offered) {
   const { pub } = await plugin().key();
+  if (pub === offered) return pub;
   const cur = await read(link, 'approver.json');
-  if (cur?.value?.pub === pub) return;
+  if (cur?.value?.pub === pub) return pub;
   await write(link, 'approver.json', { v: 1, pub }, cur?.generation);
+  return pub;
 }
 
 /** 生体認証を通して署名し、PC に置く答えを返す。取り消し・使えないときは throw（code: CANCELLED / CHANGED / UNAVAILABLE） */
