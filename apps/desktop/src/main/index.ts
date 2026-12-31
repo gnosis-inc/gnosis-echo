@@ -193,6 +193,7 @@ import {
   attachDirFor,
   listRepoProjects,
   attachRepo,
+  sameRepo,
   importRepo,
   listRemoteRepos,
   originOf,
@@ -1706,7 +1707,7 @@ function sessionTree() {
       const dir = current && projectPath ? projectPath : listed;
       const project = new Project(dir);
       const config = project.readConfig();
-      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(canAttachRepo(dir) ? { canAttachRepo: true } : {}), ...(newChangesIn(dir) > 0 ? { newChanges: newChangesIn(dir) } : {}), ...(config.target.kind === 'web' && !readWouldPrompt(dir) && repoIdentitySync(dir) ? { track: tracked(dir) } : {}), ...aiWorkIn(dir) });
+      out.push({ path: dir, name: config.name, current, icon: targetIcon(dir, config), ...lookOf(key), ...(config.target.kind !== 'web' ? { appTarget: true } : {}), ...(noRepo(dir) ? { noRepo: true } : {}), ...(newChangesIn(dir) > 0 ? { newChanges: newChangesIn(dir) } : {}), ...(config.target.kind === 'web' && !readWouldPrompt(dir) && repoIdentitySync(dir) ? { track: tracked(dir) } : {}), ...aiWorkIn(dir) });
     } catch {
       // 読めないものは飛ばす
     }
@@ -2806,8 +2807,9 @@ function closeProject(): Promise<void> {
   return closed;
 }
 
-/** 後からリポジトリに紐付けられるテスト先か: URL だけで始めた（echo のデータの下にある）もので、まだリモートが無い */
-function canAttachRepo(dir: string): boolean {
+/** まだリポジトリが無いテスト先か: URL だけで始めた（echo のデータの下にある）もので、まだリモートが無い。
+ * 紐付け・付け替えはどのテスト先でもできる（これは呼び名と、git の欄の「PR を作る」の代わりのボタンを分けるだけ） */
+function noRepo(dir: string): boolean {
   if (path.relative(targetsBase(), dir).startsWith('..')) return false;
   const id = repoIdentitySync(dir);
   return !id || (id.relative === '' && !originOfRepoDir(id.repoDir));
@@ -5958,7 +5960,7 @@ function registerIpc(): void {
     }
     const tree = sessionTree();
     const row = tree.find((x) => targetKey(x.path) === key);
-    return targetContextRows(String(dir), { isCurrent, baseUrl, tree, app: Boolean(row?.appTarget), browsers: targetBrowserRows(String(dir)) });
+    return targetContextRows(String(dir), { isCurrent, baseUrl, tree, app: Boolean(row?.appTarget), noRepo: Boolean(row?.noRepo), browsers: targetBrowserRows(String(dir)) });
   });
   // まとまりの下の「＋ タブ」で選ぶブラウザ。空なら一覧を出さずにそのまま開く
   // （人が最後のタブを閉じて開いているブラウザが無いときも、押したらすぐ開き直す #1320）
@@ -6044,11 +6046,10 @@ function registerIpc(): void {
     listRemoteRepos(service === 'gitlab' ? 'gitlab' : 'github', repoFetch((u, init) => net.fetch(u, init))),
   );
   // 「リポジトリの紐付け」: 選んだリポジトリの echo-test/ にテスト先があればそれを開き（複数なら選ぶ）、
-  // 無ければ URL だけで始めたテスト先を移して作る。url が無ければこの PC のフォルダを選ぶ（やめたら null）
+  // 無ければいまのテスト先を移して作る（既にリポジトリにあるテスト先の付け替えも同じ）。url が無ければこの PC のフォルダを選ぶ（やめたら null）
   ipcMain.handle('repos:attach', async (_e, url?: unknown) => {
     const from = projectPath;
     if (!from) throw new Error(t('テスト先を開いていません'));
-    if (!canAttachRepo(from)) throw new Error(t('このテスト先には既にリポジトリがあります'));
     let picked: string;
     if (url === undefined) {
       const r = await dialog.showOpenDialog({ title: t('紐付けるリポジトリのフォルダを選ぶ'), properties: ['openDirectory'] });
@@ -6059,6 +6060,8 @@ function registerIpc(): void {
     }
     const root = findRepoRoot(picked);
     if (!root) throw new Error(t('git のリポジトリではありません'));
+    // 付け替えで、いまのリポジトリを選んだ（そのまま進むと、いまのテスト先を開き直すだけになる）
+    if (sameRepo(from, root)) throw new Error(t('いまのテスト先が入っているリポジトリです。別のリポジトリを選んでください'));
     if (listRepoProjects(root).length === 0) return attachRepoNow(from, root);
     // 取り込みを待つ間にテスト先を替えていたら、見ている画面を奪わない
     if (projectPath !== from) throw new Error(t('テスト先が切り替わったので、リポジトリの紐付けをやめました'));

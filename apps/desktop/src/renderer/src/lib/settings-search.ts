@@ -88,7 +88,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     tab: 'service',
     title: t('リポジトリ'),
     description: t('テスト先をリポジトリに紐付けて、テストをチームと共有する'),
-    keywords: ['repository', 'attach', 'git', 'github', 'gitlab', 'link', '紐付け', '紐づけ', 'リポジトリ設定', 'リポジトリをつける', '共有'],
+    keywords: ['repository', 'attach', 'git', 'github', 'gitlab', 'link', '紐付け', '紐づけ', 'リポジトリ設定', 'リポジトリをつける', '付け替え', '付け替える', 'change', '共有'],
   },
   {
     id: 'service.url',

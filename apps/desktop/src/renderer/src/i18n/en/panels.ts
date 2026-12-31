@@ -453,6 +453,7 @@ export default {
   'テスト先のアイコンの画像・色・文字': 'Image, color and label of the test target icon',
   'リポジトリ': 'Repository',
   '紐付ける…': 'Link…',
+  '付け替える…': 'Change…',
   'テスト先をリポジトリに紐付けて、テストをチームと共有する': 'Link the test target to a repository to share its tests with your team',
   'アイコンの見本': 'Icon preview',
   'この画像は読めません': 'This image can\'t be read',

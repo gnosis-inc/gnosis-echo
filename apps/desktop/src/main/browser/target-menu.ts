@@ -86,20 +86,21 @@ export function switchTargetRows(tree: Target[], isCurrent: boolean): Array<{ la
 export type TargetContextRow =
   | { separator: true }
   | { label: string; action: TabAction }
-  | { label: string; action: { type: 'new-project' | 'open-settings' | 'remove-target' | 'open-target-tab'; dir: string } }
+  | { label: string; action: { type: 'new-project' | 'open-settings' | 'attach-repo' | 'remove-target' | 'open-target-tab'; dir: string } }
   | { label: string; newTab: true }
   | { label: string; open: string }
   | { label: string; submenu: Array<{ label: string; action: { type: 'open-recent'; dir: string } | TabAction }> };
 
 /**
- * テスト先の右クリック・⋯ のメニュー: 新しいタブ・設定・既定のブラウザで開く・テスト先を切り替える・一覧から外す。
+ * テスト先の右クリック・⋯ のメニュー: 新しいタブ・設定・リポジトリ・既定のブラウザで開く・テスト先を切り替える・一覧から外す。
  * 新しいタブは一番上（#1412。テスト先のまとまりの中から開く入口が無く、作れないように見えた）。
  * いま開いているテスト先ならそのブラウザに 1 枚足す（newTab）、ほかのテスト先は切り替えて 1 枚。
  * 「ブラウザを選んで新しいタブ」は、アカウントを分けたブラウザから選んで開く（#1540。browsers が空なら出さない）。
  * アプリのテスト先（Electron）はタブを持たないので出さない。
+ * リポジトリは、まだ無ければ「紐付ける」、あれば「付け替える」（設定や git の欄まで探さずに済むように）。
  * ブランチを選ぶ行は置かない（echo は追うブランチ 1 本で動く。マージ前のブランチは「PR の確認」で）
  */
-export function targetContextRows(dir: string, opts: { isCurrent: boolean; baseUrl: string; tree: Target[]; app?: boolean; browsers?: BrowserRow[][] }): TargetContextRow[] {
+export function targetContextRows(dir: string, opts: { isCurrent: boolean; baseUrl: string; tree: Target[]; app?: boolean; noRepo?: boolean; browsers?: BrowserRow[][] }): TargetContextRow[] {
   const rows: TargetContextRow[] = [];
   if (!opts.app) {
     rows.push(opts.isCurrent ? { label: t('新しいタブ'), newTab: true } : { label: t('新しいタブ'), action: { type: 'open-target-tab', dir } });
@@ -110,6 +111,7 @@ export function targetContextRows(dir: string, opts: { isCurrent: boolean; baseU
   rows.push(
     // 開いていないテスト先は開いてから（いまの仕事から切り替わるので名前で分かるように）
     { label: opts.isCurrent ? t('設定…') : t('開いて設定…'), action: { type: 'open-settings', dir } },
+    { label: opts.noRepo ? t('リポジトリを紐付ける…') : t('リポジトリを付け替える…'), action: { type: 'attach-repo', dir } },
     { separator: true },
   );
   if (opts.isCurrent && /^https?:\/\//i.test(opts.baseUrl)) rows.push({ label: t('既定のブラウザで開く'), open: opts.baseUrl }, { separator: true });
