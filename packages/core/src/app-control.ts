@@ -241,6 +241,8 @@ export type ControlAsk =
   | { op: 'change-remove'; id: string }
   /** 設定「自動で確かめる」の AI の確認。when = merge（PR / MR が取り込まれたとき）か commit（手元でコミットしたとき）。省けば両方 */
   | { op: 'change-auto'; on?: boolean; when?: 'merge' | 'commit' }
+  /** git の追跡（左上の「git の追跡」と同じもの）。target を渡せばそのテスト先の track（追跡）・ai（AI の確認）を入・切、away = 席を外している間も AI を使うか。どれも省けば読むだけ */
+  | { op: 'git-track'; target?: string; track?: boolean; ai?: boolean; away?: boolean }
   /** 変わった画面と「見た」の印。screen を渡せば on（既定 true）でその画面を見た・外す（画面の「見た」と同じ保存処理）。省けば読むだけ */
   | { op: 'change-seen'; id: string; screen?: string; on?: boolean }
   /** 左の欄の「変更の流れ」（リリース候補と変更ごとの確かめの状態）。select で候補（比較範囲の id）を選ぶ・null で外す。省けば読むだけ */
@@ -368,6 +370,11 @@ export type ControlChange = {
   /** 溜まった変更をまとめて 1 回で確かめたときの、その全部の名前 */
   batch?: string[];
 };
+/** AI が調べた変更 1 件。tokens = その確認が使った量（入力と出力。記録を始める前の確認には無い）、superseded = 新しいコミットに置き換わった */
+export type GitTrackCheck = { id: string; label: string; title: string; state: ControlChange['state']; message: string; at: string; tokens?: number; superseded?: true };
+export type GitTrackTarget = { path: string; name: string; current: boolean; track: boolean; ai: boolean; checks: GitTrackCheck[] };
+/** away = 席を外している間も AI の確認を始めるか、today = 今日この PC の echo が使ったトークン（全部の AI） */
+export type GitTrackView = { targets: GitTrackTarget[]; away: boolean; today: number };
 /** 変更の変わった画面（AI の確認の対象）。seen = 人が「見た」とした */
 export type ControlChangeScreen = { id: string; name: string; path: string; seen: boolean };
 /** お気に入りの変更。add の url を省くと見えているタブ（⌘D と同じ） */
@@ -581,6 +588,7 @@ export type ControlReply =
   | { ok: true; op: 'task'; task: ControlTask }
   /** change = 変更（auto で別のブランチ・何もしなかったときは null と skipped）、started = いま流し始めたか */
   | { ok: true; op: 'change'; change: ControlChange | null; started: boolean; skipped?: string }
+  | { ok: true; op: 'git-track'; view: GitTrackView }
   /** autos = 合図ごとの入・切（auto はどちらかが入）。片方だけ変えられない前のアプリは返さない */
   | { ok: true; op: 'changes'; auto: boolean; autos?: { merge: boolean; commit: boolean }; changes: ControlChange[] }
   | { ok: true; op: 'change-screens'; change: ControlChange; screens: ControlChangeScreen[] }

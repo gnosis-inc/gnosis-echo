@@ -62,6 +62,7 @@ export default {
   '、': ', ',
   'ぜんぶ': 'All',
   'AI で変更を確かめる': 'Check Changes with AI',
+  '10 分操作が無いとき・画面がロックされているときも、AI の確認を自動で始める。この PC の設定': 'Start AI checks automatically even when there has been no activity for 10 minutes or the screen is locked. A setting for this PC',
   'PR / MR が取り込まれたとき': 'When a PR / MR Is Merged',
   '手元でコミットしたとき': 'When You Commit Locally',
   '止める': 'Stop',

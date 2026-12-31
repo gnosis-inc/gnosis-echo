@@ -287,6 +287,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     keywords: ['trigger', 'きっかけ', 'pr', 'mr', 'pull request', 'merge request', 'merge', 'マージ', '取り込み', 'commit', 'コミット', '変更', 'AI', '自動', 'auto'],
   },
   {
+    id: 'triggers.away',
+    tab: 'triggers',
+    title: t('席を外している間も AI を使う'),
+    description: t('10 分操作が無いとき・画面がロックされているときも、AI の確認を自動で始める。この PC の設定'),
+    keywords: ['席を外す', '離席', '離れ', '放置', '不在', 'ロック', '消費', '節約', 'トークン', 'AI の確認', 'away', 'idle', 'lock', 'token', 'unattended'],
+  },
+  {
     id: 'triggers.list',
     tab: 'triggers',
     title: t('定期実行'),

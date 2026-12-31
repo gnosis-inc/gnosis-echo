@@ -9,7 +9,7 @@
     "app": ["status", "run", "explore", "cancel", "open", "schedule", "telemetry", "side", "jobs", "job", "settings", "update", "account", "sync", "authenticators", "ai", "prompts", "recents", "diagnostics", "logins", "targets", "config"],
     "browser": ["status", "tabs", "open", "close", "move", "autologin", "net", "passkeys", "save-login", "history", "console", "storage", "audit", "memory", "timings", "speed", "fill", "mark", "rule", "conditions", "bookmark", "ai"],
     "review": ["checks", "add", "edit", "rm", "prepare", "flow"],
-    "changes": ["list", "stop", "takeover", "rm", "auto", "seen"],
+    "changes": ["list", "stop", "takeover", "rm", "auto", "track", "seen"],
     "accounts": ["list", "add", "update", "rm", "forget", "logout"],
     "inbox": ["list", "add", "rm", "try", "probe", "workspaces", "check", "address", "status", "disconnect"],
     "files": ["list", "keep", "rename", "rm", "track", "pull"],

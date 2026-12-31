@@ -71,9 +71,51 @@ nodes:
           selector: '[data-setting="triggers.changes"] label:nth-child(2)
             input:not(:checked)'
       causedBy: merge
-  - id: close
+  - id: away
     after:
       - merge-only
+    steps:
+      - action: fill
+        describe: 設定の検索で「離席」を探す
+        role: textbox
+        name: 設定を探す
+        value: 離席
+  - id: away-found
+    after:
+      - away
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 席を外している間の切り替えが見つかり、初めは切
+          selector: '[data-setting="triggers.away"] input:not(:checked)'
+      causedBy: away
+  - id: away-on
+    after:
+      - away-found
+    steps:
+      - action: fill
+        describe: 検索を消す
+        role: textbox
+        name: 設定を探す
+        value: ""
+      - action: click
+        describe: 「席を外している間も AI を使う」を入れる
+        role: checkbox
+        name: 席を外している間も AI を使う
+  - id: away-is-on
+    after:
+      - away-on
+    check:
+      confirms: 設定
+      steps:
+        - action: expectVisible
+          describe: 切り替えが入になる
+          selector: '[data-setting="triggers.away"] input:checked'
+      causedBy: away-on
+  - id: close
+    after:
+      - away-is-on
     steps:
       - action: press
         describe: 設定を閉じる

@@ -1,0 +1,20 @@
+.gt { flex: none; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.gt-open { width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 12px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.gt-open:hover, .gt-open.on { background: var(--runbg); }
+.gt-open svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.gt-count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gt-panel { position: fixed; z-index: 45; box-sizing: border-box; width: 460px; max-width: calc(100vw - 24px); overflow-y: auto; padding: 4px 14px 10px; font-size: 13px; line-height: 1.5; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(30, 40, 70, 0.18); }
+.gt-target { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.gt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.gt-head b { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-panel label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.gt-panel label:has(input:disabled) { opacity: 0.5; cursor: default; }
+.gt-panel ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.gt-check { width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 12px; text-align: left; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 7px; cursor: pointer; }
+.gt-check:hover:enabled { background: var(--runbg); }
+.gt-check:disabled { cursor: default; color: var(--muted); }
+.gt-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.gt-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding-top: 10px; }
+.gt-foot > span { color: var(--muted); }
+@media (max-width: 420px) { .gt-check { grid-template-columns: 14px minmax(0, 1fr); } .gt-meta { grid-column: 2; } }

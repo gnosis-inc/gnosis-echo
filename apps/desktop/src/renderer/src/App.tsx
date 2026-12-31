@@ -70,6 +70,7 @@ import { RangeOverview, RangeRow } from './RangeOverview';
 /** 本文に比較範囲を出しているときの changeShown */
 const RANGE_SHOWN = 'range';
 import type { ReleaseFlow } from '@gnosis-echo/core';
+import { GitTrack } from './GitTrack';
 import { SchedulePanel } from './SchedulePanel';
 import { sideFoot } from './lib/side-foot.js';
 import { ElsewhereWork, TargetFavorites, TargetHead, TargetMenu, TargetsPanel } from './TargetTree';
@@ -3897,7 +3898,10 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   };
   /** 左の欄の一番上: 登録したテスト先のアイコン（Dia のお気に入りのように #1433）。押すとそのテスト先へ */
   const targetFavs = (
-    <TargetFavorites tree={sessionTree} onOpen={(path) => void openTarget(path)} onTargetMenu={showTargetMenu} onReorder={reorderTargets} />
+    <>
+      <TargetFavorites tree={sessionTree} onOpen={(path) => void openTarget(path)} onTargetMenu={showTargetMenu} onReorder={reorderTargets} />
+      <GitTrack tree={sessionTree} onError={setUiError} onCheck={(path, id) => void followTarget(path).then((ok) => { if (ok) { switchMode('change'); setChangeShown(id); } })} />
+    </>
   );
   /**
    * 左の欄の一番下: サインインの丸（押すと設定）、別のテスト先で AI が動いていればその印。テスト先が 1 つも無いときだけ「＋ テスト先を足す」も

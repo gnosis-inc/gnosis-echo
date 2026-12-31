@@ -39,10 +39,12 @@ export type ReviewChange = {
   /** 人が「見た」とした変わった画面（確認の target id）。見たかどうかは人の印で、確認の結果とは別 */
   seen?: string[];
   /**
-   * 開いていない間に見つけたコミット（#1688）。new = まだ一覧で見ていない（アイコンの件数に数える）、
-   * seen = 見たが、開いたときに始める AI の確認の番がまだ来ていない。流し始めると消える
+   * 開いていない間・席を外している間に見つけたコミット（#1688）。new = まだ一覧で見ていない（アイコンの件数に数える）、
+   * seen = AI の確認の番を待っている（開いた・戻ったら始める）。流し始めると消える
    */
   away?: 'new' | 'seen';
+  /** AI の確認が使ったトークン（入力と出力。流し直した分も足す） */
+  tokens?: number;
   /**
    * 頼まれた AI の確認が、まだ終わっていない（順番待ち・確認中 #1701）。アプリを閉じる・テスト先を替えても残り、次に開いたときに続ける。
    * 終わった・始められなかった・人が止めた・置き換わったら消える。auto = きっかけが始めた、tries = 開き直して続けた回数
@@ -96,6 +98,7 @@ export function validateChange(input: unknown): ReviewChange {
   if (c.superseded !== undefined && (!SHA.test(c.superseded.head) || !date(c.superseded.at))) invalid();
   if (c.seen !== undefined && (!Array.isArray(c.seen) || c.seen.length > 500 || !c.seen.every((x) => text(x, 200) && x))) invalid();
   if (c.away !== undefined && c.away !== 'new' && c.away !== 'seen') invalid();
+  if (c.tokens !== undefined && !(Number.isSafeInteger(c.tokens) && c.tokens >= 0)) invalid();
   if (c.pending !== undefined && (!c.pending || !date(c.pending.at) || typeof c.pending.auto !== 'boolean' || (c.pending.account !== undefined && !text(c.pending.account, 200)) || (c.pending.tries !== undefined && !Number.isSafeInteger(c.pending.tries)))) invalid();
   if (c.batch !== undefined && (!Array.isArray(c.batch) || c.batch.length > 50 || !c.batch.every((x) => text(x, 40) && x))) invalid();
   return {
@@ -103,7 +106,7 @@ export function validateChange(input: unknown): ReviewChange {
     ...(c.run ? { run: c.run } : {}), ...(c.error ? { error: c.error } : {}), ...(c.superseded ? { superseded: { head: c.superseded.head, at: c.superseded.at } } : {}),
     ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}),
     ...(c.pending ? { pending: { at: c.pending.at, auto: c.pending.auto, ...(c.pending.account ? { account: c.pending.account } : {}), ...(c.pending.tries ? { tries: c.pending.tries } : {}) } } : {}),
-    ...(c.batch?.length ? { batch: [...c.batch] } : {}),
+    ...(c.batch?.length ? { batch: [...c.batch] } : {}), ...(c.tokens ? { tokens: c.tokens } : {}),
   };
 }
 export function readChange(root: string, id: string): ReviewChange {

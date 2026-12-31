@@ -82,3 +82,14 @@ test('RemoteWatch: テスト先を替えたら古い回の結果は捨てる', a
   assert.ok(changes.includes('/b'));
   watch.close();
 });
+
+test('RemoteWatch: 追跡が切のテスト先は開いても取得せず、人が押したときだけ取得する', async () => {
+  const { watch, calls, finish } = setup([{ ok: true, at: 'a', remote: 'origin' }]);
+  watch.watch('/r', false);
+  assert.equal(calls.length, 0);
+  const p = watch.fetch({ manual: true });
+  await finish();
+  assert.equal((await p)?.ok, true);
+  assert.equal(calls.length, 1);
+  watch.close();
+});

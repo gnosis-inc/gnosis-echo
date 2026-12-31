@@ -843,6 +843,9 @@ gnosis-echo changes takeover <id>                  # AI を止めて、そのタ
 gnosis-echo changes seen <id> [<画面の id>] [--off]  # 変わった画面と「見た」の印。画面を渡すと見た、--off で外す（画面の「見た」と同じ）
 gnosis-echo changes rm <id>                        # 変更の行を消す（流している最中は消せない）
 gnosis-echo changes auto on|off [merge|commit]     # 設定「自動で確かめる」（テスト先ごと。既定 off）。merge = PR / MR が取り込まれたとき、commit = 手元でコミットしたとき。省けば両方
+gnosis-echo changes track                          # git の追跡（画面の左上の「git の追跡」と同じ）: テスト先ごとの入・切、最近の調査と使ったトークン
+gnosis-echo changes track <テスト先> on|off [--ai on|off]   # 追跡（取得・追いつき・変更の行）と AI の確認を入・切（--ai は取り込みとコミットの両方。片方だけなら changes auto）
+gnosis-echo changes track --away on|off            # 席を外している間も AI の確認を始めるか（既定 off）
 gnosis-echo changes hook install|show|rm           # 本人の ~/.claude/settings.json に PostToolUse の hook を足す・見る・外す
 ```
 
@@ -858,6 +861,8 @@ gnosis-echo changes hook install|show|rm           # 本人の ~/.claude/setting
 - 同じブランチに新しいコミットが来たら、前の変更は置き換わる。ただし確かめている最中の確認は止めずに最後まで流し、新しい方は順番を待つ。置き換わって確認しなかった版は `skipped` になり、理由が出る。取り込んだ PR / MR はそれぞれ別の変更として確かめる（merge が on なら、まとめて届いた取り込みも 1 件ずつ。1 回に 8 件まで）。amend・rebase で書き直したときは、前の確認を止める
 - 別のブランチからは始めない（echo はブランチを切り替えない。PR を出して `--change <PR の URL>` で確かめる）
 - 開いていないテスト先（左の一覧にある git のもの。Electron・スマホのアプリは除く）も、アプリが動いている間は 5 分ごとに取得し、1 分ごとに新しいコミットを見る。見つけたらそのテスト先の変更に行を足し、左上のアイコンに件数を出す（`targets` の `newChanges`。「変更」の一覧を開くと消える）。作業フォルダは動かさない。AI の確認は、「自動で確かめる」が on の種類の変更だけ、そのテスト先を開いたときに新しい方から 8 件まで順に始める
+- 席を外している間（10 分操作が無い・画面がロック）は、自動の AI の確認（監視・hook）を始めない。順番を待っている分も始めず、戻ったら古い順に続ける（溜まった取り込みは、いつもと同じにまとめる）。動いている確認は止めない。`changes track --away on` で、いない間も始める
+- git の追跡を切ったテスト先では、取得・追いつき・変更の行・自動の AI の確認が全部止まる（人が押した取得・確認は動く）。設定はこの PC だけ。確認ごとのトークンは、echo がその確認で呼んだ AI の分（この記録を始める前の確認には無い）
 - AI の観測は結果（期待どおり・期待と異なる・確認できなかった）で、判定（済・未）ではない
 
 ### git

@@ -1,3 +1,4 @@
+import type { GitTrackView } from '@gnosis-echo/core';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ReviewChangeView } from '../main/review/changes';
 import type { ApprovalBoardView, ApprovalLaunch } from '../main/review/approval-board';
@@ -190,6 +191,10 @@ const api = {
   changeRemove: (id: string): Promise<void> => ipcRenderer.invoke('change:remove', id),
   /** デグレの疑いを Issue か PR / MR のコメントにする（#1497）。shots は写しを添える画面（確認の target id） */
   changeReport: (id: string, input: { to: 'issue' | 'comment'; title: string; body: string; shots: string[] }): Promise<{ created: boolean; url?: string; opened?: boolean; copied?: boolean; reason?: string; masked: number }> => ipcRenderer.invoke('change:report', id, input),
+  /** 左上の「git の追跡」: テスト先ごとの追跡・AI の確認の入・切と、最近の調査 */
+  gitTrack: (): Promise<GitTrackView> => ipcRenderer.invoke('git:track'),
+  gitTrackSet: (path: string, set: { track?: boolean; ai?: boolean }): Promise<GitTrackView> => ipcRenderer.invoke('git:track:set', path, set),
+  gitTrackAway: (on: boolean): Promise<GitTrackView> => ipcRenderer.invoke('git:track:away', on),
   changeAuto: (on?: boolean, kind?: 'merge' | 'commit'): Promise<{ auto: boolean; merge: boolean; commit: boolean }> => ipcRenderer.invoke('change:auto', on, kind),
   onChangeChanged: (cb: () => void): (() => void) => {
     const listener = () => cb();

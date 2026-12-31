@@ -225,10 +225,10 @@ const STATE_GROUPS: Array<{ key: string; states: ChangeState[]; label: () => str
   { key: 'idle', states: ['idle'], label: () => t('未確認') },
   { key: 'done', states: ['done'], label: () => t('確認済み') },
 ];
-const stateLabel = (state: ChangeState) => STATE_GROUPS.find((g) => g.states.includes(state))!.label();
+export const stateLabel = (state: ChangeState) => STATE_GROUPS.find((g) => g.states.includes(state))!.label();
 
 /** 行の左の印（GitHub の PR の印にあたる）。色は CSS（.chs-icon の state） */
-function StateIcon({ state }: { state: ChangeState }) {
+export function StateIcon({ state }: { state: ChangeState }) {
   return (
     <svg className={`chs-state ${state}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       {state === 'done' ? <><circle cx="8" cy="8" r="6.5" /><path d="M5 8.2 L7.2 10.3 L11 6" /></>

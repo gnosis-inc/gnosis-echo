@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { changeSummary, changeView, findChange, listChanges, newChange, readChange, readChangeAuto, saveChange, validateChange, writeChangeAuto } from './changes.ts';
+import { AiMeter } from './ai-meter.ts';
 import { ChangeFlow, type ChangeFlowDeps } from './change-flow.ts';
 import { changeUrl } from './github.ts';
 import type { ReviewPr, ReviewRun } from './types.ts';
@@ -330,6 +331,15 @@ test('自動で確かめる: 取り込みとコミットを分ける。まとめ
   await merge.flow.detected(merge.root, B, null);
   await settle(merge.calls, before + 1);
   assert.ok(!merge.calls.autoStart.includes(changeUrl(B)));
+
+  // 席を外している間にまとめて届いた取り込みは、途中の PR / MR も全部待たせる。手元のコミットは切なので待たせない
+  const gone = make('merge');
+  gone.deps.absent = () => true;
+  await gone.flow.detected(gone.root, D, E);
+  await gone.flow.detected(gone.root, B, null);
+  assert.deepEqual(listChanges(gone.root).filter((c) => c.pending).map((c) => c.label).sort(), ['#1', '#3', '#4']);
+  await gone.flow.returned(gone.root);
+  assert.equal(gone.calls.autoStart.length, 0);
 
   // 監視より先に一覧が行を作っていても（changes list・「変更」を開いた）、途中の取り込みを流す。人が消した行は拾い直さない
   const listed = make('merge');
@@ -663,4 +673,101 @@ test('流れ: 変更の読み出しとタブを開いた時間を AI の確認�
   await new ChangeFlow(deps).start(A, 'ui', { flow: true });
   const s = spent as { fetch: number; tab: number };
   assert.equal(typeof s.fetch, 'number'); assert.equal(typeof s.tab, 'number');
+});
+
+test('席を外している間: 監視と hook の確認は始めずに待たせ、戻ったら古い順に続ける。人が押した確認はいつでも始まる', async (t) => {
+  const root = temp(t);
+  let absent = true;
+  const { deps, calls } = fakeDeps(root, { absent: () => absent, fetch: async (ref) => { const sha = ref.replace('echo-change:', ''); return commit(sha, sha === A ? 'feat/a' : 'feat/b'); } });
+  deps.setAuto(true);
+  const flow = new ChangeFlow(deps);
+  await flow.detected(root, A);
+  await new Promise((r) => setTimeout(r, 5));
+  const r = await flow.start(B, 'hook', { flow: true, onlyIfNew: true, background: true });
+  assert.equal(r.started, false);
+  assert.match(r.reason ?? '', /席を外している/);
+  // 開き直しても（自動更新など）、いない間は始めない
+  await flow.opened(root);
+  assert.equal(calls.autoStart.length, 0);
+  assert.deepEqual(flow.list().map((c) => [c.state, c.message]), [['queued', '席に戻ったら、自動で始めます'], ['queued', '席に戻ったら、自動で始めます']]);
+  absent = false;
+  await flow.returned(root);
+  for (let i = 0; i < 60 && calls.autoStart.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(calls.autoStart, [changeUrl(A), changeUrl(B)]);
+  const pressed = fakeDeps(temp(t), { absent: () => true });
+  assert.equal((await new ChangeFlow(pressed.deps).start(A, 'ui', { flow: true })).started, true);
+});
+
+test('席を外している間に待たせた確認をやめると、戻っても始めない', async (t) => {
+  const root = temp(t);
+  let absent = true;
+  const { deps, calls } = fakeDeps(root, { absent: () => absent });
+  deps.setAuto(true);
+  const flow = new ChangeFlow(deps);
+  await flow.detected(root, A);
+  assert.equal(flow.stop(flow.list()[0].id).state, 'idle');
+  absent = false;
+  await flow.returned(root);
+  assert.equal(calls.autoStart.length, 0);
+});
+
+test('順番を待っている間に席を外した・AI の確認を切にした自動の確認は始めない。人が押したものは始まる', async (t) => {
+  const setup = () => {
+    const root = temp(t), state = { absent: false, busy: true };
+    const { deps, calls } = fakeDeps(root, { absent: () => state.absent, busy: () => state.busy });
+    deps.setAuto(true);
+    return { root, state, deps, calls, flow: new ChangeFlow(deps) };
+  };
+  const wait = async (ok: () => boolean) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(ok()); };
+
+  const left = setup();
+  await left.flow.detected(left.root, A);
+  assert.match(left.flow.list()[0].message, /ほかの AI の操作/);
+  left.state.absent = true; left.state.busy = false;
+  await wait(() => /席に戻ったら/.test(left.flow.list()[0].message));
+  assert.equal(left.calls.autoStart.length, 0);
+  assert.equal(listChanges(left.root)[0].error, undefined);
+  left.state.absent = false;
+  await left.flow.returned(left.root);
+  await wait(() => left.calls.autoStart.length === 1);
+
+  for (const trigger of ['watch', 'hook'] as const) {
+    const off = setup();
+    await off.flow.start(A, trigger, { flow: true, onlyIfNew: true, background: true, foreground: false });
+    off.deps.setAuto(false); off.state.busy = false;
+    await wait(() => off.flow.list()[0].state === 'idle');
+    assert.equal(off.calls.autoStart.length, 0);
+    assert.deepEqual(listChanges(off.root).map((c) => [c.pending, c.error]), [[undefined, undefined]]);
+  }
+
+  const pressed = setup();
+  const press = pressed.flow.start(A, 'ui', { flow: true });
+  await new Promise((r) => setTimeout(r, 50));
+  pressed.state.absent = true; pressed.deps.setAuto(false); pressed.state.busy = false;
+  await press;
+  assert.deepEqual(pressed.calls.autoStart, [changeUrl(A)]);
+});
+
+test('使ったトークンは、その確認の中で呼んだ AI の分だけを変更の行に足し、置き換わった変更も調査に出す', async (t) => {
+  const root = temp(t), meter = new AiMeter();
+  const base = fakeDeps(root, { meter });
+  const begin = base.deps.autoStart;
+  const { deps } = base;
+  deps.autoStart = async (...args) => {
+    meter.add({ input: 100, output: 20 });
+    // 返した後も続く確認の分
+    setTimeout(() => meter.add({ input: 1000, output: 0 }), 5);
+    return begin(...args);
+  };
+  const flow = new ChangeFlow(deps);
+  await flow.start(A, 'ui', { flow: true });
+  meter.add({ input: 5_000_000, output: 0 });
+  await new Promise((r) => setTimeout(r, 30));
+  const id = findChange(root, changeUrl(A))!.run!;
+  base.release();
+  flow.ended(id);
+  flow.ended(id);
+  assert.equal(readChange(root, findChange(root, changeUrl(A))!.id).tokens, 1120);
+  await flow.start(B, 'watch', { flow: false });
+  assert.deepEqual(flow.checks(root).map((c) => [c.label, c.tokens, c.superseded]), [['aaaaaaa', 1120, true]]);
 });

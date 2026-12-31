@@ -24,7 +24,7 @@ type By = ScheduleView['by'];
 
 /**
  * 設定の「自動で確かめる」（この PC・開いているテスト先の分）。上に AI の確認が自動で始まる場面（PR / MR の取り込み・手元のコミット。
- * change:auto）の入・切、下に定期実行。
+ * change:auto）と席を外している間も始めるかの入・切、下に定期実行。
  * 定期実行はアプリ内で決めた時刻にテストを流す。
  * 行ごとに 入/切・いつ・対象（どれで選んだか）・次回かエラー。タグで選ぶ行は、合うのに人がまだ確かめていないテストを「保留」として
  * 2 行目に出し、「入れる」で走らせる側に入れる。対象が使うのにログインを保存していないアカウントは「ログイン」を並べる
@@ -54,13 +54,18 @@ export function SchedulePanel(p: {
   const [now, setNow] = useState(() => new Date());
   /** AI の確認が自動で始まる場面（読めるまで null） */
   const [auto, setAuto] = useState<{ merge: boolean; commit: boolean } | null>(null);
+  /** 席を外している間も AI を使うか（読めるまで null。左上の「git の追跡」にあるものと同じ） */
+  const [away, setAway] = useState<boolean | null>(null);
   /** 取り込みを見ているブランチ（origin/main）。分からなければ出さない */
   const [branch, setBranch] = useState<string | null>(null);
 
   useEffect(() => {
     void window.echo.schedules().then(setList);
     void window.echo.testsList().then(setTests);
-    const readAuto = () => void window.echo.changeAuto().then(setAuto).catch(() => undefined);
+    const readAuto = () => {
+      void window.echo.changeAuto().then(setAuto).catch(() => undefined);
+      void window.echo.gitTrack().then((v) => setAway(v.away)).catch(() => undefined);
+    };
     readAuto();
     void window.echo.gitCatchUpState().then((v) => setBranch(v?.target ?? null)).catch(() => undefined);
     // CLI（changes auto on|off）で変えたときも出し直す
@@ -150,6 +155,15 @@ export function SchedulePanel(p: {
     }
   };
 
+  const switchAway = async (on: boolean) => {
+    try {
+      setAway((await window.echo.gitTrackAway(on)).away);
+      p.onError(null);
+    } catch (e) {
+      p.onError(ipcErrorMessage(e));
+    }
+  };
+
   const save = async () => {
     if (!canSave) return;
     const shown = matched.map((x) => x.id);
@@ -183,6 +197,10 @@ export function SchedulePanel(p: {
             {k.kind === 'merge' && branch && <code className="auto-branch">{branch}</code>}
           </label>
         ))}
+        <label {...p.rowProps('triggers.away', 'set-row auto-row')}>
+          <input type="checkbox" disabled={away === null} checked={away ?? false} onChange={(e) => void switchAway(e.target.checked)} />
+          <span>{t('席を外している間も AI を使う')}</span>
+        </label>
       </div>
 
       <h3 className="set-h">{t('定期実行')}</h3>

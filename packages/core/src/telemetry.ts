@@ -138,7 +138,7 @@ export const cliCommand = z.enum([
 export const cliSub = z.enum([
   'none', 'status', 'read', 'act', 'apps', 'tabs', 'tab', 'open', 'close', 'net', 'shot', 'history', 'console', 'storage', 'rule',
   'conditions', 'bookmark', 'run', 'continue', 'input', 'cancel', 'explore', 'branches', 'branch', 'schedule',
-  'start', 'list', 'stop', 'takeover', 'rm', 'auto', 'hook',
+  'start', 'list', 'stop', 'takeover', 'rm', 'auto', 'track', 'hook',
 ]);
 
 export const eventSchemas = {

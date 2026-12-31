@@ -42,11 +42,11 @@ export class RemoteWatch {
     return { ...this.state };
   }
 
-  /** テスト先を替えたら呼ぶ（null で止める）。開いた直後に 1 回取得する */
-  watch(root: string | null): void {
+  /** テスト先を替えたら呼ぶ（null で止める）。開いた直後に 1 回取得する。auto = false（git の追跡が切）なら、人が押したときだけ取得する */
+  watch(root: string | null, auto = true): void {
     this.close();
     this.root = root;
-    if (!root) return;
+    if (!root || !auto) return;
     void this.fetch();
     this.timer = setInterval(() => {
       if (!this.state.paused) void this.fetch();

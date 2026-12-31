@@ -13,6 +13,8 @@ import type { ReviewPr, ReviewRun } from './types.ts';
 import { reviewLabel } from './state.ts';
 import type { SourceSpent } from './automatic.ts';
 import { ReviewTurns } from './turns.ts';
+import type { AiMeter } from './ai-meter.ts';
+import type { GitTrackCheck } from '@gnosis-echo/core';
 import { AWAY_LIMIT } from './away-watch.ts';
 
 export type ChangeFlowDeps = {
@@ -56,6 +58,10 @@ export type ChangeFlowDeps = {
   setAuto: (on: boolean, kind?: ChangeAutoKind) => void;
   /** from の後から to までのコミット（新しい順。from が to の祖先でなければ to だけ） */
   between?: (root: string, from: string, to: string, limit: number) => Promise<Array<{ sha: string }>>;
+  /** 席を外している（自動の確認は始めず、戻るまで待つ） */
+  absent?: () => boolean;
+  /** 確認ごとに使ったトークンを数える */
+  meter?: AiMeter;
   owns: (runId: string) => boolean;
   busy: () => boolean;
   /** key = 確認の id か、縛ったタブの id。その確認だけを止める */
@@ -126,6 +132,8 @@ export class ChangeFlow {
   private readonly turns: ReviewTurns;
   /** 裏で開いたタブ（確認の id ごと）。確認が終わったら片付ける */
   private readonly autoTabs = new Map<string, string>();
+  /** トークンを書き足す変更（確認の id ごと） */
+  private readonly metered = new Map<string, { root: string; id: string }>();
   private readonly deps: ChangeFlowDeps;
   /** 共有のコードレビューの結果を最後に取ってきた時刻（テスト先ごと） */
   private readonly fetchedShared = new Map<string, number>();
@@ -165,6 +173,7 @@ export class ChangeFlow {
     const own = this.planning.get(change.id), token = own?.leader ? this.planning.get(own.leader) ?? own : own;
     // 流し直している間は、前に始められなかった理由を出さない
     const view = changeView(token ? { ...change, error: undefined } : change, run, token?.since ?? false, root);
+    if (!token && !run && change.pending?.auto && !change.superseded && this.deps.absent?.()) return { ...view, state: 'queued', message: t('席に戻ったら、自動で始めます') };
     if (!token?.waiting && !(run && this.turns.waiting(run.id))) return view;
     const { planningSince: _since, ...rest } = view;
     return { ...rest, state: 'queued', message: t('ほかの AI の操作かテストが終わったら、自動で始めます') };
@@ -205,6 +214,12 @@ export class ChangeFlow {
     change = readChange(root, change.id);
     if (change.superseded) return { change: this.view(root, change), started: false, reason: this.view(root, change).message };
     if (opts.branch) change.branch ||= opts.branch.slice(0, 200);
+    // 人がいない間に自動で始めない（放置中に AI を使い続けない）。頼まれた印だけ残し、戻ったら returned が続ける
+    if ((trigger === 'watch' || trigger === 'hook') && this.deps.absent?.()) {
+      saveChange(root, { ...change, pending: change.pending ?? { at: new Date().toISOString(), auto: true } });
+      this.deps.changed();
+      return { change: this.view(root, readChange(root, change.id)), started: false, reason: t('席を外している間は始めません。戻ったら確かめます') };
+    }
     delete change.away;
     delete change.pending;
     const work = this.flow(root, epoch, change, pr, opts.foreground !== false, fetchSec);
@@ -239,10 +254,13 @@ export class ChangeFlow {
    * テスト先を開いた: 前に頼まれて終わっていない確認を古い順に続け（#1701）、開いていない間に見つけた変更（#1688）も、
    * 設定「自動で確かめる」が入なら古い順に並べる。別のテスト先に替わったらそこで止め、残りは次に開いたときに続ける
    */
-  async opened(root: string): Promise<void> {
+  opened(root: string): Promise<void> { return this.proceed(root, false); }
+  /** 席に戻った: 席を外している間に待たせた自動の確認を続ける。いま動いている確認には触らない */
+  returned(root: string): Promise<void> { return this.proceed(root, true); }
+  private async proceed(root: string, back: boolean): Promise<void> {
     try {
       const epoch = this.deps.epoch(), here = () => !this.moved(root, epoch);
-      const pending = listChanges(root).filter((c) => c.pending && !c.superseded).sort((a, b) => a.pending!.at.localeCompare(b.pending!.at));
+      const pending = listChanges(root).filter((c) => c.pending && !c.superseded && !(back && c.run && this.deps.owns(c.run))).sort((a, b) => a.pending!.at.localeCompare(b.pending!.at));
       const runs = new Set<string>();
       // 開いた時点でまだ動いているのは、前に開いていたときの確認（これから続ける分と取り違えない）
       const before = new Set(pending.flatMap((c) => c.run && this.deps.owns(c.run) ? [c.run] : []));
@@ -252,15 +270,23 @@ export class ChangeFlow {
         if (!here()) return;
         await this.restart(root, epoch, id, runs).catch(() => { /* 理由は変更の行に残る */ });
       }
-      if (!this.settings().auto) return;
+      if (!this.settings().auto || this.deps.absent?.()) return;
       for (const { url, label } of listChanges(root).filter((c) => c.away && !c.superseded && !c.run && !c.pending && this.wants(c.label)).slice(0, AWAY_LIMIT).reverse()) {
-        if (!here()) return;
+        if (!here() || this.deps.absent?.()) return;
         if (!this.wants(label)) continue;
         // 待っている間に人が確かめた・消したものは飛ばす
         if (!findChange(root, url)?.away) continue;
         await this.start(url, 'ui', { flow: true, onlyIfNew: true, foreground: false, background: true }).catch(() => { /* 理由は変更の行に残る */ });
       }
     } catch { /* テスト先を閉じた */ }
+  }
+
+  /** AI が調べた変更（新しい順。置き換わったものも、使った量が分かるように出す）。開いていないテスト先の分も読める */
+  checks(root: string, limit = 3): GitTrackCheck[] {
+    return listChanges(root).filter((c) => c.run || c.error || this.planning.has(c.id)).slice(0, limit).map((c) => {
+      const v = this.view(root, c);
+      return { id: c.id, label: c.label, title: c.title, state: v.state, message: v.message, at: (c.run && this.deps.readRun(root, c.run)?.at) || c.at, ...(c.tokens ? { tokens: c.tokens } : {}), ...(c.superseded ? { superseded: true as const } : {}) };
+    });
   }
 
   /** テスト先が替わった・閉じた・アプリが終わりかけ */
@@ -274,6 +300,7 @@ export class ChangeFlow {
     if (!pending || change.superseded || this.planning.has(id) || (change.run && runs.has(change.run))) return;
     // 「自動で確かめる」を切にしたら、自動で始まった分は続けない（人が頼んだ分は続ける）
     if (pending.auto && !this.wants(change.label)) return this.settle(root, change);
+    if (pending.auto && this.deps.absent?.()) return;
     const run = change.run ? this.deps.readRun(root, change.run) : null;
     if (change.run && (!run?.automation || run.ended || run.superseded || run.automation.status === 'done')) return this.settle(root, change);
     if (change.run) runs.add(change.run);
@@ -380,6 +407,9 @@ export class ChangeFlow {
       const turn = this.turns.take(change.id, async (claimed) => {
         // しばらく待った後は、押した人がもう別のことをしている。見ているタブを奪わない（置き換えた確認が止まるまでの一瞬は待ったうちに入れない）
         const waited = Date.now() - asked > 3000;
+        // 自動の確認は、待っている間に席を外したら始めず（pending を残し、戻ったら続ける）、切にしたらやめる
+        if (token.waiting && auto && !this.wants(change.label)) return this.settle(root, readChange(root, change.id));
+        if (token.waiting && auto && this.deps.absent?.()) return;
         if (token.waiting) { token.waiting = false; token.since = new Date().toISOString(); this.deps.changed(); }
         const others = resume ? [] : this.gather(token);
         let whole = pr;
@@ -472,7 +502,8 @@ export class ChangeFlow {
       // 縛るタブは開いた AI のタブ（見えているタブではない）。この後で人のタブに戻してよい。止めたら autoStart の側（stop）で止まる
       token.started = true;
       token.tab = tab;
-      const started = resume && this.deps.autoResume ? this.deps.autoResume(resume.id, tab) : this.deps.autoStart(pr.url, tab, { pr, root, spent });
+      const begin = () => (resume && this.deps.autoResume ? this.deps.autoResume(resume.id, tab) : this.deps.autoStart(pr.url, tab, { pr, root, spent }));
+      const started = this.deps.meter ? this.deps.meter.run(token.change.id, begin) : begin();
       claimed();
       started.catch(() => { /* 上限で先に諦めたときの後からの失敗 */ });
       // 確認項目づくり（AI に差分を 1 回で読ませる）が返らないまま「作成中」で止まらないよう、上限を切る。超えたら AI を止めて理由を残す
@@ -480,9 +511,10 @@ export class ChangeFlow {
       const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(t('AI が {n} 分たっても確認項目を返しませんでした。差分が大きいと時間がかかります。もう一度確かめるか、AI の接続を替えてください', { n: Math.round(this.planLimitMs / 60_000) }))), this.planLimitMs); });
       let run: ReviewRun;
       try { run = await Promise.race([started, limit]); }
-      catch (e) { if (!token.stop) this.deps.stop(tab); if (auto) this.deps.endAutoTab?.(tab); throw e; }
+      catch (e) { if (!token.stop) this.deps.stop(tab); if (auto) this.deps.endAutoTab?.(tab); this.count(root, token.change.id); throw e; }
       finally { clearTimeout(timer); }
       if (auto) this.autoTabs.set(run.id, tab);
+      this.metered.set(run.id, { root, id: token.change.id });
       for (const x of members) {
         try {
           const current = readChange(root, x.change.id);
@@ -510,12 +542,21 @@ export class ChangeFlow {
     }
   }
 
-  /** AI の確認が終わった・止まった: 裏で開いたタブを片付ける（取り込みの多いブランチで、変更の数だけタブが積み上がらないように） */
+  /** 使ったトークンを変更の行に足す（まとめて確かめた分は、代表の 1 行だけ） */
+  private count(root: string, id: string): void {
+    const n = this.deps.meter?.take(id) ?? 0;
+    if (!n) return;
+    try { const change = readChange(root, id); saveChange(root, { ...change, tokens: (change.tokens ?? 0) + n }); } catch { /* 行が消された */ }
+  }
+
+  /** AI の確認が終わった・止まった: 使った量を行に残し、裏で開いたタブを片付ける（取り込みの多いブランチで、変更の数だけタブが積み上がらないように） */
   ended(runId: string, at?: { root: string; interrupted: boolean }): void {
     // テスト先を替えた・アプリを閉じたために切れたものは pending を残し、次に開いたときに続ける
     if (at && !at.interrupted && !this.deps.quitting?.()) {
       try { for (const c of listChanges(at.root)) if (c.run === runId && c.pending) { delete c.pending; saveChange(at.root, c); } } catch { /* テスト先のフォルダが消えた */ }
     }
+    const used = this.metered.get(runId);
+    if (used) { this.metered.delete(runId); this.count(used.root, used.id); this.deps.changed(); }
     const tab = this.autoTabs.get(runId);
     if (!tab) return;
     this.autoTabs.delete(runId);
@@ -618,8 +659,10 @@ export class ChangeFlow {
   stop(id: string): ReviewChangeView {
     const root = this.deps.root(), change = readChange(root, id);
     this.cancel(change);
+    // 席に戻るのを待っているだけのもの
+    if (change.pending && !change.run && !this.planning.has(id)) this.settle(root, change);
     this.deps.changed();
-    return this.view(root, change);
+    return this.view(root, readChange(root, id));
   }
 
   /**

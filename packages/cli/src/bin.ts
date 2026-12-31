@@ -3670,11 +3670,11 @@ const taskOut = (task: ControlTask) => {
 };
 
 /**
- * changes start|list|stop|takeover|auto|hook: 開発中の自動起動（#758）。コミット・PR を「変更」にして、動いているアプリで
+ * changes start|list|stop|takeover|auto|track|hook: 開発中の自動起動（#758）。コミット・PR を「変更」にして、動いているアプリで
  * PR 確認と同じ AI の確認を流す。review checks（PR / MR の確認項目の読み書き）とは別物。
  * start --auto は Claude Code の hook から呼ぶ形: 近くにテスト先が無い・アプリが動いていない・別のブランチなら、何もせず 0 で終わる
  */
-const CHANGES_SUBS = ['start', 'list', 'stop', 'takeover', 'rm', 'auto', 'hook', 'seen'];
+const CHANGES_SUBS = ['start', 'list', 'stop', 'takeover', 'rm', 'auto', 'track', 'hook', 'seen'];
 async function cmdChanges(positional: string[], flags: Record<string, string | true>): Promise<void> {
   const sub = positional[0] ?? 'list';
   const asJson = flagBool(flags, 'json');
@@ -3747,6 +3747,24 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
     for (const s of r.screens) out(`  ${s.seen ? t('見た') : t('未')}  ${s.id}  ${s.name}  ${s.path}`);
     return;
   }
+  if (sub === 'track') {
+    // 左上の「git の追跡」と同じもの。changes track [<テスト先>] [on|off] [--ai on|off] [--away on|off]
+    const usage = t('changes track [<テスト先の名前|フォルダ>] [on|off] [--ai on|off] [--away on|off]');
+    const onOff = (v: string | undefined): boolean | undefined => (v === undefined ? undefined : v === 'on' ? true : v === 'off' ? false : fail(usage));
+    const rest = positional.slice(1);
+    const track = rest.length && (rest.at(-1) === 'on' || rest.at(-1) === 'off') ? onOff(rest.pop()) : undefined;
+    const ai = onOff(flagString(flags, 'ai')), away = onOff(flagString(flags, 'away'));
+    if (rest.length > 1 || (rest.length === 1 && track === undefined && ai === undefined)) fail(usage);
+    const r = await askApp(appInfo, { op: 'git-track', ...(rest[0] ? { target: rest[0] } : {}), ...(track !== undefined ? { track } : {}), ...(ai !== undefined ? { ai } : {}), ...(away !== undefined ? { away } : {}) });
+    if (r.op !== 'git-track') return;
+    if (asJson) return json(r.view);
+    for (const x of r.view.targets) {
+      out(`${x.name}  ${x.track ? t('追跡 on') : t('追跡 off')}  ${x.ai ? t('AI の確認 on') : t('AI の確認 off')}`);
+      for (const c of x.checks) out(`  ${c.at.slice(0, 16).replace('T', ' ')}  ${changeState(c.state)}  ${c.label}  ${c.title}${c.tokens ? `  ${t('{n} トークン', { n: c.tokens.toLocaleString('en-US') })}` : ''}`);
+    }
+    out(r.view.away ? t('席を外している間も AI を使う: on') : t('席を外している間も AI を使う: off'));
+    return out(t('今日の AI: {n} トークン', { n: r.view.today.toLocaleString('en-US') }));
+  }
   const oldFlag = flags.old;
   const old = oldFlag === undefined ? 0 : oldFlag === true ? 20 : Number(oldFlag);
   if (oldFlag !== undefined && (!Number.isSafeInteger(old) || old < 1)) fail(t('--old は件数（省くと 20）'));
@@ -3773,8 +3791,9 @@ async function cmdChanges(positional: string[], flags: Record<string, string | t
   for (const c of r.changes) out(changeOut(c));
 }
 
+const changeState = (state: ControlChange['state']): string => ({ idle: t('まだ確かめていません'), skipped: t('確認していません'), queued: t('順番待ち'), planning: t('確認項目を作成中'), running: t('AI が確認中'), waiting: t('人の対応が必要'), done: t('終わりました'), stopped: t('止めました'), failed: t('始められませんでした') })[state];
 const changeOut = (c: ControlChange) => {
-  const state = { idle: t('まだ確かめていません'), skipped: t('確認していません'), queued: t('順番待ち'), planning: t('確認項目を作成中'), running: t('AI が確認中'), waiting: t('人の対応が必要'), done: t('終わりました'), stopped: t('止めました'), failed: t('始められませんでした') }[c.state];
+  const state = changeState(c.state);
   const lines = [`${c.id}  ${c.label}  ${c.title}${c.branch ? `  [${c.branch}]` : ''}${c.current ? '' : `  ${t('（別のブランチ）')}`}`, `  ${state}${c.message && c.message !== state ? `: ${c.message}` : ''}`];
   if (c.batch) lines.push(`  ${t('まとめて確認: {labels}', { labels: c.batch.join(', ') })}`);
   if (c.summary) lines.push(`  ${t('AI が流した {ai} · 人が触る {human} · 判定だけ {judgement} · 既存テスト {passed}/{tests}', { ai: c.summary.ai, human: c.summary.human, judgement: c.summary.judgement, passed: c.summary.testsPassed, tests: c.summary.tests })}`);
