@@ -248,3 +248,32 @@ test('OpenAiProvider（plan）: ログインのトークンを Bearer で送り�
     globalThis.fetch = real;
   }
 });
+
+test('プランの経路にもキャッシュの指定を付け、断られたら外して送り直す（以後も外す）', async () => {
+  const real = globalThis.fetch;
+  const keys: unknown[] = [];
+  let refuse = false;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    keys.push(body.prompt_cache_key);
+    if (refuse && 'prompt_cache_key' in body) {
+      // 使えない項目の名前は param にだけ入る
+      return new Response(JSON.stringify({ error: { code: 'subscription_sharing_unsupported_capability', param: 'prompt_cache_key', message: 'unsupported' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+    }
+    const response = { id: 'r1', object: 'response', status: 'completed', output: [{ type: 'message', id: 'm1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'はい', annotations: [] }] }] };
+    return new Response(`event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  }) as typeof fetch;
+  try {
+    const p = new OpenAiProvider({ label: 'ChatGPT', model: 'gpt-a', plan: async () => 'at-9' });
+    const turn = () => p.turn({ system: 's', tools: [], messages: [{ role: 'user', parts: [{ type: 'text', text: 'x' }] }], maxTokens: 100, cacheKey: 'k1' });
+    assert.equal((await turn()).text, 'はい');
+    assert.deepEqual(keys, ['k1']);
+    refuse = true;
+    keys.length = 0;
+    assert.equal((await turn()).text, 'はい');
+    assert.equal((await turn()).text, 'はい');
+    assert.deepEqual(keys, ['k1', undefined, undefined]);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

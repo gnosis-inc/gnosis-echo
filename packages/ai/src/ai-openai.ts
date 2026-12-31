@@ -42,8 +42,11 @@ export class OpenAiProvider implements AiProvider {
    */
   private imagesInToolOutput = true;
   private readonly plan: boolean;
-  /** prompt_cache_key を付けるか（OpenAI API だけ。ChatGPT プラン・Azure は受け付けない恐れがあるので付けない） */
-  private readonly cacheKeys: boolean;
+  /**
+   * prompt_cache_key を付けるか（OpenAI API と ChatGPT プラン。Azure・互換の URL は受け付けない恐れがあるので付けない）。
+   * プランの経路は、使えない項目の一覧にこの項目が無いが、使えるとも書かれていない。断られたら false にして外して送り直す
+   */
+  private cacheKeys: boolean;
   private readonly onUsage?: UsageSink;
 
   constructor(
@@ -54,7 +57,7 @@ export class OpenAiProvider implements AiProvider {
     this.onUsage = opts.onUsage;
     if ('plan' in opts) {
       this.plan = true;
-      this.cacheKeys = false;
+      this.cacheKeys = true;
       this.client = new OpenAI({ apiKey: opts.plan, baseURL: CHATGPT_API, timeout: AI_TIMEOUT_MS, maxRetries: 0 });
       return;
     }
@@ -100,7 +103,7 @@ export class OpenAiProvider implements AiProvider {
       // 省略できる引数がある（中身は道具の側で確かめる）
       strict: false,
     }));
-    const send = (imagesInToolOutput: boolean) =>
+    const sendOnce = (imagesInToolOutput: boolean) =>
       this.call(
         {
           instructions: req.system,
@@ -112,6 +115,17 @@ export class OpenAiProvider implements AiProvider {
         },
         { allowIncomplete: true },
       );
+    const send = async (imagesInToolOutput: boolean) => {
+      const keyed = this.cacheKeys && Boolean(req.cacheKey);
+      try {
+        return await sendOnce(imagesInToolOutput);
+      } catch (e) {
+        // キャッシュの指定を受け付けない接続。以後も外したまま送る
+        if (!this.plan || !keyed || !(e instanceof AiError) || !/prompt_cache_key/.test(e.message)) throw e;
+        this.cacheKeys = false;
+        return sendOnce(imagesInToolOutput);
+      }
+    };
     let res: Response;
     try {
       res = await send(this.imagesInToolOutput);
