@@ -40,7 +40,7 @@ export async function steps(p, site, frame, platform) {
   await press('指だけのボタン'); check('touch only', /指を離した/.test(await log()) && !/指のあとの click/.test(view.outline), view.outline);
   r = await press('消す'); check('confirm no', r.dialogs?.[0]?.text === '本当に消しますか' && /答え: false/.test(await log()), [r, view.outline]);
   await p.answer(true); r = await press('消す'); check('confirm yes', /答え: true/.test(await log()), [r, view.outline]);
-  await look(); r = await p.type(ref('色'), '青'); check('select', r.ok && /色 青/.test(await log()), [r, view.outline]);
+  await look(); r = await p.type(ref('色'), '青'); check('select', r.ok && !r.note && /色 青/.test(await log()), [r, view.outline]);
   await look(); r = await p.type(ref('日付'), '2026-12-31'); check('date', r.ok && /日付 2026-12-31/.test(await log()), [r, view.outline]);
   await look(); r = await p.type(ref('検索'), '猫', { enter: true }); check('enter', r.ok && /検索 猫/.test(await log()), [r, view.outline]);
   await look(); r = await p.type(ref('本文'), 'こんにちは'); check('editable', /本文 こんにちは/.test(await log()), [r, view.outline]);

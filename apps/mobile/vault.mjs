@@ -78,6 +78,17 @@ async function deviceKey() {
   const { key } = await deviceKeys().key();
   return aesKey(Uint8Array.from(atob(key), c => c.charCodeAt(0)));
 }
+/** 保管庫のほかの秘密（AI の鍵）を、端末の鍵で暗号化する。label は置き場の名前（入れ替えても開かないように混ぜる） */
+export async function sealDevice(label, value) {
+  const iv = random(12);
+  const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(label) }, await deviceKey(), encoder.encode(JSON.stringify(value)));
+  return JSON.stringify({ v: 1, iv: [...iv], body: [...new Uint8Array(body)] });
+}
+export async function openDevice(label, text) {
+  const { iv, body } = JSON.parse(text);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv), additionalData: encoder.encode(label) }, await deviceKey(), new Uint8Array(body));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
 /** 端末の鍵で開く。保管庫が無ければ作る（合言葉なし） */
 export async function openVaultDevice() {
   const snapshot = saved();

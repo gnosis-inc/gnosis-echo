@@ -49,6 +49,12 @@ footer,#notice,#beta-note{text-align:center}
 #who{font-size:13px;font-weight:400;letter-spacing:0;margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #who + button{margin-left:0}
 #signin .primary{margin-top:24px}
+.rows{background:white;border-radius:20px;box-shadow:0 3px 14px #0b365809;overflow:hidden;margin-bottom:14px}
+.rows button{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center;text-align:left;padding:16px 18px;color:#132942;border-radius:0}
+.rows button::after{content:'';grid-area:1/2/3;width:9px;height:9px;border:solid #8ea0b4;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.rows button:disabled::after,.rows button.on::after{border:none}
+.rows button.on::after{width:auto;height:auto;content:'✓';transform:none;color:#147866;font-size:20px}
+.rows small{font-weight:400;min-width:0}
 video.scan{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:#0b1a2b;margin:14px 0 4px}
 .calls p:empty{display:none}
 .calls dl{margin:8px 0;font-size:15px}
