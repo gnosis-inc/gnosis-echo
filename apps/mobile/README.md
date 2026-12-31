@@ -25,6 +25,22 @@ iOS は Xcode とシミュレーターの実行環境（`xcodebuild -downloadPla
 
 アプリでは、最初に echo のアカウントでサインインします（PC の echo と同じ発行元・同じクライアント・同じ戻り先 `gnosis-echo://auth/callback`。OAuth の PKCE）。iOS は OS のサインイン用の画面（`ios/App/App/EchoAuth.swift` の ASWebAuthenticationSession）、Android は Custom Tabs で開きます。この端末に残すのは名前・メールなど表示に使うものだけで、トークンはまだ使う機能が無いので保存しません。`test/native.mjs` は、サインインの画面が出ること・ブラウザが開くこと・合わない戻りを断ることまで確かめ、本物のサインインは人が行います。ブラウザで使う版は戻り先を受け取れないので、サインインを求めず合言葉で開きます。
 
+### ページを操作する部品
+
+スマホだけでテストをするための土台です（まだ画面からは使いません）。アプリの中に、echo の画面とは別の WebView でページを開き、AI の道具から操作します。使う側は `page.mjs` の `openPage` だけを使い、iOS・Android の違いは知らなくて済みます。
+
+- `read` は見えている部品に番号（`[ref=e3]`）を付けた文字で返し、`tap`・`type` はその番号で指します。合言葉などの欄の値は「入力済み」とだけ返します。`shot` は見えている範囲の写真です。
+- 手のあとは、読み込みと画面の変化が落ち着くまで待ちます。失敗は `{ ok: false, reason }` で返します。
+- Cookie などの保存は echo の画面と分けてあります。金融などの開かないサイト（core の blocked-sites）は、リンクや転送で移る先も OS の側で止めます。
+- Android は本物のタッチと同じ経路で押します。iOS にはその口が無いので、ページの中の JS から押します（`isTrusted` は false）。
+- まだできないこと: 別のサイトの埋め込み（iframe）の中の操作、ファイルの選択、ダウンロード。
+
+```sh
+(cd apps/mobile && node verify-page.mjs)      # PC の Chromium・WebKit で、ページの中の動きだけ
+node apps/mobile/test/native.mjs ios page      # シミュレーターで、アプリの中から
+node apps/mobile/test/native.mjs android page  # エミュレーターで
+```
+
 ### 試し用の版を作る
 
 - iOS: `npm run testflight -w @gnosis-echo/mobile` で TestFlight に送ります。配布用の証明書などが要ります（`testflight.mjs` の頭に書いてあります）。

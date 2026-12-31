@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(EchoKeysPlugin.class);
         registerPlugin(EchoStorePlugin.class);
         registerPlugin(EchoApprovePlugin.class);
+        registerPlugin(EchoPagePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

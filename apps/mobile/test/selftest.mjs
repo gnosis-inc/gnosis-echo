@@ -1,7 +1,7 @@
 // アプリ（iOS・Android）の中で画面を動かして確かめる（#1439 の N1）。ECHO_MOBILE_SELFTEST を付けた build にだけ入る。
 // 結果は手元の受け口（native.mjs が立てる）へ送る。1 回目は作って登録、2 回目（アプリを開き直した後）は開いて同じコードが出るか
 import { code, parse } from './otp.mjs';
-import { REPORT } from './selftest-config.mjs';
+import { REPORT, SITE } from './selftest-config.mjs';
 import { getItem, setItem } from './store.mjs';
 const SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // RFC 6238 の公開試験値
 const $ = s => document.querySelector(s);
@@ -10,6 +10,20 @@ const report = body => fetch(REPORT, { method: 'POST', body: JSON.stringify(body
 const set = (s, v) => { const e = $(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
 (async () => {
   const steps = [];
+  // ページの操作だけの確かめ（native.mjs <ios|android> page）。サインインの前でも動く
+  if (SITE) {
+    try {
+      const [{ openPage }, { steps: run }] = await Promise.all([import('./page.mjs'), import('./page-steps.mjs')]);
+      const platform = window.Capacitor.getPlatform();
+      const p = openPage(window.Capacitor.Plugins.EchoPage, platform);
+      const frame = { x: 0, y: 90, width: innerWidth, height: innerHeight - 260 };
+      const out = await run(p, SITE, frame, platform);
+      await p.load(SITE + '/login');
+      await report({ stage: 'page', ok: true, steps: out, shot: (await p.shot()).data });
+      await p.close();
+    } catch (e) { await report({ stage: 'error', ok: false, error: String(e?.stack ?? e), steps }); }
+    return;
+  }
   try {
     // サインインしていなければ、最初に echo のサインインが出る。押すと OS のブラウザでサインインの画面が開き、
     // 戻り（gnosis-echo://auth/callback）がアプリに届く。合わない戻りは断る。本物のサインインは人がするので、ここでは仮の人を置いて進む
