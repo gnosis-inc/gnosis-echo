@@ -1,4 +1,3 @@
-import type { WebContents } from 'electron';
 import type { Step } from '@gnosis-echo/core';
 import { mirrorScript } from './mirror-script.ts';
 import { pointAt, pointFocused, touched } from './ai-pointer.ts';
@@ -25,6 +24,16 @@ const POLL_MS = 200;
 /** 手のあと、読み込みが落ち着くまで待つ上限 */
 const SETTLE_MS = 15_000;
 
+/** 読む・操作するのに使う分だけ。ブラウザのタブ（WebContents）のほか、映しているアプリの窓（app/app-page.ts）も同じ形で渡す */
+export type DrivenPage = {
+  getURL: () => string;
+  getTitle: () => string;
+  isLoading: () => boolean;
+  isDestroyed: () => boolean;
+  executeJavaScriptInIsolatedWorld: (worldId: number, scripts: { code: string }[], userGesture?: boolean) => Promise<unknown>;
+  debugger: { isAttached: () => boolean; attach: (version?: string) => void; sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown> };
+};
+
 export type PageView = { url: string; title: string; outline: string };
 
 /** Step のほかに、ブラウザのボタンの操作 */
@@ -45,7 +54,7 @@ export type DriveHost = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const inPage = async <T>(wc: WebContents, code: string, gesture = false): Promise<T | null> => {
+const inPage = async <T>(wc: DrivenPage, code: string, gesture = false): Promise<T | null> => {
   try {
     return (await wc.executeJavaScriptInIsolatedWorld(PRELOAD_WORLD_ID, [{ code }], gesture)) as T;
   } catch {
@@ -53,7 +62,7 @@ const inPage = async <T>(wc: WebContents, code: string, gesture = false): Promis
   }
 };
 
-export async function readPage(wc: WebContents, max = 40_000): Promise<PageView> {
+export async function readPage(wc: DrivenPage, max = 40_000): Promise<PageView> {
   await settle(wc);
   const outline = await inPage<string>(wc, `window.__echoOutline ? window.__echoOutline(${max}) : ''`);
   // 2 段階認証の設定画面の鍵（文字・otpauth:// のリンク）は AI に渡さない
@@ -61,7 +70,7 @@ export async function readPage(wc: WebContents, max = 40_000): Promise<PageView>
 }
 
 /** 読み込み中なら終わるまで（上限つき）。終わってから描き直しの分だけ少し待つ */
-async function settle(wc: WebContents): Promise<void> {
+async function settle(wc: DrivenPage): Promise<void> {
   const deadline = Date.now() + SETTLE_MS;
   await sleep(150);
   while (!wc.isDestroyed() && wc.isLoading() && Date.now() < deadline) await sleep(POLL_MS);
@@ -79,7 +88,7 @@ type Located = { x: number; y: number; covered: boolean; disabled: boolean };
  * 同じ上限まで待つ（入力欄は浮くラベル等が重なって見えることが多いので、重なりは見ない）。
  * 待っても押せる状態にならなければ、その状態のまま返す（呼ぶ側が理由をつけて失敗にする）
  */
-async function locate(wc: WebContents, step: Record<string, unknown>, cancelled: () => boolean, wait: 'none' | 'enabled' | 'clickable' = 'none'): Promise<Located | null> {
+async function locate(wc: DrivenPage, step: Record<string, unknown>, cancelled: () => boolean, wait: 'none' | 'enabled' | 'clickable' = 'none'): Promise<Located | null> {
   const at = step.at && typeof step.at === 'object' ? JSON.stringify(step.at) : 'null';
   const code = `(() => {
   const el = window.__echoFind ? window.__echoFind(${targetOf(step)}) : null;
@@ -137,7 +146,7 @@ export function blockedReason(p: { covered: boolean; disabled: boolean }): strin
 /** 会話の AI・CLI の操作の枠は、次の操作が無ければこれだけ経って消す（人のタブに残し続けない） */
 const POINTER_LINGER_MS = 5000;
 
-const cdp = async (wc: WebContents, method: string, params: Record<string, unknown>): Promise<void> => {
+const cdp = async (wc: DrivenPage, method: string, params: Record<string, unknown>): Promise<void> => {
   if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
   // 知らせるだけ（待たない）。押した命令で画面が移っても、触った所が残る
   if (method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed') touched(wc, Number(params.x), Number(params.y), true);
@@ -170,7 +179,7 @@ const markFileInput = (target: string, mark: string): string => `(() => {
 })()`;
 
 /** 印を付けたファイルの欄にファイルを入れる（CDP。人がファイルを選んだのと同じく change が起きる） */
-async function setFiles(wc: WebContents, mark: string, paths: string[]): Promise<boolean> {
+async function setFiles(wc: DrivenPage, mark: string, paths: string[]): Promise<boolean> {
   if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
   const doc = (await wc.debugger.sendCommand('DOM.getDocument', { depth: 0 })) as { root: { nodeId: number } };
   const q = (await wc.debugger.sendCommand('DOM.querySelector', { nodeId: doc.root.nodeId, selector: `[data-echo-upload="${mark}"]` })) as { nodeId: number };
@@ -230,7 +239,7 @@ export function cdpKey(spec: string, mac: boolean): CdpKey | null {
   return null;
 }
 
-async function pressKey(wc: WebContents, spec: string): Promise<boolean> {
+async function pressKey(wc: DrivenPage, spec: string): Promise<boolean> {
   const k = cdpKey(spec, process.platform === 'darwin');
   if (!k) return false;
   const { text, ...rest } = k;
@@ -240,7 +249,7 @@ async function pressKey(wc: WebContents, spec: string): Promise<boolean> {
 }
 
 /** 1 文字ずつキーを打つ（1 桁ずつの欄で、打つと次の欄へ進むページにも届く） */
-export async function typeKeys(wc: WebContents, text: string): Promise<void> {
+export async function typeKeys(wc: DrivenPage, text: string): Promise<void> {
   for (const ch of text) await pressKey(wc, ch);
 }
 
@@ -251,7 +260,7 @@ const BUTTONS = { left: 1, right: 2, middle: 4 } as const;
  * button: right は右クリック（右クリックのメニュー）、middle はホイールクリック（#1464）。省略は左。
  * double はダブルクリック（clickCount 1 → 2 と続けて押す。2 回目で dblclick が起きる）
  */
-async function clickAt(wc: WebContents, x: number, y: number, hoverOnly = false, button: keyof typeof BUTTONS = 'left', double = false): Promise<void> {
+async function clickAt(wc: DrivenPage, x: number, y: number, hoverOnly = false, button: keyof typeof BUTTONS = 'left', double = false): Promise<void> {
   await cdp(wc, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   if (hoverOnly) return;
   for (let clickCount = 1; clickCount <= (double ? 2 : 1); clickCount++) {
@@ -293,7 +302,7 @@ const focusOnly = (target: string) => `(() => {
 })()`;
 
 /** 手を 1 つ起こして、落ち着くまで待つ。reason は手の文を繰り返さない（呼ぶ側が「手の文: 理由」にする） */
-export async function drivePage(wc: WebContents, step: DriveStep, host: DriveHost, cancelled: () => boolean, guard?: ActionGuard): Promise<DriveResult> {
+export async function drivePage(wc: DrivenPage, step: DriveStep, host: DriveHost, cancelled: () => boolean, guard?: ActionGuard): Promise<DriveResult> {
   const s = step as Record<string, unknown> & { action: string; describe: string };
   const notFound: DriveResult = { ok: false, reason: t('要素が見つかりませんでした（読み直して名前を確かめる）') };
   try {

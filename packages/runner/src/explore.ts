@@ -20,6 +20,7 @@ import {
   contextScreen,
   screenSize,
   RECORDER_JS,
+  appUrl,
 } from '@gnosis-echo/core';
 import { SCREEN_SCALE, cleanError, execWebStep, isLoginWall, screenLaunchArgs, startLiveFrames } from './drivers/web';
 import { ambiguity, durableTarget, grabRef, refLine } from './drivers/locate';
@@ -226,11 +227,7 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
   }
 }
 
-/** アプリの画面の場所。file: は手元の絶対パスなので、ファイル名とその後（#/settings など）だけにする */
-export function appUrl(url: string): string {
-  const file = /^file:[^?#]*\/([^/?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
-  return file ? `app:${file[1]}${file[2] ?? ''}` : url;
-}
+export { appUrl };
 
 /** アプリの窓の内側の大きさ（Electron の窓は viewportSize() が null）。読めなければ undefined */
 async function windowSize(page: Page): Promise<{ width: number; height: number } | undefined> {

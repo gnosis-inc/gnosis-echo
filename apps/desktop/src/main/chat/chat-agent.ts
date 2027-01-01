@@ -42,6 +42,7 @@ export type { PageStep } from '../browser/page-steps.ts';
 import { PLAN_PARAMS, buildChatText, parsePlan, type ChatTurnInput, type PlanResult } from './ai-plan.ts';
 import { t } from '../i18n.ts';
 import { ANSWER_TOOLS } from './chat-busy.ts';
+import { APP_PAGE_ACTIONS } from '../app/app-page.ts';
 import type { ChatTab } from '../browser/chat-tab.ts';
 import type { ReviewRange } from '../review/types.ts';
 import { codeFailText, codeRef, headLines, keepCodeFile, MAX_KEEP_BYTES, type CodeRunResult } from '../code/code-runs.ts';
@@ -88,6 +89,8 @@ export type ChatPage = {
     use: (id: string | null) => Promise<{ url: string; title: string; outline: string } | null>;
     own: () => boolean;
   };
+  /** テスト先のアプリ（Electron）のとき: 閉じていれば、起動を人に確かめて開く */
+  openApp?: () => Promise<void>;
   /** 見えているタブを読む。ブラウザが開いていなければ null */
   read: () => Promise<{ url: string; title: string; outline: string } | null>;
   /** 手を 1 つ起こす（ブラウザが開いていなくても goto なら開く） */
@@ -297,29 +300,51 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
         },
       ]
     : [];
+  /** アプリが閉じていれば開く。人が起動を確かめている間は、会話の持ち時間に数えない。開けなければ理由 */
+  const openApp = async (): Promise<string | null> => {
+    if (!page?.openApp || input.busy) return null;
+    const t0 = Date.now();
+    try {
+      await page.openApp();
+      return null;
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      deps.sink.did(`${t('アプリを開けませんでした')}: ${why.split('\n')[0]}`, false);
+      return `❌ ${t('アプリを開けませんでした')}: ${why}`;
+    } finally {
+      waitingMs += Date.now() - t0;
+    }
+  };
+  const closedNote = () => (input.desktopApp ? t('アプリが開いていません') : t('ブラウザが開いていません'));
   const pageTools: Array<AgentTool<null>> = page
     ? [
         ...tabTools,
         {
           name: 'browser_read',
-          description:
-            t('利用者が見ているアプリの中のブラウザ（いま選んでいるタブ。browser_tab で替えたらそのタブ）を読む。押せる要素・入力欄・見えている文字が上から 1 行ずつ。') +
+          description: input.desktopApp
+            ? t('echo に映しているテスト先のアプリ（利用者が見ている窓）を読む。閉じていれば開く。押せる要素・入力欄・見えている文字が上から 1 行ずつ。「〜して」と操作を頼まれたとき、browser_act の前に使う')
+            : t('利用者が見ているアプリの中のブラウザ（いま選んでいるタブ。browser_tab で替えたらそのタブ）を読む。押せる要素・入力欄・見えている文字が上から 1 行ずつ。') +
             t('「〜して」「〜を開いて」と操作を頼まれたとき、browser_act の前に使う'),
           parameters: { type: 'object', properties: {} },
           run: async () => {
+            const failed = await openApp();
+            if (failed) return failed;
             const v = await page.read();
             await saw(v?.url, page.shot);
+            if (!v && input.desktopApp) return closedNote();
             if (!v) return t('ブラウザが開いていません。browser_act の goto で開けます');
-            deps.sink.did(t('ブラウザを読みました（{url}）', { url: shortUrl(v.url) }), true);
+            deps.sink.did(input.desktopApp ? t('アプリの画面を読みました') : t('ブラウザを読みました（{url}）', { url: shortUrl(v.url) }), true);
             return [{ type: 'text', screen: true, text: ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) }];
           },
         },
         {
           name: 'browser_act',
           description:
-            t('利用者が見ているアプリの中のブラウザ（browser_tab で替えたらそのタブ）で、手を順に起こす（テストではなく、頼まれた操作をその場でする）。') +
+            (input.desktopApp
+              ? t('echo に映しているテスト先のアプリ（利用者が見ている窓）で、手を順に起こす（テストではなく、頼まれた操作をその場でする）。手は Step の JSON（{actions}）。', { actions: APP_PAGE_ACTIONS.join(' / ') })
+              : t('利用者が見ているアプリの中のブラウザ（browser_tab で替えたらそのタブ）で、手を順に起こす（テストではなく、頼まれた操作をその場でする）。') +
             t('手は Step の JSON（click / fill / select / press / hover / scroll / upload / goto。ほかに back / forward / reload）。') +
-            t('upload は file（複数なら files）に run_code で作ったファイル（code-runs/…）か files/… を書き、ファイルを選ぶ欄かそのボタン・ラベルを指す（ページに欄が 1 つなら指さなくてよい）。') +
+            t('upload は file（複数なら files）に run_code で作ったファイル（code-runs/…）か files/… を書き、ファイルを選ぶ欄かそのボタン・ラベルを指す（ページに欄が 1 つなら指さなくてよい）。')) +
             t('指し先は browser_read の行の role と名前（text= / selector= が添えてある要素はそれ）。') +
             t('止まったらそこで終わり、理由と画面を返す。終わったら画面を返す（もう一度読まなくてよい）'),
           parameters: {
@@ -333,7 +358,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
                   type: 'object',
                   required: ['action', 'describe'],
                   properties: {
-                    action: { type: 'string', enum: PAGE_ACTIONS },
+                    action: { type: 'string', enum: input.desktopApp ? APP_PAGE_ACTIONS : PAGE_ACTIONS },
                     describe: { type: 'string', description: t('利用者に見せる一言（「保存」を押す 等）') },
                     role: { type: 'string' },
                     name: { type: 'string' },
@@ -341,9 +366,13 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
                     selector: { type: 'string' },
                     value: { type: 'string', description: t('fill の値・select の選ぶもの') },
                     key: { type: 'string', description: t('press のキー（Enter・Tab・Escape・Shift+Tab・ControlOrMeta+a 等）') },
-                    path: { type: 'string', description: t('goto の行き先（/settings のような相対か URL）') },
-                    file: { type: 'string', description: t('upload で上げるファイル（code-runs/<id>/<名前> か files/<相対パス>）') },
-                    files: { type: 'array', items: { type: 'string' }, description: t('upload で一度に上げる複数のファイル') },
+                    ...(input.desktopApp
+                      ? {}
+                      : {
+                          path: { type: 'string', description: t('goto の行き先（/settings のような相対か URL）') },
+                          file: { type: 'string', description: t('upload で上げるファイル（code-runs/<id>/<名前> か files/<相対パス>）') },
+                          files: { type: 'array', items: { type: 'string' }, description: t('upload で一度に上げる複数のファイル') },
+                        }),
                     to: { type: 'string', enum: ['end', 'start'] },
                     by: { type: 'number' },
                   },
@@ -354,13 +383,15 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
           run: async (i) => {
             const problem = pageStepsProblem(i.steps);
             if (problem) return `❌ ${problem}`;
+            const failed = await openApp();
+            if (failed) return failed;
             const { results, stopped } = await runPageSteps(i.steps as unknown[], (step) => page.act(step), {
               stopped: deps.stopped,
               onStep: (r) => deps.sink.did(r.ok ? r.describe : `${r.describe}: ${r.reason}`, r.ok),
             });
             const v = await page.read().catch(() => null);
             await saw(v?.url, page.shot);
-            return [{ type: 'text', screen: true, text: `${pageStepLines(results, stopped)}\n\n${t('# いまの画面')}\n${v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : t('ブラウザが開いていません')}` }];
+            return [{ type: 'text', screen: true, text: `${pageStepLines(results, stopped)}\n\n${t('# いまの画面')}\n${v ? ownNote() + pageText(v, MAX_SCREEN) + (await savedLoginNote()) : closedNote()}` }];
           },
         },
         ...(page.login
@@ -600,7 +631,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
     {
       name: 'look_screen',
       description: input.desktopApp
-        ? t('対象のアプリを起動して、本体の窓の画面を読む（AI 向けの読み取り。押せる要素・見出しなど）。2 回目からは同じ窓のまま')
+        ? t('テストの始まりの画面を読む。利用者が見ているアプリとは別に、まっさらな状態で裏に起動したアプリの本体の窓（2 回目からは同じ窓のまま）。計画を立てるときだけ使う')
         : t('対象サービスの画面を、アカウントのログイン状態で開いて読む（AI 向けの読み取り。押せる要素・見出しなど）。') +
           t('path を渡すとそのページを開く（省略なら開始画面、2 回目からは前の画面のまま）。ログイン画面なら login: true と出る'),
       parameters: input.desktopApp
@@ -632,7 +663,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
           }
           const v = await b.view(path);
           await saw(v.url, b.shot);
-          deps.sink.did(input.desktopApp ? t('アプリの画面を読みました') : t('画面を読みました（{account}・{url}）', { account: labelOf(account), url: shortUrl(v.url) }), true);
+          deps.sink.did(input.desktopApp ? t('新しく起動したアプリの画面を読みました') : t('画面を読みました（{account}・{url}）', { account: labelOf(account), url: shortUrl(v.url) }), true);
           // 上限を超えたら開いているメニュー・ダイアログを残して縮める（#1096）
           const fit = fitAria(v.aria, MAX_SCREEN);
           const aria = fit.omitted ? `${fit.text}\n${t('…(一部省略)')}` : v.aria;

@@ -6,7 +6,7 @@ import { appEnv, appKeychainArgs, checkAppBuild, launchRoot, resolveAppCwd, reso
 import type { KeyCrypt } from '@gnosis-echo/ai';
 import { t } from '../i18n.ts';
 import { APP_HOOK_SOURCE, AppHookLink } from './app-hook.ts';
-import { AppMirror, appPages, hitLayer, windowLayers, type AppWindowLayers, type MirrorFrame, type MirrorInput, type Rect } from './app-mirror.ts';
+import { AppMirror, appPages, hitLayer, windowLayers, type AppPage, type AppWindowLayers, type MirrorFrame, type MirrorInput, type Rect } from './app-mirror.ts';
 
 type ElectronTarget = Extract<ProjectTarget, { kind: 'electron' }>;
 
@@ -409,6 +409,26 @@ export class AppWindows {
     if (run.port === null) return;
     this.startPoll(root, run);
     void this.refresh(root, run);
+  }
+
+  /** 窓が出るまで待つ。開けなければ理由を投げる */
+  async ready(root: string, stopped: () => boolean): Promise<void> {
+    const deadline = Date.now() + START_MS;
+    while (!(await this.aiPage(root))) {
+      if (!this.running.has(root)) throw new Error(this.last.get(root)?.error ?? t('アプリが開いていません'));
+      if (stopped()) throw new Error(t('止めました'));
+      if (Date.now() > deadline) throw new Error(t('アプリの窓が出てきませんでした'));
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+
+  /** 会話の AI が触る窓の本体のページ: 映している窓（映していなければ人が選んだ窓か最初の窓）。開いていなければ null */
+  async aiPage(root: string): Promise<AppPage | null> {
+    const run = this.running.get(root);
+    if (!run) return null;
+    await this.refresh(root, run);
+    if (this.running.get(root) !== run) return null;
+    return (run.windows.find((w) => w.id === (run.shownWindow ?? run.want)) ?? run.windows[0])?.main ?? null;
   }
 
   input(root: string, input: MirrorInput): void {

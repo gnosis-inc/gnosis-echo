@@ -609,6 +609,47 @@ test('会話: Electron のアプリでは、ブラウザ・ログイン・遷移
   assert.match(buildChatText(input), /baseUrl: https:\/\/example\.test/);
 });
 
+test('会話: Electron のアプリは、映しているアプリを開いてから browser_read / browser_act で読んで押す（裏の起動は使わない）', async () => {
+  const ai = fakeAi([{ calls: [call('browser_read')] }, { calls: [call('browser_act', { steps: [{ action: 'click', role: 'button', name: '設定', describe: '「設定」を押す' }] })] }, { text: '開きました' }]);
+  const did: string[] = [];
+  let screen = '一覧';
+  const page: ChatPage = {
+    openApp: async () => void did.push('open'),
+    read: async () => ({ url: 'file:///app/index.html', title: 'メモ', outline: `- heading "${screen}"` }),
+    act: async (step) => ((screen = String(step.name)), did.push(`act:${step.action}`), { ok: true }),
+  };
+  const h = harness(ai, { page });
+  await runChatAgent({ ...input, desktopApp: true, baseUrl: '' }, h.deps);
+  assert.deepEqual(did, ['open', 'open', 'act:click']);
+  assert.deepEqual(h.opened, []);
+  assert.match(toolText(ai, 1), /heading "一覧"/);
+  assert.match(toolText(ai, 2), /heading "設定"/);
+  const act = ai.seen[0].tools.find((x) => x.name === 'browser_act')!;
+  assert.doesNotMatch(JSON.stringify(act), /goto|upload は/);
+  assert.match(JSON.stringify(ai.seen[0].tools.find((x) => x.name === 'browser_read')), /テスト先のアプリ/);
+});
+
+test('会話: アプリを開けなければ手を起こさず理由を返し、別のものが動いている番では開かない', async () => {
+  const click = { steps: [{ action: 'click', text: 'x', describe: 'x' }] };
+  const ai = fakeAi([{ calls: [call('browser_act', click)] }, { text: '開けません' }]);
+  let acted = 0, opened = 0;
+  const page: ChatPage = {
+    openApp: async () => {
+      opened++;
+      throw new Error('先にビルドしてください');
+    },
+    read: async () => null,
+    act: async () => (acted++, { ok: true }),
+  };
+  await runChatAgent({ ...input, desktopApp: true }, harness(ai, { page }).deps);
+  assert.match(toolText(ai, 1), /^❌.*先にビルドしてください/);
+  assert.equal(acted, 0);
+  const busy = fakeAi([{ calls: [call('browser_read')] }, { text: '開いていません' }]);
+  await runChatAgent({ ...input, desktopApp: true, busy: '# 動いているもの' }, harness(busy, { page }).deps);
+  assert.equal(opened, 1);
+  assert.match(toolText(busy, 1), /アプリが開いていません/);
+});
+
 test('会話: Electron のアプリの画面が読めなければ閉じて、次は起動し直す', async () => {
   const ai = fakeAi([{ calls: [call('look_screen')] }, { calls: [call('look_screen')] }, { text: '読みました' }]);
   let opened = 0;
