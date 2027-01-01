@@ -695,7 +695,7 @@ gnosis-echo browser act --steps '[{"action":"fill","describe":"「名前」に�
 gnosis-echo browser act --file steps.json --json  # { results, stopped, page }
 gnosis-echo browser login                         # 共通のセッションのログイン画面に、そのサイトの保存したログインを入れる
 gnosis-echo browser tabs                          # 左の欄のタブ（id・セッション・題・URL。▶ が見えているタブ、← CLI-名前 がそのタブを操作している CLI。自分には「（自分）」）
-gnosis-echo browser tab t3                        # t3 を CLI のタブにする（人の見ているタブは替えない。read / act / shot はそのタブに効く）
+gnosis-echo browser tab t3                        # t3 を CLI のタブにする（人の見ているタブは替えない。read / act / shot はそのタブに効く。read などに --tab は付けられない）
 gnosis-echo browser open https://example.com --common  # 共通のセッションに新しいタブを裏で開き、CLI のタブにする（開き先のフラグが無ければ CLI のタブか見えているタブのセッション）
 gnosis-echo browser open https://example.com --in t3   # t3 のタブと同じブラウザ（ログイン状態）に新しいタブで開く（「ブラウザ N」にも）
 gnosis-echo browser open https://example.com --account admin   # テスト先のアカウント admin のブラウザに開く（開いていなければ開く）

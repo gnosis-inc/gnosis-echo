@@ -642,6 +642,7 @@ export default {
   "入": "on",
   "切": "off",
   "  -. [{session}@{device}] （タブなし。左の欄の ＋ で開く）": "  -. [{session}@{device}] (no tabs; open it with + in the left sidebar)",
+  "browser {sub} に --tab はありません。先に browser tab <id> で操作するタブを選ぶ（人の見ているタブは替わらない）": "browser {sub} has no --tab. Choose the tab to work on first with browser tab <id> (the tab the person sees does not change)",
   "{cmd} はありません（{list}）": "There is no {cmd} ({list})",
   "echo のアプリが動いていません": "The echo app is not running",
   "（プロジェクトを開いていない）": "(no project open)",
