@@ -340,6 +340,11 @@ const CHANGE_LIST_TARGET = { ...TARGET, changeList: { auto: false, old: 23, chan
     { url: 'https://github.com/example/app/pull/98', number: 98, title: '承認申請・承認・差し戻しの流れを確かめるテストを足す', state: 'open', draft: true, source: 'feat/approval-tests', target: 'staging', updatedAt: new Date(Date.now() - 12 * 3600_000).toISOString(), author: 'dev-a' },
     { url: 'https://github.com/example/app/pull/73', number: 73, title: '募集の日程に日付以外も入れられるように・一覧に担当を出す', state: 'merged', draft: false, source: 'feat/schedule', target: 'staging', updatedAt: new Date(Date.now() - 3 * 86400_000).toISOString(), mergedAt: new Date(Date.now() - 3 * 86400_000).toISOString(), author: 'dev-c' },
   ] } };
+/** 左の欄の数字で知らせているもの（承認待ち・確認が終わった変更）が一覧の上に出る場面（#1795） */
+const approval = (id, env, counts, extra = {}) => ({ id, planJob: id + 1, planUrl: '', jobUrl: '', pipelineUrl: '', env, pipelineId: 9, commit: 'e'.repeat(40), createdAt: new Date(Date.now() - 3 * 3600_000).toISOString(), total: 1, counts: { create: 0, update: 0, delete: 0, replace: 0, ...counts }, persistent: 0, outputs: [], hasChanges: true, changes: [], truncated: false, approveJob: 'apply:approved', needsAllowDestroy: false, ref: 'develop', older: 0, ...extra });
+const CHANGE_NOTICE_TARGET = { ...CHANGE_LIST_TARGET,
+  approvalList: { supported: true, items: [approval(41, 'dev', { update: 1 }), approval(51, 'stg', { delete: 1, update: 2 }, { older: 2 })], launched: [] },
+  changeList: { ...CHANGE_LIST_TARGET.changeList, changes: CHANGE_LIST_TARGET.changeList.changes.map((c, i) => i === 3 || i === 4 ? c : { ...c, unread: true }).concat(listRow(0, { title: '招待メールの文面を直す', state: 'failed', message: 'AI の接続がありません', unread: true })) } };
 /** Electron のアプリのテスト先（本文はブラウザの代わりにアプリ） */
 const APP_TARGET = {
   ...TARGET,
@@ -1054,6 +1059,7 @@ export const SCENES = [
   { name: 'target-flow', echo: FLOW_TARGET, run: nav('change') },
   // 「変更」の一覧（GitHub の PR 一覧の形）: 状態の印・題・番号/sha/ブランチ/いつ・右に数とボタン
   { name: 'target-change-list', echo: CHANGE_LIST_TARGET, run: nav('change') },
+  { name: 'target-change-notice', echo: CHANGE_NOTICE_TARGET, run: nav('change') },
   { name: 'target-change-list-batch', echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.getByText(/^(マージ済み|Merged) \d+$/).first().click(); await page.locator('.chs-row').last().scrollIntoViewIfNeeded(); } },
   ...[1280, 900].map((width) => ({ name: `target-change-list-old-${width}`, width, echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.locator('.chs-old button').first().click(); await page.locator('.chs-row.skipped').scrollIntoViewIfNeeded(); await page.locator('.chs-old').evaluate((el) => el.scrollIntoView({ block: 'center' })); } })),
   // 変更を開く画面 ①: 左の変更を押すと本文に何が変わったか・変わった画面・テスト

@@ -80,6 +80,13 @@
 .chs-pages button { padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--accent); }
 .chs-pages button:hover { background: var(--runbg); }
 .chs-boxhead { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 16px; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+/* 左の欄に数字で知らせているもの（承認待ち・確認が終わった変更）の枠。数字は左と同じ印にして、どれのことか分かるようにする */
+.chs-notice { border-color: var(--accent); border-left-width: 3px; }
+.chs-notice .chs-clear { font-weight: 400; }
+.chs-notice > .chs-boxhead { gap: 8px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--fg); font-weight: 600; }
+.chs-notice-count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-fill); font-size: 11px; line-height: 18px; text-align: center; box-sizing: border-box; }
+.chs-side > .chs-notice-act { border-color: transparent; background: var(--accent); color: var(--on-fill); }
+.chs-side > .chs-notice-act:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #000); }
 .chs-count { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .chs-count:hover { color: var(--fg); }
 .chs-count.on { border-color: var(--accent); color: var(--fg); background: color-mix(in srgb, var(--accent) 10%, transparent); }
