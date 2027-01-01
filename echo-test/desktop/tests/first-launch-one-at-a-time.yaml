@@ -1,0 +1,46 @@
+id: first-launch-one-at-a-time
+title: 初めて使う人のテストは 1 件ずつ走る設定になっている
+purpose: 並列はベータで、同じアカウントのテストがログインを壊し合うことがある。初回起動を終えた直後の設定が、PC の性能によらず 1
+  件になっていることを確かめる（#1802）
+features:
+  - 初回起動
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 同時に走らせる数の設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 同時に走らせるテストの数
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: default
+    after:
+      - open
+    check:
+      confirms: 初回起動
+      steps:
+        - action: expectValue
+          describe: 既定は 1 件
+          role: spinbutton
+          name: 同時に走らせるテストの数
+          value: "1"
+      causedBy: open

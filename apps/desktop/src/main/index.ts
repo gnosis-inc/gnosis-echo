@@ -496,7 +496,7 @@ type Settings = EchoAiSettings & {
    * 未設定は DEFAULT_RUNS_QUOTA_MB、0 は消さない。ディスクの事情は PC ごとなので、プロジェクトには入れない。
    */
   runsQuotaMB?: number;
-  /** ぜんぶ実行で同時に走らせるテストの数（既定 3。1 で直列） */
+  /** ぜんぶ実行で同時に走らせるテストの数（既定 1 = 1 件ずつ） */
   runConcurrency?: number;
   /** テストを走らせるブラウザ。account = アカウントのブラウザ（既定）/ fresh = テストごとに新しいブラウザで、同じログイン情報でログインする */
   testBrowser?: TestBrowser;
@@ -3030,7 +3030,7 @@ const onboarding = new Onboarding({
   },
   // 画面では聞かずに入れるので、PC で決まる値だけ（更新・通知・コマンドラインは今の既定のまま）。名前は未設定のときだけ
   applySetup: async (v: RecommendedSetup) => {
-    writeSettings({ runConcurrency: v.runConcurrency, runsQuotaMB: v.runsQuotaMB });
+    writeSettings({ runsQuotaMB: v.runsQuotaMB });
     if (v.name && v.name.trim().length <= NAME_MAX && !loadOrCreateIdentity(app.getPath('userData')).name) saveMyName(v.name);
   },
 });

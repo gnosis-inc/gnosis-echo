@@ -86,22 +86,19 @@ test('URL ごとの確認はオリジン単位で、パスの違いでは聞き�
 });
 
 test('推奨設定はこの PC の資源と使う場所から決まる', () => {
-  const big = recommendSetup('personal', { cpus: 16, memGB: 32, freeMB: 500_000, gitName: ' 山田 ' });
+  const big = recommendSetup('personal', { freeMB: 500_000, gitName: ' 山田 ' });
   assert.deepEqual(big, {
     autoUpdateCheck: true,
     notifications: { waiting: true, finished: true, sound: true },
-    runConcurrency: 2,
     runsQuotaMB: 1000,
     name: '山田',
     cli: true,
   });
-  const small = recommendSetup('restricted', { cpus: 4, memGB: 8 });
+  const small = recommendSetup('restricted', {});
   assert.equal(small.autoUpdateCheck, false);
   assert.equal(small.notifications.sound, false);
-  assert.equal(small.runConcurrency, 2);
   assert.equal(small.runsQuotaMB, 200);
-  assert.equal(recommendSetup('work', { cpus: 2, memGB: 4, freeMB: 30_000 }).runConcurrency, 1);
-  assert.equal(recommendSetup('work', { cpus: 8, memGB: 16, freeMB: 30_000 }).runsQuotaMB, 300);
+  assert.equal(recommendSetup('work', { freeMB: 30_000 }).runsQuotaMB, 300);
 });
 
 test('アンケート: 選択肢に無い値は落とし、何も答えていなければ null', () => {

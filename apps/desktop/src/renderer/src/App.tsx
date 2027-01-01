@@ -6546,6 +6546,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                         <input
                           className="set-input set-input-num"
                           type="number"
+                          aria-label={t('同時に走らせるテストの数')}
                           min={1}
                           max={8}
                           step={1}
