@@ -108,6 +108,7 @@ export * from './a11y';
 export * from './aria-fit';
 export * from './project-files';
 export * from './file-tags';
+export * from './result-store';
 export * from './project-secrets';
 export * from './inbox';
 export * from './echo-mail-grant';
