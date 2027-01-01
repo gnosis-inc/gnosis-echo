@@ -48,6 +48,7 @@ footer,#notice,#beta-note{text-align:center}
 .calls .primary{margin-top:0}
 #who{font-size:13px;font-weight:400;letter-spacing:0;margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #who + button{margin-left:0}
+#stuck{margin:18px 0 14px}
 #signin .primary{margin-top:24px}
 .rows{background:white;border-radius:20px;box-shadow:0 3px 14px #0b365809;overflow:hidden;margin-bottom:14px}
 .rows button{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center;text-align:left;padding:16px 18px;color:#132942;border-radius:0}

@@ -94,7 +94,7 @@ for (const engine of [chromium, webkit]) {
     await page.reload();
     await page.fill('#password', pass + 'x');
     await page.click('#enter');
-    await page.getByText(/開けません/).waitFor();
+    await page.locator('#notice', { hasText: '開けません' }).waitFor();
     await page.fill('#password', pass);
     await page.click('#enter');
     await page.waitForSelector('output:not(:empty)');
@@ -274,7 +274,11 @@ for (const engine of [chromium, webkit]) {
           set: async ({ key, value }) => localStorage.setItem(keep(key), value),
           remove: async ({ key }) => localStorage.removeItem(keep(key)),
         },
-        EchoKeys: { key: async () => ({ key: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) }) },
+        EchoKeys: { key: async () => {
+          const n = localStorage.getItem('test:key') ?? 7;
+          if (n === 'none') throw Error('読めません');
+          return { key: btoa(String.fromCharCode(...new Uint8Array(32).fill(Number(n)))) };
+        } },
       } };
     });
     const page = await context.newPage();
@@ -296,6 +300,38 @@ for (const engine of [chromium, webkit]) {
     await page.reload();
     await page.waitForSelector('.key output:not(:empty)');
     assert.equal(await page.isHidden('#unlock'), true, '次からは合言葉なしで開く');
+    // 端末の鍵が変わったら、合言葉で開けて、次からはまた合言葉なしで開く
+    const setKey = async n => { await page.evaluate(v => localStorage.setItem('test:key', v), String(n)); await page.reload(); };
+    await setKey(8);
+    await page.getByRole('heading', { name: 'この端末の鍵で開けません' }).waitFor();
+    assert.equal(await page.isHidden('#reset'), true, '合言葉で開けるうちは、消すボタンを出さない');
+    assert.equal(await page.isHidden('#again'), true);
+    await page.screenshot({ path: '../../docs/screenshots/1439/chromium-stuck-password.png' });
+    await page.fill('#password', pass);
+    await page.click('#enter');
+    await page.waitForSelector('.key output:not(:empty)');
+    await page.reload();
+    await page.waitForSelector('.key output:not(:empty)');
+    assert.equal(await page.isHidden('#unlock'), true, '今の端末の鍵で包み直す');
+    // 合言葉の包みが無い保管庫: 一時的に読めないだけなら、もう一度で開く
+    await page.evaluate(() => { const k = 'native:echo.auth.v1', v = JSON.parse(localStorage.getItem(k)); delete v.wrap; delete v.salt; localStorage.setItem(k, JSON.stringify(v)); });
+    await setKey('none');
+    await page.getByRole('heading', { name: 'この端末の鍵で開けません' }).waitFor();
+    assert.equal(await page.isHidden('#unlock'), true);
+    assert.equal(await page.isHidden('#lock'), true);
+    await page.evaluate(() => localStorage.setItem('test:key', '8'));
+    await page.click('#retry');
+    await page.waitForSelector('.key output:not(:empty)');
+    // 鍵を失ったら、2 回押して初めて消える
+    await setKey(9);
+    await page.click('#reset');
+    await page.screenshot({ path: '../../docs/screenshots/1439/chromium-stuck-reset.png' });
+    assert(await page.evaluate(() => localStorage.getItem('native:echo.auth.v1')), '1 回では消さない');
+    await page.click('#reset');
+    await page.waitForSelector('#home:not([hidden])');
+    assert.equal(await page.locator('.key').count(), 0);
+    await page.reload();
+    await page.waitForSelector('#home:not([hidden])');
     await page.click('#signout');
     await page.getByRole('heading', { name: 'echo にサインイン' }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('native:echo.account.v1')), null);
