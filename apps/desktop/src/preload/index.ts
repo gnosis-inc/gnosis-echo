@@ -1,5 +1,6 @@
 import type { GitTrackView } from '@gnosis-echo/core';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { PageAiView } from '../main/browser/tab-turns';
 import type { ReviewChangeView } from '../main/review/changes';
 import type { ApprovalBoardView, ApprovalLaunch } from '../main/review/approval-board';
 import type { ChangeAssessment } from '../main/review/assess';
@@ -600,8 +601,8 @@ const api = {
   chatSetPush: (input: { id: string; messageId: string; push: boolean }) => ipcRenderer.invoke('chat:setPush', input),
   chatStart: (id: string) => ipcRenderer.invoke('chat:start', id),
   chatStop: (id: string) => ipcRenderer.invoke('chat:stop', id),
-  /** AI のブラウザの操作を止める（会話の返事も CLI の操作も。次の手の前で止まる） */
-  browserAiStop: () => ipcRenderer.invoke('browser:aiStop'),
+  /** AI のブラウザの操作を止める（次の手の前で止まる）。key = 左の欄の行。その操作だけ止める。無ければ会話も CLI も全部 */
+  browserAiStop: (key?: string) => ipcRenderer.invoke('browser:aiStop', key),
   chatDelete: (id: string) => ipcRenderer.invoke('chat:delete', id),
   /** 走っている探検・移し替えを止める */
   mapCancel: () => ipcRenderer.invoke('map:cancel'),
@@ -642,9 +643,9 @@ const api = {
   /** 遷移図のフォルダ（model/screens の YAML）を開く */
   mapReveal: () => ipcRenderer.invoke('map:reveal'),
   /** 会話の AI がログインを頼んだ（main がログイン用のブラウザを開いた。画面を出す） */
-  /** 会話の AI か CLI のエージェントが見えているタブを操作している（now = いまの手、by = 操作 / CLI）。終わると null */
-  onBrowserAi: (handler: (view: { now: string; running: boolean; by: string; tabId?: string; doing?: 'act' | 'read' } | null) => void): (() => void) => {
-    const listener = (_e: unknown, view: { now: string; running: boolean; by: string; tabId?: string } | null) => handler(view);
+  /** 会話の AI か CLI のエージェントが見えているタブを操作している（now = いまの手、by = 操作 / CLI）。並んで動くものを全部。終わると空 */
+  onBrowserAi: (handler: (views: PageAiView[]) => void): (() => void) => {
+    const listener = (_e: unknown, views: PageAiView[]) => handler(views);
     ipcRenderer.on('browser:ai', listener);
     return () => {
       ipcRenderer.removeListener('browser:ai', listener);

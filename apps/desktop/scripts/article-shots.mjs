@@ -26,7 +26,7 @@ const browser = (tab, name) => ({ values: (v) => browserAt(v, tab), page: () => 
 const SCENES = [
   { name: '1-checking', width: 1280, tools: { width: 400, height: 640 }, values: checking, page: () => articlePage('empty'), run: async (page) => {
     await page.locator('.review-target-detail').waitFor();
-    await page.evaluate(() => window.__emit('onBrowserAi', { now: '「登録する」を押す', running: true, by: 'PR review', doing: 'act' }));
+    await page.evaluate(() => window.__emit('onBrowserAi', [{ now: '「登録する」を押す', running: true, by: 'PR review', doing: 'act', key: 'PR review:' }]));
     await page.locator('[data-testid="ai-at-work"]').waitFor();
   } },
   { name: '2-result', width: 1200, run: openChange },
