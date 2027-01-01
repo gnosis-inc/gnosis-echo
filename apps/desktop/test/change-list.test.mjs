@@ -1,7 +1,7 @@
 // 「変更」の一覧の純粋な部分（lib/change-list.ts）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, filterRows, isMerged, splitTitle } from '../out-test/change-list.js';
+import { ago, filterRows, freshChanges, isMerged, splitTitle } from '../out-test/change-list.js';
 
 test('題: 番号は 2 行目に回すので題から外す。マージの件名はブランチ名を題にする', () => {
   assert.deepEqual(splitTitle('本番リリースの手順を直す (#1795)'), { title: '本番リリースの手順を直す', number: '#1795' });
@@ -65,4 +65,15 @@ test('isMerged・filterRows: マージ前/済みは PR の状態とマージの�
   assert.deepEqual(titles(filterRows(rows, { query: 'alice fix', merge: 'all' })), ['ログインを直す']);
   assert.deepEqual(titles(filterRows(rows, { query: 'bbbbbbb', merge: 'all' })), ['一覧に列を足す']);
   assert.deepEqual(titles(filterRows(rows, { query: '', merge: 'all', states: new Set(['x']), stateOf: (r) => (r.pr ? 'x' : 'y') })), ['ログインを直す', '古い画面を消す']);
+});
+
+test('freshChanges: main の印が消えた後も、知らせていた変更を覚えている。開いた（ids から外した）ものと一覧から消えたものは出さない', () => {
+  const ids = new Set();
+  const a = { id: 'a', at: '2026-11-01T00:00:00Z' }, b = { id: 'b', at: '2026-11-02T00:00:00Z' }, c = { id: 'c', at: '2026-11-03T00:00:00Z' };
+  const names = (list) => freshChanges(list, ids).map((x) => x.id);
+  assert.deepEqual(names([{ ...a, unread: true }, { ...b, unread: true }, c]), ['b', 'a']);
+  assert.deepEqual(names([a, b, c]), ['b', 'a']);
+  ids.delete('b');
+  assert.deepEqual(names([a, b, c]), ['a']);
+  assert.deepEqual(names([b, c]), []);
 });

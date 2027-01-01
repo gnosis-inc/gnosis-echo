@@ -72,6 +72,15 @@ export function isMerged(row: RowLike): boolean {
   return /^Merge pull request #\d+ from \S+$/.test(title) || /^Merge branch '[^']+' into '[^']+'$/.test(title) || /\s\([#!]\d+\)$/.test(title);
 }
 
+/**
+ * 開いたときに左上のアイコンの件数（unread）だった変更。main の印は一覧を開いた時点で消える（件数も消える）ので、
+ * どれのことだったかを ids に覚えておく（ids は開いた行・「すべて見た」で減る。アプリを閉じるまで）。返すのは一覧にまだあるもの、新しい順
+ */
+export function freshChanges<C extends { id: string; at: string; unread?: boolean }>(changes: readonly C[], ids: Set<string>): C[] {
+  for (const c of changes) if (c.unread) ids.add(c.id);
+  return changes.filter((c) => ids.has(c.id)).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+}
+
 /** 探す言葉に当てる文字（題・番号・sha・ブランチ・作った人）。小文字にそろえる */
 function rowText(row: RowLike): string {
   const c = row.change, p = row.pr;

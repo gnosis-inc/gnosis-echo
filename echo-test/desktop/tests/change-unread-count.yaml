@@ -163,6 +163,10 @@ nodes:
           describe: 一覧を見たので件数が消える
           selector: .bside-fav-new
           count: 0
+        - action: expectText
+          describe: 件数だった変更が、一覧の上の「確認が終わった変更」に 1 件出ている
+          selector: .chs-notice[aria-label="確認が終わった変更"] .chs-notice-count
+          contains: "1"
       causedBy: back
   - id: tidy
     after:

@@ -2,8 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChangeState, ReviewChangeView } from '../../main/review/changes';
 import type { ReviewCandidate } from '../../main/review/types';
 import { ipcErrorMessage } from './lib/attachments';
-import { ago, filterRows, listRows, splitTitle, type MergeFilter } from './lib/change-list';
+import { ago, filterRows, freshChanges, listRows, splitTitle, type MergeFilter } from './lib/change-list';
 import { t } from './lib/i18n';
+
+/** 確認が終わって、まだ開いていない変更の id（行を開いて戻っても残るように、画面の外に持つ） */
+const freshIds = new Set<string>();
+const FRESH_SHOWN = 5;
 
 /**
  * 「変更」の画面（開発中の自動起動 #758）。左の項目「変更」を押すと本文に出る画面（設定・比較範囲・一覧）。GitHub / GitLab の最近の PR / MR（開いているもの・マージされたもの）と、
@@ -13,7 +17,7 @@ import { t } from './lib/i18n';
  * 一覧は main の知らせ（change:changed）で読み直す。見出しの「自動で確かめる」は、AI の確認が自動で始まる設定（取り込み・コミット）のどれかが入ならオンと出し、押すとその設定を開く。
  * 定期実行はテストを流すだけで変更の行を作らないので見ない（コミットで流れると読み違えないように）
  */
-export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpened, onError, onTriggers }: {
+export function ChangeList({ selected, range, approvals, onSelect: select, onAdd, onOpened, onError, onTriggers }: {
   /** 比較範囲の行（RangeRow）。一覧の先頭に置く */
   range?: ReactNode;
   /** CI の手動承認の承認待ち（ApprovalBox）。一覧の上に置く */
@@ -31,6 +35,10 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   onTriggers: () => void;
 }) {
   const [changes, setChanges] = useState<ReviewChangeView[]>([]);
+  /** 左上のアイコンに件数で出ていた変更。絞り込みに関係なく一覧の上に出す */
+  const [fresh, setFresh] = useState<ReviewChangeView[]>([]);
+  const [freshAll, setFreshAll] = useState(false);
+  const onSelect = (id: string) => { freshIds.delete(id); select(id); };
   /** AI の確認が自動で始まる設定か */
   const [auto, setAuto] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -51,7 +59,7 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
   const oldRead = useRef<{ total: number; rows: ReviewChangeView[] }>({ total: 0, rows: [] });
   useEffect(() => {
     let alive = true;
-    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setAuto(v.auto); setOldTotal(v.old ?? 0); } }).catch(() => undefined);
+    const load = () => void window.echo.changeList().then((v) => { if (alive) { setChanges(v.changes); setFresh(freshChanges(v.changes, freshIds)); setAuto(v.auto); setOldTotal(v.old ?? 0); } }).catch(() => undefined);
     load();
     const failed = (error: string) => { if (alive) setRemote((prev) => ({ ...prev, error, loading: false })); };
     void window.echo.changeRemote((items) => {
@@ -156,6 +164,17 @@ export function ChangeList({ selected, range, approvals, onSelect, onAdd, onOpen
         <button type="button" className="chs-primary" disabled={busy !== null} onClick={() => void act('now', async () => { onSelect((await window.echo.changeStart()).change.id); })}>{busy === 'now' ? t('確認を準備中…') : t('いまのコミットを確かめる')}</button>
       </header>
       {approvals}
+      {fresh.length > 0 && (
+        <div className="chs-box chs-notice" role="group" aria-label={t('確認が終わった変更')}>
+          <div className="chs-boxhead">
+            <span>{t('確認が終わった変更')}</span><span className="chs-notice-count">{fresh.length}</span>
+            <span className="chs-spacer" />
+            <button type="button" className="chs-clear" onClick={() => { for (const c of fresh) freshIds.delete(c.id); setFresh([]); }}>{t('すべて見た')}</button>
+          </div>
+          <ul className="chs-list">{listRows(freshAll ? fresh : fresh.slice(0, FRESH_SHOWN), remote.items.filter((p) => fresh.some((c) => c.url === p.url))).filter((r) => r.change).map(rowView)}</ul>
+          {!freshAll && fresh.length > FRESH_SHOWN && <div className="chs-pages chs-old"><button type="button" onClick={() => setFreshAll(true)}>{t('ほか {n} 件', { n: fresh.length - FRESH_SHOWN })}</button></div>}
+        </div>
+      )}
       {range}
       <div className="chs-box">
         <div className="chs-find">

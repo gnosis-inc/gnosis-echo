@@ -22,8 +22,8 @@ function Counts({ a }: { a: Approval }) {
 export function ApprovalBox({ view, onOpen }: { view: ApprovalBoardView | null; onOpen: (id: number) => void }) {
   if (!view?.supported || (view.items.length === 0 && view.launched.length === 0 && !view.error)) return null;
   return (
-    <div className="chs-box apv-box">
-      <div className="chs-boxhead"><span>{t('承認待ち {n}', { n: view.items.length })}</span></div>
+    <div className={`chs-box apv-box ${view.items.length > 0 ? 'chs-notice' : ''}`} role="group" aria-label={t('承認待ち')}>
+      <div className="chs-boxhead"><span>{t('承認待ち')}</span>{view.items.length > 0 && <span className="chs-notice-count">{view.items.length}</span>}</div>
       <ul className="chs-list">
         {view.items.map((a) => (
           <li key={a.id} className="chs-row">
@@ -37,7 +37,7 @@ export function ApprovalBox({ view, onOpen }: { view: ApprovalBoardView | null; 
                 {a.older > 0 && <span>{t('前の承認待ち {n}', { n: a.older })}</span>}
               </div>
             </div>
-            <div className="chs-side"><Counts a={a} /></div>
+            <div className="chs-side"><Counts a={a} /><button type="button" className="chs-notice-act" onClick={() => onOpen(a.id)}>{t('内容を見て承認')}</button></div>
           </li>
         ))}
         {view.launched.map((l) => {
