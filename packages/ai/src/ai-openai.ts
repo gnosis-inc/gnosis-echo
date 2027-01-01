@@ -58,7 +58,8 @@ export class OpenAiProvider implements AiProvider {
     if ('plan' in opts) {
       this.plan = true;
       this.cacheKeys = true;
-      this.client = new OpenAI({ apiKey: opts.plan, baseURL: CHATGPT_API, timeout: AI_TIMEOUT_MS, maxRetries: 0 });
+      // スマホ版は画面（WebView）の中から呼ぶ。渡るのは、その端末の利用者が自分でログインした鍵だけ
+      this.client = new OpenAI({ apiKey: opts.plan, baseURL: CHATGPT_API, timeout: AI_TIMEOUT_MS, maxRetries: 0, dangerouslyAllowBrowser: true });
       return;
     }
     this.plan = false;

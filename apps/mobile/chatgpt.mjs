@@ -1,7 +1,7 @@
-// ChatGPT のプランで AI を使う（アプリだけ）。ログインの流れと鍵の更新は PC の echo と同じ部品（packages/ai の chatgpt-plan-web.ts を束ねた plan.mjs）。
+// ChatGPT のプランで AI を使う（アプリだけ）。ログインの流れと鍵の更新は PC の echo と同じ部品（packages/ai を束ねた ai.mjs）。
 // ここは端末との間: 戻りを受け取る口（EchoLoopback）・ログインの画面（Browser）・公開鍵の読み取り（CapacitorHttp）・保存。
 // 鍵は端末の鍵で暗号化して置き、確かめるページ（page.mjs）には渡さない
-import { WebPlan } from './plan.mjs';
+import { WebPlan } from './ai.mjs';
 import { getItem, setItem, removeItem } from './store.mjs';
 import { sealDevice, openDevice, deviceAvailable } from './vault.mjs';
 

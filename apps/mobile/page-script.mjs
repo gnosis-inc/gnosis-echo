@@ -8,6 +8,8 @@ export function pageScript(key, op, args) {
     if (S.watched.has(doc)) return;
     S.watched.add(doc);
     new doc.defaultView.MutationObserver(() => { S.changes++; }).observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+    // 未入力などでブラウザが出す吹き出しは、ページの中身に無い。最初の 1 つの欄に出る
+    doc.addEventListener('invalid', e => { S.bubble ??= e.target; }, true);
   };
   watch(document);
   const inner = f => { try { return f.contentDocument?.body ? f.contentDocument : null; } catch { return null; } };
@@ -56,6 +58,7 @@ export function pageScript(key, op, args) {
     if (el.getAttribute('aria-selected') === 'true') out.push('選択中');
     if (el.getAttribute('aria-expanded')) out.push(el.getAttribute('aria-expanded') === 'true' ? '開いている' : '閉じている');
     if (el.getAttribute('aria-invalid') === 'true' || (field(el) && el.value && !el.validity?.valid)) out.push('入力エラー');
+    if (S.bubble === el && !el.validity.valid) out.push(`吹き出し: "${clip(el.validationMessage, 120)}"`);
     if (disabled(el)) out.push('押せない');
     return out.length ? ' （' + out.join('、') + '）' : '';
   };
@@ -145,6 +148,7 @@ export function pageScript(key, op, args) {
   };
   const about = el => ({ name: nameOf(el), role: roleOf(el), type: el.type ?? '', href: el.closest('a[href]')?.href ?? '' });
 
+  if (/^(locate|press|type|enter)$/.test(op)) S.bubble = null;
   if (op === 'read') return read(args.max ?? 30000);
   if (op === 'stamp') return { ready: document.readyState, changes: S.changes, url: location.href, land: S.land };
   if (op === 'scroll') {
@@ -203,6 +207,8 @@ export function pageScript(key, op, args) {
     return info;
   }
   if (op === 'type') {
+    // 入力してよいサイト（check.mjs の siteOf と同じ形）。見てから入れるまでにページが移っても漏れないよう、ページの中で見る
+    if (args.only && !args.only.includes(location.origin.replace('://www.', '://'))) return { error: `ここ（${location.origin}）は頼まれたサイトの外なので、入力できません` };
     const t = target(args.ref);
     if (!t.el) return t;
     const el = t.el, text = String(args.text ?? '');

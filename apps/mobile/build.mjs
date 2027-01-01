@@ -8,19 +8,19 @@ const require = createRequire(import.meta.url);
 mkdirSync('dist', { recursive: true });
 // つなぐ PC の echo のサーバー（#1439）。手元で試すときは ECHO_MOBILE_SERVERS=http://127.0.0.1:8787 のように変える
 const servers = (process.env.ECHO_MOBILE_SERVERS || 'https://api.gnosis-echo.com').split(',').map(s => new URL(s.trim()).origin);
-const files = ['index.html','style.css','app.mjs','otp.mjs','vault.mjs','box.mjs','account.mjs','store.mjs','scan.mjs','work.mjs','approve.mjs','chatgpt.mjs','manifest.webmanifest'];
+const files = ['index.html','style.css','app.mjs','otp.mjs','vault.mjs','box.mjs','account.mjs','store.mjs','scan.mjs','work.mjs','approve.mjs','chatgpt.mjs','check.mjs','manifest.webmanifest'];
 for (const file of files) copyFileSync(file, 'dist/' + file);
 // PC の echo と同じ部品（開かせないサイトの一覧など）を使うものは、1 つに束ねる
 buildSync({ absWorkingDir: process.cwd(), entryPoints: ['./page.mjs'], outdir: 'dist', outExtension: { '.js': '.mjs' }, bundle: true, format: 'esm', platform: 'browser', target: ['safari16', 'chrome100'], charset: 'utf8' });
-// ChatGPT のログイン。core からは文の英語化だけを使う（packages/ai の portable.ts と同じ）
-buildSync({ absWorkingDir: process.cwd(), entryPoints: ['../../packages/ai/src/chatgpt-plan-web.ts'], outfile: 'dist/plan.mjs', alias: { '@gnosis-echo/core': fileURLToPath(new URL('../../packages/core/src/i18n.ts', import.meta.url)) }, bundle: true, format: 'esm', platform: 'browser', target: ['safari16', 'chrome100'], charset: 'utf8' });
+// AI の呼び出し・道具の往復・ChatGPT のログイン。core からは文の英語化だけを使う（packages/ai の portable.ts と同じ）
+buildSync({ absWorkingDir: process.cwd(), entryPoints: ['../../packages/ai/src/portable.ts'], outfile: 'dist/ai.mjs', alias: { '@gnosis-echo/core': fileURLToPath(new URL('../../packages/core/src/i18n.ts', import.meta.url)) }, bundle: true, format: 'esm', platform: 'browser', target: ['safari16', 'chrome100'], charset: 'utf8' });
 writeFileSync('dist/config.mjs', `export const SERVERS = ${JSON.stringify(servers)};\n`);
 writeFileSync('dist/index.html', readFileSync('index.html', 'utf8').replace('__CONNECT__', [...servers, 'https://clerk.gnosis-echo.com', 'https://auth.openai.com', 'https://api.openai.com'].join(' ')));
 copyFileSync(require.resolve('jsqr'), 'dist/qr.js');
 copyFileSync(require.resolve('jsqr/LICENSE'), 'dist/LICENSE-jsqr.txt');
 writeFileSync('dist/sw.js', `
 const cache = 'echo-auth-${randomUUID()}';
-self.oninstall = e => e.waitUntil(caches.open(cache).then(c => c.addAll(${JSON.stringify(['./', ...files, 'config.mjs', 'page.mjs', 'plan.mjs', 'qr.js','icon.png'])})));
+self.oninstall = e => e.waitUntil(caches.open(cache).then(c => c.addAll(${JSON.stringify(['./', ...files, 'config.mjs', 'page.mjs', 'ai.mjs', 'qr.js','icon.png'])})));
 self.onactivate = e => e.waitUntil((async () => {
   for (const id of await caches.keys()) if (id.startsWith('echo-auth-') && id !== cache) await caches.delete(id);
   await clients.claim();

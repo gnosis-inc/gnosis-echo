@@ -14,7 +14,10 @@ export async function steps(p, site, frame, platform) {
   check('open', r.ok && r.title === 'ログイン', r);
   await look();
   check('read login', /textbox "メール"/.test(view.outline) && /checkbox "ログインを保つ" \[ref=\w+\]\n/.test(view.outline + '\n') && /button "ログイン"/.test(view.outline), view.outline);
+  r = await p.tap(ref('ログイン'));
+  check('bubble', r.ok && /textbox "メール" .*吹き出し: "[^"]+"/.test(await look()), [r, view.outline]);
   r = await p.type(ref('メール'), 'taro@example.com');
+  check('bubble gone', !/吹き出し/.test(await look()), view.outline);
   check('type', r.ok && !r.note, r);
   r = await p.type(ref('合言葉'), 'chigau', { enter: true });
   await new Promise(ok => setTimeout(ok, 700));
