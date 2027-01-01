@@ -9,6 +9,7 @@ import { runChatAgent, type ChatAgentDeps, type ChatBrowser, type ChatPage, type
 import { waitingHandsOff, type RunEchoCli } from './echo-cli';
 import { screenHandsOff, type EchoScreen } from './echo-screen';
 import { busyText, type ChatBusy } from './chat-busy';
+import { chatFailureText } from './chat-failure';
 import { seeingMaterial, type ChatSeeing } from './chat-seeing';
 import { checkCards, finishCheck, openCheck, putCheckResult, saveError, startCheck } from './agent-check';
 import type { RunRecorder } from '../run/run-controller';
@@ -597,7 +598,7 @@ export class ChatController {
       else if (end === 'turns' || end === 'time') say({ role: 'ai', text: t('長くなったので、ここで一度止めます。続けるなら話しかけてください。') });
     } catch (e) {
       if (e instanceof GoogleSendBlocked) say({ role: 'ai', text: e.message });
-      else say({ role: 'ai', text: t('うまくいきませんでした: {error}。もう一度話しかけるか、言い方を変えてみてください。', { error: e instanceof Error ? e.message : String(e) }) });
+      else say({ role: 'ai', text: chatFailureText(e) });
     } finally {
       // 答えるだけの番は帯を出していない。出ているのは動いている別の AI のものなので消さない
       if (!other) page?.end();
