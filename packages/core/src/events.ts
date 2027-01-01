@@ -42,12 +42,8 @@ export type RunnerEvent =
    * width / height はページの大きさ（CSS px）。手動のステップで、映した画面の上で操作してもらうのに使う。
    */
   | { type: 'frame'; caseId: string; data: string; tMs: number; width?: number; height?: number }
-  /** 記録モード: 経路の再生が終わり、ブラウザでの操作を待っている。 */
-  | { type: 'record:ready' }
-  /** 記録モード: ブラウザでの操作が1ステップとして取れた。 */
+  /** 試し走りモード（record）: 利用者の操作が 1 ステップとして取れた。 */
   | { type: 'record:step'; step: Step }
-  /** 記録モード: 終了（stop 指示かブラウザが閉じられた）。 */
-  | { type: 'record:end' }
   /**
    * スナップショットモード: 対象状態のアクセシビリティツリー（AI生成の接地情報）。
    * login は、読んだ画面がログイン画面に見えるか（親が人にログインを頼んでから生成し直す）。
@@ -93,20 +89,6 @@ export type RunnerEvent =
   | { type: 'import:done'; loginWall: boolean; summary: ImportSummary | null }
   /** 探検モード: 終わり。loginWall なら開始画面がログイン画面で、地図は作っていない。 */
   | { type: 'map:done'; partial: boolean; loginWall: boolean; elapsedMs: number }
-  /** ログインモード: ブラウザを開いた。利用者が手でログインするのを待っている。 */
-  | { type: 'login:ready' }
-  /**
-   * ログインモード: ログイン用ブラウザの画面の1コマ（JPEG の base64）。
-   * ブラウザは裏で動かし、アプリの画面に映して、そこで操作してもらう（login:input）。
-   * width / height はページの大きさ（CSS px）。
-   */
-  | { type: 'login:frame'; data: string; width: number; height: number }
-  /** ログインモード: ブラウザ状態を保存した。 */
-  | { type: 'login:saved'; url: string }
-  /** ログインモード: 保存した状態で開き直したらログイン画面だった。保存せず、ログインを待ち続ける。 */
-  | { type: 'login:unconfirmed'; url: string }
-  /** ログインモード: 終了（保存済み・キャンセル・ブラウザが閉じられた）。 */
-  | { type: 'login:end' }
   /**
    * 通常実行（--ask-login）: 失敗したステップの時点でログイン画面に止まっていた。
    * missing = 保存済みのログイン状態が無い / expired = あったが切れている。
@@ -177,23 +159,10 @@ export type RunnerCommand =
   /** task:turn への答え */
   | { type: 'task:reply'; id: string; reply: TaskReply }
   /**
-   * awaitUser で止まっている間の、アプリの画面（実況）での操作。止まっているタブに伝える（--screen の実行）。
+   * awaitUser で止まっている間の、アプリの画面（実況）での操作。止まっているタブに伝える。
    * パスワードもここを通るので、値はブラウザに渡すだけで、ログにも記録にも出さない。
    */
   | { type: 'user:screen'; input: LoginInput }
-  /** 記録モード: 確認モード（クリックで expectVisible を作る）の切替。 */
-  | { type: 'record:mode'; assert: boolean }
-  | { type: 'record:stop' }
-  /** ログインモード: いまのブラウザ状態（Cookie / localStorage / IndexedDB）を保存する。 */
-  | { type: 'login:save' }
-  | { type: 'login:cancel' }
-  /** ログインモード: アプリの画面での操作をログイン用ブラウザに伝える。 */
-  | { type: 'login:input'; input: LoginInput }
-  /**
-   * ログインモード: 映す枠の大きさ（CSS px）。ログイン用ブラウザのページの大きさをこれに合わせる。
-   * ログインはテストではないので、echo のウィンドウに合わせて広げてよい（相談・実行は設定の大きさのまま）。
-   */
-  | { type: 'login:viewport'; width: number; height: number }
   /** 試し走りモード: 頼みごと。答えは explore:reply（同じ id）で返る。1 つずつ順に処理する。 */
   | { type: 'explore:op'; id: string; op: ExploreOp }
   /** 試し走りモード: 映している画面への利用者の操作（相談中）。順に伝える。 */
@@ -282,18 +251,5 @@ export function createLineSplitter(onLine: (line: string) => void) {
       buf = buf.slice(nl + 1);
       if (line) onLine(line);
     }
-  };
-}
-
-/** ログイン用ブラウザを枠に合わせるときの大きさの範囲（CSS px）。狭すぎ・広すぎる枠はこの中に収める。 */
-export const LOGIN_VIEWPORT_MIN = { width: 480, height: 360 } as const;
-export const LOGIN_VIEWPORT_MAX = { width: 2560, height: 1600 } as const;
-
-/** 枠の大きさを、ログイン用ブラウザに渡せる大きさ（整数・範囲内）にする。 */
-export function clampLoginViewport(width: number, height: number): { width: number; height: number } {
-  const fit = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : lo)));
-  return {
-    width: fit(width, LOGIN_VIEWPORT_MIN.width, LOGIN_VIEWPORT_MAX.width),
-    height: fit(height, LOGIN_VIEWPORT_MIN.height, LOGIN_VIEWPORT_MAX.height),
   };
 }

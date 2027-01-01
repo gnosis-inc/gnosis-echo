@@ -762,8 +762,6 @@ export class RunController {
       // expectAi の手が、読んだ文字を AI に見せて判断を聞いてくる（テストの実行だけ）
       if (c.graph && this.judgeCheck) args.push('--judge-check');
       if (c.graph && this.taskTurn) args.push('--task-agent');
-      // ブラウザの窓は開かない。画面はアプリの実況に映し、手動のステップの操作もそこから送る
-      args.push('--screen');
       const child = spawn(process.execPath, args, {
         env: { ...process.env, ...this.runner.env(), ELECTRON_RUN_AS_NODE: '1', ...(this.startTarget ? { GNOSIS_ECHO_CONFIRMED_TARGET: this.startTarget } : {}), ...(this.net ? netProxyEnv(this.net) : {}) },
         stdio: ['pipe', 'pipe', 'pipe'],

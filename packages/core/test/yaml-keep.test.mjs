@@ -37,12 +37,19 @@ test('何も変えずに保存したら、ファイルは一文字も変わら�
   assert.equal(fs.readFileSync(p.configPath, 'utf8'), HAND_WRITTEN);
 });
 
+test('前の版が書いた headed は読み飛ばし、別の項目を保存してもファイルには残る', () => {
+  const p = handWritten(`${HAND_WRITTEN}headed: true\n`);
+  assert.equal('headed' in p.readProjectConfig(), false);
+  p.writeConfig({ ...p.readProjectConfig(), name: '見本 2' });
+  assert.equal(fs.readFileSync(p.configPath, 'utf8'), `${HAND_WRITTEN.replace('name: 見本', 'name: 見本 2')}headed: true\n`);
+});
+
 test('既定値から変えた項目だけを書く（trackers の mode だけ、hosts は書かない）', () => {
   const p = handWritten();
-  p.writeConfig({ ...p.readProjectConfig(), trackers: { mode: 'send', hosts: [] }, headed: false });
+  p.writeConfig({ ...p.readProjectConfig(), trackers: { mode: 'send', hosts: [] } });
   const text = fs.readFileSync(p.configPath, 'utf8');
   assert.match(text, /^trackers:\n {2}mode: send\n/m);
-  assert.match(text, /^headed: false$/m);
+  assert.doesNotMatch(text, /headed/);
   assert.doesNotMatch(text, /hosts|devices|format|browser|viewport|stepTimeoutMs|references/);
   assert.match(text, /# 管理者は 2FA 必須/);
   assert.equal(p.readProjectConfig().trackers.mode, 'send');

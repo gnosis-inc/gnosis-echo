@@ -338,7 +338,7 @@ test('会話: 参照（ソース）は別の AI に任せず、会話の AI が 
   fs.writeFileSync(path.join(src, 'schedule.ts'), 'export function nextRun(folder) {\n  return listFiles(folder); // 実行のたびにフォルダを読み直す\n}\n');
   const project = new Project(path.join(src, 'echo'));
   fs.mkdirSync(project.root);
-  project.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', headed: false, viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [], references: [{ id: 'app', path: '..', note: 'ソース' }, { id: 'gone', path: '../nowhere' }] });
+  project.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [], references: [{ id: 'app', path: '..', note: 'ソース' }, { id: 'gone', path: '../nowhere' }] });
 
   // 材料に参照の一覧が載る（読めないものは理由つき。「未登録」と取り違えない）
   const refs = referencesText(project);
@@ -395,7 +395,7 @@ test('会話: 1 回の発言で記録に残す参照の中身には上限があ�
   fs.writeFileSync(path.join(root, 'src', 'big.ts'), Array.from({ length: 400 }, (_, k) => `// line ${k} ${'x'.repeat(60)}`).join('\n'));
   const project = new Project(path.join(root, 'src', 'echo'));
   fs.mkdirSync(project.root);
-  project.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', headed: false, viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [], references: [{ id: 'app', path: '..' }] });
+  project.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [], references: [{ id: 'app', path: '..' }] });
   const reads = 5;
   const ai = fakeAi([...Array.from({ length: reads }, (_, k) => ({ calls: [call('ref_show', { id: 'app', path: 'big.ts' }, `v${k}`)] })), { text: '読みました' }]);
   const kept: boolean[] = [];

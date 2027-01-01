@@ -16,12 +16,11 @@ import {
 import type { Page } from 'playwright';
 import { CANCELLED_MESSAGE, type TargetDriver } from './driver';
 import { WebDriver, blockUploads } from './drivers/web';
-import { record } from './record';
 import { snapshot } from './snapshot';
 import { explore } from './explore';
 import { mapSite } from './map';
 import { importCasesMode } from './import-cases';
-import { applyInput, login } from './login';
+import { applyInput } from './screen-input';
 import { runTestGraph } from './drivers/graph';
 import { reloginAll } from './relogin';
 import crypto from 'node:crypto';
@@ -249,35 +248,29 @@ async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
   // --workspace はプロジェクトのディレクトリを指す（歴史的にフラグ名だけ workspace のまま）。
   const { workspace: root, case: caseId, run: runId, from: fromId } = args;
-  const isRecord = 'record' in args;
   const isSnapshot = 'snapshot' in args;
   const isExplore = 'explore' in args;
   const isMap = 'map' in args;
   const isImport = 'import-cases' in args;
-  const isLogin = 'login' in args;
   // --test <id>: テスト（tests/<id>.yaml、操作と確認の DAG）を走らせる。--hand <id>: 遷移図の操作 1 件だけ（節 1 つのテストとして）
   const handId = args.hand && args.hand !== '' ? args.hand : undefined;
   const graphId = args.test && args.test !== '' ? args.test : handId;
   // --ask-login: 人が見ている実行。ログイン画面で止まったら親に知らせる（通常実行のみ）。
   const askLogin = 'ask-login' in args;
-  // --screen: 親（アプリ）が実況を映し、手動のステップの操作も画面越しに送ってくる。ブラウザの窓は開かない
-  const screen = 'screen' in args;
   // --no-live: 実況の画面の写し（frame）を流さない。映す人のいない親（CLI）が付ける。
   // 写しは対象の画面を撮り続けるので、遅い機械では本編の操作が待たされ時間切れになる（#1046）
   const live = !('no-live' in args);
   // --storage <file>: 保存済みログイン状態（storageState JSON）。全モード共通で任意。
   const storageState = args.storage && args.storage !== '' ? args.storage : undefined;
-  if (!root || (!isRecord && !isSnapshot && !isExplore && !isMap && !isImport && !isLogin && (!(caseId || graphId) || !runId)) || (isLogin && !storageState)) {
+  if (!root || (!isSnapshot && !isExplore && !isMap && !isImport && (!(caseId || graphId) || !runId))) {
     process.stderr.write(
-      'usage: runner --workspace <projectDir> --case <caseId> --run <runId> [--runs-dir <dir>] [--storage <file>] [--ask-login] [--screen] [--no-live]\n' +
-        '       runner --workspace <projectDir> --test <testId> --run <runId> [--runs-dir <dir>] [--storages <accounts.json>] [--token <t>] [--device <device>] [--ask-login] [--screen] [--attach] [--judge-progress] [--judge-check] [--task-agent] [--skip-tasks] [--relogin] [--no-live]\n' +
-        '       runner --workspace <projectDir> --hand <handId> --run <runId> [--runs-dir <dir>] [--storages <accounts.json>] [--token <t>] [--ask-login] [--screen] [--attach] [--no-live]\n' +
-        '       runner --workspace <projectDir> --record [--from <nodeId>] [--storage <file>]\n' +
+      'usage: runner --workspace <projectDir> --case <caseId> --run <runId> [--runs-dir <dir>] [--storage <file>] [--ask-login] [--no-live]\n' +
+        '       runner --workspace <projectDir> --test <testId> --run <runId> [--runs-dir <dir>] [--storages <accounts.json>] [--token <t>] [--device <device>] [--ask-login] [--attach] [--human-on-tab] [--judge-progress] [--judge-check] [--task-agent] [--skip-tasks] [--relogin] [--no-live]\n' +
+        '       runner --workspace <projectDir> --hand <handId> --run <runId> [--runs-dir <dir>] [--storages <accounts.json>] [--token <t>] [--ask-login] [--attach] [--no-live]\n' +
         '       runner --workspace <projectDir> --snapshot [--from <nodeId>] [--storage <file>]\n' +
         '       runner --workspace <projectDir> --explore [--from <nodeId>] [--storage <file>] [--attach] [--relogin]\n' +
         '       runner --workspace <projectDir> --map [--depth <n>] [--budget-ms <ms>] [--via <steps.json>] [--storage <file>]\n' +
-        '       runner --workspace <projectDir> --import-cases [--storages <accounts.json>] [--keep-cases]\n' +
-        '       runner --workspace <projectDir> --login --storage <file> [--window]\n',
+        '       runner --workspace <projectDir> --import-cases [--storages <accounts.json>] [--keep-cases]\n',
     );
     return 2;
   }
@@ -285,10 +278,6 @@ async function main(): Promise<number> {
   // --runs-dir <dir>: 証拠（録画・trace・スクショ）の置き場。アプリ・CLI は userData/evidence/<鍵>/ を渡す。
   // 無ければ従来どおり <projectDir>/runs
   const ws = new Project(root, args['runs-dir'] ? { runsDir: args['runs-dir'] } : {});
-  // headed は project.yaml の値を既定にしつつ、環境変数で上書きできるようにする。
-  // CLI（無人実行）が「表示せずに走らせる」を指定するための口で、
-  // ファイルを書き換えずに1回の実行だけ変えられる。
-  const headedOverride = process.env.GNOSIS_ECHO_HEADED;
   const read = ws.readConfig();
   // --device <端末>: 開く端末（テストなら、端末を決めていない節の端末）。無ければ主の端末（devices の先頭）
   const device = args.device && args.device !== '' ? args.device : read.devices[0];
@@ -322,10 +311,6 @@ async function main(): Promise<number> {
   const config: OpenConfig = {
     ...read,
     ...(baseUrlOverride ? { baseUrl: baseUrlOverride, target: { kind: 'web' as const, baseUrl: baseUrlOverride } } : {}),
-    ...(headedOverride === '1' || headedOverride === '0'
-      ? { headed: headedOverride === '1' }
-      : {}),
-    ...(screen ? { headed: false } : {}),
     device,
   };
   const bus = createCommandBus();
@@ -337,19 +322,6 @@ async function main(): Promise<number> {
   blockUploads(files.failed);
   // --relogin: 切れたログイン状態を、保存したログイン（自動が入）でログインし直してから始める（CLI の run・look。人には聞かない）
   const relogin = 'relogin' in args;
-
-  // ---- ログインモード: 利用者が手でログインし、ブラウザ状態を保存する ----
-  if (isLogin) {
-    // --window: 裏で動かさず、ブラウザのウィンドウを開いて操作してもらう
-    await login({
-      config,
-      storageState: storageState!,
-      window: 'window' in args,
-      emit,
-      onCommand: bus.onCommand,
-    });
-    return 0;
-  }
 
   // ---- スナップショットモード: 対象状態の ariaSnapshot を取って終わる ----
   // --from <nodeId>            そのノードまでの経路を再生した状態
@@ -399,21 +371,6 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  // ---- 記録モード: 経路を再生してからユーザー操作をステップとして流す ----
-  if (isRecord) {
-    const flat = fromId ? ws.flattenTest(fromId) : null;
-    await record({
-      flat,
-      config,
-      emit,
-      onCommand: bus.onCommand,
-      waitForUser: bus.waitForUser,
-      filesDir,
-      storageState,
-    });
-    return 0;
-  }
-
   // ---- テストの実行: 操作と確認の DAG。アカウントごとのブラウザを持ち回す ----
   // --storages <file>: { "<アカウント id>": "<storageState の場所>" } の JSON。無いアカウントはログイン無しで開く
   if (graphId) {
@@ -448,10 +405,11 @@ async function main(): Promise<number> {
       token: args.token || crypto.randomBytes(2).toString('hex'),
       envValues: env.values,
       askLogin,
-      screen,
       live,
       // --attach: アプリの中の実行。ブラウザごとに echo のタブを頼んで、それを操作する
       attach: 'attach' in args,
+      // --human-on-tab: 手での操作のあるテストも echo のタブで（CLI の実行。人が触れるのはタブだけ）
+      humanOnTab: 'human-on-tab' in args,
       // --judge-progress: アプリの中の実行。長い上限の確認が時間切れになったら、画面を見て延長するかを聞く（CLI だけの実行は延長しない）
       ...('judge-progress' in args ? { extend: { judge: bus.judgeProgress } } : {}),
       // --judge-check: expectAi の判断を親（アプリ・アプリにつないだ CLI）に頼む。過去の文字は同じテスト・端末の前の実行から読む
@@ -499,7 +457,6 @@ async function main(): Promise<number> {
     filesDir,
     storageState,
     askLogin,
-    screen,
     live,
     emit,
     waitForUser: bus.waitForUser,

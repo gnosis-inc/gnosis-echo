@@ -203,7 +203,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: 'run',
     usage:
-      t('gnosis-echo run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--headed] [--device <端末>] [--retries <n>] [--auto-continue] [--input <値> | --input-file <パス>] [--storage <file> | --storage <アカウント>=<file> ... | --no-login] [--clerk] [--ai claude|codex|claude,codex]'),
+      t('gnosis-echo run [--all | --test <id> ... | --op <操作id> ... | --tag <名> ...] [--json] [--device <端末>] [--retries <n>] [--auto-continue] [--input <値> | --input-file <パス>] [--storage <file> | --storage <アカウント>=<file> ... | --no-login] [--clerk] [--ai claude|codex|claude,codex]'),
     summary:
       t('実行する。既定はテスト（tests/）全部。ただしタスクの節のあるテストは除く（--test か --tag で選ぶ。--skip-tasks なら入る。除いた理由は skipped）。--test <id> でテスト 1 本、--op <id> で遷移図の操作 1 件（節 1 つのテストとして走る）、--tag <名> でそのタグを持つテストだけ（0 件なら終了コード 1）。--retries <n> は落ちたテストを最大 n 回やり直す（project.yaml の retries が既定）。やり直して通ったテストは成功かつ flaky（cases[].flaky・attempts）。失敗が1件でもあれば終了コード 1。結果は機能ごと（features）・節ごと（units）も返る。タスクの節は動いているアプリの AI が 1 手ずつ動かす。--ai claude,codex は Claude が使えないときだけ Codex に切り替える。--ai claude|codex ならアプリなしで手元のその CLI が動かす（組み込みの指示文だけ）。') +
       t('流したテスト先と結果（録画・スクショ）は echo のアプリの左の一覧と実行の履歴に「コマンドライン」として出る（アプリが閉じていれば次の起動で）。テストはアプリの一覧に出る場所（リポジトリの echo-test/ の下）に置く。'),
@@ -249,9 +249,9 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: 'login',
-    usage: t('gnosis-echo login [--account <id>] [--timeout <分>] [--json]'),
+    usage: t('gnosis-echo login [--account <id>] [--timeout <分>] [--app <pid|名前>] [--json]'),
     summary:
-      t('ブラウザのウィンドウを開き、人にログインしてもらって状態を保存する（人の手が要る。端末でなければ 10 秒おきに保存を試し、ログインできたら終わる）。保存できなければ終了コード 1。'),
+      t('動いている echo のアプリのタブで、人にログインしてもらって状態を保存する（人の手が要る。ログインできたら終わる）。アプリが動いていない・保存できなければ終了コード 1。'),
     json: true,
     needsProject: true,
   },
@@ -399,7 +399,7 @@ export function buildAgentContext(): Record<string, unknown> {
       t('同じアカウントの節・テストは、アプリで保存した 1 つのログイン（サーバー側のセッション）を共有する。テナント・組織・表示言語の切り替え、ログアウト、パスワード変更のようにセッションそのものを書き換える操作は、同時に走る他のテストを壊す。そういうテストは exclusive: true にし、cleanup で元に戻す。'),
       t('exclusive で直列にしても、サーバー側のセッションに残った切り替えは次の実行にも持ち越され、ログアウトすれば保存したログインごと使えなくなる。戻せない操作は専用のアカウントで走らせるか、notes add --kind danger で残して人に知らせる。'),
       t('一覧は、下まで送ると続きを読み込む作りが多い。確かめる行が何件目にあるかに頼らず、検索・絞り込みで対象が 1 ページ目に来るようにしてから確かめる（他の人やテストが行を足すと押し出される）。ランナーは見つからなければ一覧を送って探し、「無い」は終わりまで読んでから言うが、長い一覧では読み終わらず失敗になる。'),
-      t('awaitUser / awaitUserInput は人の操作を待つ。CLI では --auto-continue か --input が無いと進まず、自動では何も確かめていない。確認は expect… で書く。'),
+      t('awaitUser / awaitUserInput は人の操作を待つ。CLI の awaitUser は echo のタブ（保存したログインのブラウザ）で人が操作する。そこで別の人としてログインすると、そのアカウントの保存したログインも替わるので、別の人として入るなら専用のアカウントを使う。無人の CLI では --auto-continue か --input が無いと進まず、自動では何も確かめていない。確認は expect… で書く。'),
       t('確認の手の extendWhileProgressing: true（stepTimeoutMs より長い timeoutMs と一緒に付ける）は、アプリの中の実行だけで効く（時間切れの画面を AI が見て、処理が進んでいればもう一度 20 分待つ）。CLI・CI では延長しないので、同じテストでも結果が分かれうる。延長して通った手は結果の手の extended に残る（指定の時間内には終わっていない）。'),
       t('Electron のアプリのテストは本体の窓で動く。アプリの中の埋め込みのページ（ブラウザのタブで開いたページなど）や別の窓の中は、その手に page（そのページの URL に含まれる文字）を書いたときだけ届く。複数合えば最後に開いたもの。page は手ごとで、書かない手は本体の窓に戻る。Web のテストでは使えない（新しいタブは自動で追う）。'),
       t('goto の直後の押す・選ぶ手で相手が見つからず、遷移図でその相手が載っている画面（path が 1 つに決まるとき）と今の path が違えば、ランナーは対象がその画面を飛ばした（直近の選択を覚えている等）とみなし、その path を開いて 1 回だけ試し直す。通った手は結果の手の reopened（path・title・from）に残る。毎回待ち切ってから開き直すので遅い。reopened が出た手は、goto の先を reopened.path にするよう直す案を人に出す（直すかは人が決める）。'),

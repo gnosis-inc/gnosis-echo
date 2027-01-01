@@ -1,4 +1,4 @@
-// --screen: 親（アプリ）が実況を映す実行。手動のステップがあってもブラウザの窓は開かず、
+// 手動のステップがあってもブラウザの窓は開かず、
 // 止まっている間の操作は user:screen で届く。
 // 先に `npm run build` で core と runner の dist を作っておく。headless の chromium を使う。
 import { test } from 'node:test';
@@ -27,8 +27,9 @@ test('手動のステップは窓を開かず、映した画面での操作が�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-screen-'));
   try {
     const p = new Project(dir);
-    // project.yaml は headed: true（アプリが作る既定）。--screen ならそれでも窓は開かない
-    p.writeConfig({ name: 'scr', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, headed: true });
+    p.writeConfig({ name: 'scr', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000 });
+    // 前の版が書いた headed: true が残っていても、窓は開かない
+    fs.appendFileSync(p.configPath, 'headed: true\n');
     const hand = p.createNode({
       title: '人が押す',
       test: false,
@@ -49,7 +50,7 @@ test('手動のステップは窓を開かず、映した画面での操作が�
     });
     const events = [];
     const code = await new Promise((resolve) => {
-      const child = spawn(process.execPath, [entry, '--workspace', dir, '--test', 'scr', '--run', 'r1', '--screen'], { stdio: ['pipe', 'pipe', 'ignore'] });
+      const child = spawn(process.execPath, [entry, '--workspace', dir, '--test', 'scr', '--run', 'r1'], { stdio: ['pipe', 'pipe', 'ignore'] });
       const send = (cmd) => child.stdin.write(encodeLine(cmd));
       child.stdout.on(
         'data',

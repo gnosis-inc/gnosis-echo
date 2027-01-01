@@ -5718,6 +5718,10 @@ body[data-tutorial='network'] [data-tutorial~='network'] {
 .bf-zoom:hover { color: var(--fg); }
 .hd-zoom { flex: none; }
 .bf-wait .sp { flex: 1 1 auto; }
+/* CLI の手待ち: 文面は折り返して全部読めるように。狭ければボタンをまとめて次の行へ。1 行に入りきらない幅でだけボタンも折り返す */
+.cli-wait { height: auto; min-height: 32px; flex-wrap: wrap; row-gap: 5px; padding: 5px 12px; }
+.cli-wait > .bf-wait-text { flex: 1 1 110px; min-width: 0; overflow-wrap: anywhere; }
+.cli-wait-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 6px; margin-left: auto; }
 .bf-wait .sdot { width: 8px; height: 8px; }
 .bf-wait button {
   height: 22px;

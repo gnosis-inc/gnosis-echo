@@ -291,6 +291,8 @@
     "openTrace": { "screen": "Finder・エクスプローラー・外のブラウザで開く" },
     "getSession": { "cli": "accounts" },
     "startLogin": { "cli": "login" },
+    "cliWaits": { "screen": "CLI が人の手を待っているお知らせ（操作は人がする）" },
+    "cliWaitAnswer": { "screen": "CLI が人の手を待っているお知らせ（操作は人がする）" },
     "saveLogin": { "cli": "login" },
     "cancelLogin": { "screen": "本人のサインイン・同意・資格情報の入力（人がする）" },
     "clearSession": { "cli": "accounts logout" },

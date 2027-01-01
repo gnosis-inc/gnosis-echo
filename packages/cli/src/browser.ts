@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import { createLineSplitter, encodeLine, requireBaseUrl, type ExploreReply, type ExploreView, type Project, type RunnerEvent } from '@gnosis-echo/core';
+import { createLineSplitter, encodeLine, requireBaseUrl, type ControlLink, type ExploreReply, type ExploreView, type Project, type RunnerEvent } from '@gnosis-echo/core';
 import { resolveRunnerEntry } from './run';
 import { t } from './i18n';
 
 /**
  * `look` と `login` の中身。アプリの会話の AI が道具で使う「画面を読む」「ログインを頼む」と同じことを、
- * CLI を使うエージェント（と人）にも用意する。どちらもランナーを起動して使う（look は --explore、login は --login --window）。
+ * CLI を使うエージェント（と人）にも用意する。look はランナーを起動し（--explore、窓は出ない）、login は動いている echo のアプリのタブで人を待つ。
  */
 
 function startRunner(args: string[], stdin: 'pipe' | 'ignore' = 'pipe'): ChildProcess {
@@ -91,66 +91,43 @@ export async function lookScreen(project: Project, opts: { storage?: string; pat
   }
 }
 
+/** ログインの終わり方。cancelled = 人がやめた、gone = タブが閉じた・アプリとのつながりが切れた、timeout = 時間切れ */
+export type LoginEnd = 'saved' | 'cancelled' | 'gone' | 'timeout';
+
 /**
- * ブラウザのウィンドウを開いて人にログインしてもらい、ログイン状態を storage に保存する。
- * askDone が解けるたびに保存を試み、保存した状態で開き直してまだログイン画面なら、もう一度待つ。
- * askDone が null を返したら（入力が閉じた等）やめる。
+ * アプリのタブでのログインを待つ（core の login-link）。タブを見てログインできたかを決めるのも、保存するのもアプリ。
+ * ask があれば（端末）、人が Enter を押すたびに保存を頼む。解けた値が cancel ならやめる
  */
-export async function loginWithWindow(
-  project: Project,
-  opts: {
-    storage: string;
-    /** 人が「ログインできた」と言うまで待つ。'cancel' ならやめる */
-    askDone: (retry: boolean) => Promise<'save' | 'cancel'>;
-    onLog?: (message: string) => void;
-  },
-): Promise<{ saved: boolean }> {
-  requireBaseUrl(project.readConfig());
-  const child = startRunner(['--workspace', project.root, '--login', '--window', '--storage', opts.storage]);
-  let saved = false;
-  let readyResolve: (() => void) | null = null;
-  const ready = new Promise<void>((r) => (readyResolve = r));
-  let verdict: ((ok: boolean) => void) | null = null;
-  child.stdout?.on(
-    'data',
-    createLineSplitter((line) => {
-      let event: RunnerEvent;
-      try {
-        event = JSON.parse(line) as RunnerEvent;
-      } catch {
-        return;
-      }
-      if (event.type === 'login:ready') readyResolve?.();
-      else if (event.type === 'login:saved') {
-        saved = true;
-        verdict?.(true);
-      } else if (event.type === 'login:unconfirmed') verdict?.(false);
-      else if (event.type === 'log') opts.onLog?.(event.message);
-    }),
-  );
-  const closed = new Promise<void>((resolve) => {
-    child.on('close', () => {
-      verdict?.(false);
-      resolve();
+export function waitForAppLogin(link: ControlLink, opts: { limitMs: number; ask?: (retry: boolean) => Promise<'save' | 'cancel'> }): Promise<LoginEnd> {
+  return new Promise((resolve, reject) => {
+    let ended = false;
+    const end = (r: LoginEnd | Error) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      link.close();
+      if (r instanceof Error) reject(r);
+      else resolve(r);
+    };
+    const giveUp = (r: LoginEnd) => {
+      link.send({ type: 'login:cancel' });
+      end(r);
+    };
+    const timer = setTimeout(() => giveUp('timeout'), opts.limitMs);
+    const ask = async (retry: boolean) => {
+      const a = await opts.ask?.(retry);
+      if (ended || !a) return;
+      if (a === 'cancel') giveUp('cancelled');
+      else link.send({ type: 'login:save' });
+    };
+    link.onMessage((m) => {
+      if (m.type === 'login:saved') end('saved');
+      else if (m.type === 'login:cancelled') end('cancelled');
+      else if (m.type === 'login:gone') end('gone');
+      else if (m.type === 'login:failed') end(new Error(String(m.error ?? '')));
+      else if (m.type === 'login:unconfirmed') void ask(true);
     });
-    child.on('error', () => resolve());
+    link.onClose(() => end('gone'));
+    void ask(false);
   });
-  await Promise.race([ready, closed]);
-  let retry = false;
-  while (!saved && child.exitCode === null) {
-    const answer = await Promise.race([opts.askDone(retry), closed.then(() => 'cancel' as const)]);
-    if (answer === 'cancel' || child.exitCode !== null) break;
-    const ok = await new Promise<boolean>((resolve) => {
-      verdict = resolve;
-      child.stdin?.write(encodeLine({ type: 'login:save' }));
-    });
-    verdict = null;
-    retry = !ok;
-  }
-  if (child.exitCode === null) {
-    if (!saved) child.stdin?.write(encodeLine({ type: 'login:cancel' }));
-    setTimeout(() => child.kill(), 5_000).unref();
-  }
-  await closed;
-  return { saved };
 }

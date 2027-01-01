@@ -285,6 +285,7 @@ import {
   formatBytes,
   formatDuration,
   timingMs,
+  requireBaseUrl,
 } from '@gnosis-echo/core';
 import { resolveCaller } from './caller';
 import { flagBool, flagList, flagString, parseArgv } from './args';
@@ -301,7 +302,7 @@ import { allowRefDir, listReferences, searchReferences, showReference, syncRefs 
 import { HELP, helpFor, STEP_REFERENCE, TEST_REFERENCE } from './help';
 import { buildAgentContext } from './agent-context';
 import { SHORT_REQUEST, workContext } from './agent-request';
-import { lookScreen, loginWithWindow } from './browser';
+import { lookScreen, waitForAppLogin } from './browser';
 import { yamlHint } from './yaml-hint';
 import { APPIUM_VERSION, UIAUTOMATOR2_VERSION, appiumStatus, installAppium, type AppiumDeps } from './mobile-appium';
 import { HOOK_COMMAND, hookEntry, hookInstalled, installHook, removeHook, userSettingsPath } from './changes-hook';
@@ -411,23 +412,20 @@ function cmdInit(positional: string[], flags: Record<string, string | true>): vo
   if (!url) {
     fail(t('usage: gnosis-echo init [ディレクトリ] --url <対象サービスのURL> [--name <名前>]'));
   }
-  // CLI（LLM運用）では既定を非表示にする。アプリ側の既定(true)と違うのは、
-  // 無人実行が前提でウィンドウを出す意味がないため。
-  const headed = false;
   let project: Project;
   if (positional[0]) {
     // 置き場所を明示されたらそこに作る（従来どおり。git 管理外のフォルダもこれ）
     const root = path.resolve(positional[0]);
-    project = initProject(root, { name: flagString(flags, 'name') ?? path.basename(root), baseUrl: url, headed });
+    project = initProject(root, { name: flagString(flags, 'name') ?? path.basename(root), baseUrl: url });
   } else {
     // 省略時: カレントがリポジトリの中なら、そのルートの echo-test/ に作る。
     // リポジトリでなければカレントそのものをプロジェクトにする
     const cwd = process.cwd();
     const repo = findRepoRoot(cwd);
     if (repo) {
-      project = initRepoProject(repo, { name: flagString(flags, 'name') ?? path.basename(repo), baseUrl: url, headed });
+      project = initRepoProject(repo, { name: flagString(flags, 'name') ?? path.basename(repo), baseUrl: url });
     } else {
-      project = initProject(cwd, { name: flagString(flags, 'name') ?? path.basename(cwd), baseUrl: url, headed });
+      project = initProject(cwd, { name: flagString(flags, 'name') ?? path.basename(cwd), baseUrl: url });
     }
   }
   out(t('プロジェクトを作成しました: {root}', { root: project.root }));
@@ -1034,6 +1032,7 @@ async function cmdRun(
   argv: string[],
   flags: Record<string, string | true>,
 ): Promise<void> {
+  if (flagBool(flags, 'headed')) fail(t('--headed は無くなりました。動いているところを見るなら、echo のアプリでこのテスト先を開いてから --headed なしで流してください（echo のタブで走ります）'));
   const asJson = flagBool(flags, 'json');
   const warn = (m: string) => {
     if (!asJson) out(`⚠ ${m}`);
@@ -1080,7 +1079,6 @@ async function cmdRun(
   }
 
   if (flagBool(flags, 'own-browser')) process.stderr.write(`${t('--own-browser は無くなりました。付けなくても同じように走らせます')}\n`);
-  const headed = flagBool(flags, 'headed') ? true : flagBool(flags, 'no-headed') ? false : undefined;
   // どの端末で走らせるか: 既定はテストの devices（無ければ主の端末だけ）。--device でその端末にする（devices に無い端末でもよい）
   const deviceFlag = flagString(flags, 'device');
   if (deviceFlag !== undefined && !isDevice(deviceFlag)) fail(t('端末 "{device}" はありません。使えるのは {list}', { device: deviceFlag, list: DEVICE_IDS.join(', ') }));
@@ -1204,7 +1202,6 @@ async function cmdRun(
     runId: flagString(flags, 'run'),
     // どのタグで回したかを記録の名前に残す（記録は追記だけなので列は足さない）
     ...(wantTags.length ? { label: tagsLine(wantTags) } : {}),
-    headed,
     retries,
     autoContinue: flagBool(flags, 'auto-continue'),
     inputValue: flagString(flags, 'input'),
@@ -1217,10 +1214,10 @@ async function cmdRun(
     taskTurn: taskEngine ? taskOnCli(taskEngine) : local ? local.taskTurn : taskOnApp(project, flagString(flags, 'app')),
     ...(local ? { runnerEnv: local.env } : {}),
     // 動いている echo のアプリの一覧にこのテスト先があれば、そのタブで走らせる（窓を出さず、人は echo の中で見られる）。
-    // --headed・CI・鍵の箱・Chromium 以外・Electron のアプリは自前のブラウザ。
+    // CI・鍵の箱・Chromium 以外・Electron のアプリは自前のブラウザ。
     // ログインを自分で決めた（--no-login・--storage・--clerk・環境変数 GNOSIS_ECHO_ACCOUNT_<アカウント>_*）ときも自前のブラウザ
     // （アプリのタブは人のログイン状態なので、決めたとおりに走らない）
-    ...(!local && headed !== true && !process.env.CI && !noLogin && !clerk && !storageFlag && Object.keys(storageFlags.byAccount).length === 0 &&
+    ...(!local && !process.env.CI && !noLogin && !clerk && !storageFlag && Object.keys(storageFlags.byAccount).length === 0 &&
     ![DEFAULT_ACCOUNT, ...project.readConfig().accounts.map((a) => a.id)].some((a) => viaEnv(a)) && project.readConfig().browser === 'chromium' && project.readConfig().target?.kind !== 'electron'
       ? { linkTabs: tabsOnApp(project, flagString(flags, 'app'), asJson) }
       : {}),
@@ -4370,13 +4367,15 @@ async function cmdBrowser(positional: string[], flags: Record<string, string | t
 }
 
 async function cmdLogin(project: Project, flags: Record<string, string | true>): Promise<void> {
-  const { id, storage } = accountOf(project, flags);
+  const { id } = accountOf(project, flags);
   const label = accountLabelOf(project, id);
   const tty = Boolean(process.stdin.isTTY);
-  const limitMs = Math.max(1, Number(flagString(flags, 'timeout') ?? 10)) * 60_000;
-  const until = Date.now() + limitMs;
-  process.stderr.write(t('「{label}」としてログインするブラウザを開きます。パスワード・二段階認証は画面で入れてください。', { label }) + '\n');
-  // 端末なら Enter で保存を試す。端末でなければ（エージェントから呼ばれた）しばらくおきに保存を試し、ログインできたところで終える
+  const limitMs = Math.max(1, Number(flagString(flags, 'timeout') ?? 10) || 10) * 60_000;
+  requireBaseUrl(project.readConfig());
+  // ログインは echo のタブで受ける（echo の外にブラウザの窓を出さない）
+  const link = await loginLink(project, id, flagString(flags, 'app'));
+  process.stderr.write(t('echo のタブで「{label}」のログインを待っています。パスワード・二段階認証は echo のタブで入れてください。', { label }) + '\n');
+  // ログインできたかはアプリがタブを見て決める。端末なら Enter でも保存を頼める
   let rl: import('node:readline').Interface | null = null;
   const lines: string[] = [];
   let wake: (() => void) | null = null;
@@ -4392,24 +4391,41 @@ async function cmdLogin(project: Project, flags: Record<string, string | true>):
       wake?.();
     });
   }
-  const askDone = async (retry: boolean): Promise<'save' | 'cancel'> => {
-    if (Date.now() > until) return 'cancel';
-    if (rl) {
-      process.stderr.write(retry ? t('まだログイン画面が出ます。ログインし終えたら Enter（やめるなら q と Enter）: ') : t('ログインし終えたら Enter（やめるなら q と Enter）: '));
-      while (lines.length === 0) await new Promise<void>((r) => (wake = r));
-      return lines.shift() === 'q' ? 'cancel' : 'save';
-    }
-    await new Promise((r) => setTimeout(r, 10_000));
-    return Date.now() > until ? 'cancel' : 'save';
+  const ask = async (retry: boolean): Promise<'save' | 'cancel'> => {
+    process.stderr.write(retry ? t('まだログイン画面が出ます。ログインし終えたら Enter（やめるなら q と Enter）: ') : t('ログインし終えたら Enter（やめるなら q と Enter）: '));
+    while (lines.length === 0) await new Promise<void>((r) => (wake = r));
+    return lines.shift() === 'q' ? 'cancel' : 'save';
   };
   try {
-    const { saved } = await loginWithWindow(project, { storage, askDone });
+    const end = await waitForAppLogin(link, { limitMs, ...(tty ? { ask } : {}) });
+    if (tty) process.stderr.write('\n');
+    const saved = end === 'saved';
     if (flagBool(flags, 'json')) return json({ account: id, saved });
-    if (!saved) fail(tty ? t('ログインを保存しませんでした') : t('{n} 分のうちにログインできませんでした', { n: Math.round(limitMs / 60_000) }), 1);
+    if (end === 'timeout') fail(t('{n} 分のうちにログインできませんでした', { n: Math.round(limitMs / 60_000) }), 1);
+    if (end === 'gone') fail(t('ログインのタブが閉じられたので、ログインを保存しませんでした'), 1);
+    if (!saved) fail(t('ログインを保存しませんでした'), 1);
     out(t('「{label}」のログインを保存しました。run・look はこの状態から始まります', { label }));
   } finally {
     rl?.close();
   }
+}
+
+/** ログインのタブを貸すアプリにつなぐ。保存先がずれないよう、同じ userData のアプリにだけ頼む。無ければ案内して終わる */
+async function loginLink(project: Project, account: string, explicitApp: string | undefined): Promise<ControlLink> {
+  const running = listRunningApps();
+  const explicit = explicitApp && explicitApp !== 'any' ? findApp(running, explicitApp) : undefined;
+  if (explicitApp && explicitApp !== 'any' && !explicit) fail(t('アプリ "{app}" は動いていません', { app: explicitApp }), 1);
+  const apps = appsSharingUserData(explicit ? [explicit] : running, appUserDataDir(), Boolean(process.env.GNOSIS_ECHO_USER_DATA));
+  if (apps.length === 0) fail(t('echo のアプリが動いていません。ログインは echo のタブでします。アプリを開いてから、もう一度実行してください'), 1);
+  let refused = '';
+  for (const app of apps) {
+    try {
+      return await linkApp(app, { op: 'login-link', projectRoot: project.root, account }, 60_000);
+    } catch (e) {
+      refused = e instanceof Error ? e.message : String(e);
+    }
+  }
+  fail(t('echo のアプリでログインのタブを開けませんでした: {error}', { error: refused }), 1);
 }
 
 /** 最後の取得が 5 分より前（か失敗したまま）なら、短い時間だけ取りに行く。エージェントが何度も呼ぶ status を長く止めない */

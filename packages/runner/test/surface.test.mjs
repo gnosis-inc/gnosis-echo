@@ -7,9 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { Step } from '@gnosis-echo/core';
+import { RECORDER_JS, Step } from '@gnosis-echo/core';
 import { execWebStep } from '../dist/drivers/web.js';
-import { RECORDER_JS } from '../dist/record.js';
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;font-family:sans-serif} #pad{border:1px solid #333;display:block;margin:8px}

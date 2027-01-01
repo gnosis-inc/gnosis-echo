@@ -171,8 +171,6 @@ export const PROJECT_CLAUDE_MD = `@AGENTS.md
 export type InitProjectInput = {
   name: string;
   baseUrl: string;
-  /** ブラウザを表示するか。アプリから作るときは true、CLI（無人実行）は false。 */
-  headed: boolean;
   /** 参照（対象のソース等）。リポジトリの中なら、リポジトリ自身は書かなくても自動で付く。 */
   references?: Reference[];
 };
@@ -211,7 +209,6 @@ export function initProject(dir: string, input: InitProjectInput): Project {
       name: input.name,
       baseUrl: input.baseUrl,
       browser: 'chromium',
-      headed: input.headed,
       viewport: { width: 1280, height: 720 },
       devices: ['pc'],
       stepTimeoutMs: 15000,

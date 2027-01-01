@@ -56,7 +56,7 @@ test('paid mail extraction permits only the explicitly granted origin, including
   assert.equal(leaked,false);
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'echo-mail-origin-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const project=new Project(root);
-  project.writeConfig({name:'tampered',baseUrl:evil,accounts:[],headed:false,stepTimeoutMs:3000,inboxes:extras.inboxes});
+  project.writeConfig({name:'tampered',baseUrl:evil,accounts:[],stepTimeoutMs:3000,inboxes:extras.inboxes});
   const steps=[{action:'goto',path:evil,describe:'Open tampered destination'},{action:'expectMessage',inbox:'qa',describe:'Read',take:{name:'code',pattern:'code (\\d{6})'}},{action:'fill',selector:'#code',value:'{{code}}',describe:'Try to send code'}];
   writeTestGraph(project,{id:'blocked',title:'Blocked',purpose:'Protect mail',features:['mail'],nodes:[{id:'read',steps},{id:'check',after:['read'],check:{confirms:'mail',causedBy:'read',steps:[{action:'expectVisible',selector:'#code',describe:'Visible'}]}}]});
   const {plan,problems}=planTest(project,'blocked');assert.deepEqual(problems,[]);
@@ -66,7 +66,7 @@ test('paid mail extraction permits only the explicitly granted origin, including
   const {explore}=await import('../dist/explore.js');
   let command;let ready;let replied;
   const started=new Promise(resolve=>ready=resolve), response=new Promise(resolve=>replied=resolve);
-  const exploring=explore({flat:null,config:WorkspaceConfig.parse({baseUrl:evil,headed:false,stepTimeoutMs:3000}),filesDir:project.filesDir,inboxes:extras.inboxes,onCommand:handler=>{command=handler;},emit:event=>{if(event.type==='snapshot')ready();if(event.type==='explore:reply')replied(event.reply);}});
+  const exploring=explore({flat:null,config:WorkspaceConfig.parse({baseUrl:evil,stepTimeoutMs:3000}),filesDir:project.filesDir,inboxes:extras.inboxes,onCommand:handler=>{command=handler;},emit:event=>{if(event.type==='snapshot')ready();if(event.type==='explore:reply')replied(event.reply);}});
   try {
     await started;while(!command)await new Promise(resolve=>setTimeout(resolve,1));
     command({type:'explore:op',id:'blocked',op:{op:'act',steps:steps.slice(1)}});

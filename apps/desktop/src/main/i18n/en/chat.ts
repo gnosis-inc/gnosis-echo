@@ -154,6 +154,7 @@ export default {
   "（利用者が外した）": " (unchecked by the user)",
   "（利用者が「作る」に戻した）": " (moved back to \"Create\" by the user)",
   "（{note}）": " ({note})",
+  "（{who}）": " ({who})",
   "# 対象サービス": "# Target service",
   "名前": "Name",
   "# 開始状態": "# Start state",

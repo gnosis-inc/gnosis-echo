@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { execWebStep } from '../dist/drivers/web.js';
-import { Step } from '@gnosis-echo/core';
+import { RECORDER_JS, Step } from '@gnosis-echo/core';
 
 const CSS = `<style>ul{list-style:none;padding:0;width:200px}li{padding:12px;margin:6px 0;background:#eef;border:1px solid #99c;user-select:none}
 .zone{margin-top:24px;width:200px;min-height:40px;border:2px dashed #999;padding:8px}</style>`;
@@ -110,7 +110,6 @@ test('drag: 掴む要素・落とす先が無ければ理由つきで失敗す�
 // ---- 記録 ----
 // 人のドラッグ（押す → 動かす → 離す）を記録スクリプトが 1 手の drag にすること。
 // 並び替え UI は掴んだ要素が付いてくる・項目が逃げるので、離した瞬間の下ではなく掴んだ時点の位置で落とす先を決める
-import { RECORDER_JS } from '../dist/record.js';
 
 async function withRecorder(html, fn) {
   const browser = await chromium.launch();

@@ -14,7 +14,7 @@ async function setup(t) {
   const base = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'echo-attach-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const target = path.join(base, 'targets', 'example.test');
-  initProject(target, { name: 'example.test', baseUrl: 'https://example.test', headed: true });
+  initProject(target, { name: 'example.test', baseUrl: 'https://example.test' });
   await ensureGitRepo(target, sessionKeys(target).legacy);
   fs.mkdirSync(path.join(target, '_local'), { recursive: true });
   fs.writeFileSync(path.join(target, '_local', 'memo.json'), '{}');
@@ -54,7 +54,7 @@ test('テストと手元のものを echo-test/ に写し、鍵（ログイン�
 test('ほかのテスト先が echo-test/<名前>/ に並んでいれば、その隣に置く。ほかの鍵は変わらない', async (t) => {
   const { target, repo } = await setup(t);
   const other = path.join(repo, 'echo-test', 'web');
-  initProject(other, { name: 'web', baseUrl: 'https://web.test', headed: true });
+  initProject(other, { name: 'web', baseUrl: 'https://web.test' });
   const otherKey = sessionKeys(other).key;
   const dir = await attachRepo(target, repo);
   assert.equal(dir, path.join(repo, 'echo-test', 'example-test'));
@@ -71,7 +71,7 @@ test('echo-test/ が既にテスト先・リンク・自分自身のときは断
   await assert.rejects(attachRepo(target, repo), /フォルダではない/);
   assert.deepEqual(fs.readdirSync(outside), []);
   fs.unlinkSync(path.join(repo, 'echo-test'));
-  initProject(path.join(repo, 'echo-test'), { name: 'svc', baseUrl: 'https://svc.test', headed: true });
+  initProject(path.join(repo, 'echo-test'), { name: 'svc', baseUrl: 'https://svc.test' });
   await assert.rejects(attachRepo(target, repo), /既にテスト先があります/);
   assert.ok(!fs.existsSync(path.join(repo, 'echo-test', 'tests', 'mine.yaml')));
 });

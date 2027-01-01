@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from 'playwright';
-import { applyInput } from '../dist/login.js';
+import { applyInput } from '../dist/screen-input.js';
 
 const VP = { width: 800, height: 600 };
 

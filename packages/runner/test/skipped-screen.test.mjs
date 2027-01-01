@@ -45,7 +45,7 @@ async function setup() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-skipped-screen-'));
   const p = new Project(dir);
-  p.writeConfig({ name: 'tenant', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 2000, headed: false, accounts: [] });
+  p.writeConfig({ name: 'tenant', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 2000, accounts: [] });
   const pickA = { action: 'click', role: 'button', name: '会社A', exact: true, describe: '会社A を選ぶ' };
   writeScreen(p, { id: 's-select', title: '会社を選ぶ', path: '/select', start: true, controls: [{ role: 'button', name: '会社A' }, { role: 'button', name: '会社B' }],
     // 開始画面からホームへの行き方（ここで会社B が決まり、以後 / は選ぶ画面を出さない）

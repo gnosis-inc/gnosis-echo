@@ -30,7 +30,7 @@ test('email extraction works, while result/steps/events redact its value', { tim
   t.after(() => { server.closeAllConnections(); server.close(); });
   const url = `http://127.0.0.1:${server.address().port}`;
   const project = new Project(root);
-  project.writeConfig({ name: 'mail', baseUrl: url, accounts: [], headed: false, stepTimeoutMs: 3000, inboxes: [{ id: 'mail', kind: 'mailpit', url }] });
+  project.writeConfig({ name: 'mail', baseUrl: url, accounts: [], stepTimeoutMs: 3000, inboxes: [{ id: 'mail', kind: 'mailpit', url }] });
   writeTestGraph(project, { id: 'mail-check', title: 'Mail check', purpose: 'Use an email code', features: ['verification'], nodes: [{ id: 'read', steps: [
     { action: 'expectMessage', describe: 'Wait for mail', inbox: 'mail', take: { name: 'code', pattern: 'code (\\d{6})' } },
     { action: 'goto', describe: 'Verify {{code}}', path: '/verify/{{code}}' },
@@ -60,7 +60,7 @@ test('AI explore keeps mail values internal and conceals take failures', { timeo
   const events = []; const waiters = [];
   let command;
   const next = (match) => new Promise((resolve) => { const found = events.find(match); if (found) resolve(found); else waiters.push({ match, resolve }); });
-  const done = explore({ flat: null, config: WorkspaceConfig.parse({ baseUrl: url, headed: false, stepTimeoutMs: 3000 }), inboxes: [{ id: 'mail', kind: 'mailpit', url }], onCommand: (handler) => { command = handler; }, emit: (event) => {
+  const done = explore({ flat: null, config: WorkspaceConfig.parse({ baseUrl: url, stepTimeoutMs: 3000 }), inboxes: [{ id: 'mail', kind: 'mailpit', url }], onCommand: (handler) => { command = handler; }, emit: (event) => {
     events.push(event); for (const waiter of [...waiters]) if (waiter.match(event)) { waiters.splice(waiters.indexOf(waiter), 1); waiter.resolve(event); }
   } });
   try {

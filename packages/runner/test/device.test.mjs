@@ -56,7 +56,6 @@ async function setup() {
     name: 'mobile',
     baseUrl: `http://127.0.0.1:${server.address().port}`,
     stepTimeoutMs: 3000,
-    headed: false,
     devices: ['pc', 'iPhone 15'],
     accounts: [
       { id: 'admin', label: 'A' },

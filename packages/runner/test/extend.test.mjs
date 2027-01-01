@@ -41,7 +41,7 @@ async function runWith({ endsWhenAsked, moving, judge, extendMs = 4000, check = 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-extend-'));
   try {
     const p = new Project(dir);
-    p.writeConfig({ name: 'x', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 500, headed: false });
+    p.writeConfig({ name: 'x', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 500 });
     const open = p.createNode({ title: '開く', test: false, steps: [{ action: 'goto', path: common ? `http://127.0.0.1:${server.address().port}/` : '/', describe: '開く' }] });
     writeTestGraph(p, {
       id: 'wait',

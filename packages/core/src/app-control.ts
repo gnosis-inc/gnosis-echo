@@ -764,11 +764,19 @@ export function callApp(info: AppControlInfo, req: ControlAsk, timeoutMs = 120_0
 }
 
 const LINK_OP = 'run-link';
+const LOGIN_LINK_OP = 'login-link';
 /**
  * CLI の実行をアプリのタブで走らせるための、つなぎっぱなしの頼み（1 回の頼みと答えでなく、閉じるまで行を行き来する）。
  * CLI は runner の知らせ（tab:open・cdp:out・step:end など）を送り、アプリは runner への指示（tab:ready・cdp:in など）を返す
  */
-export type ControlLinkRequest = { op: typeof LINK_OP; projectRoot: string; title: string; accounts: string[] };
+export type ControlRunLinkRequest = { op: typeof LINK_OP; projectRoot: string; title: string; accounts: string[] };
+/**
+ * CLI のログイン（gnosis-echo login）をアプリのタブで受ける頼み。アプリはそのアカウントのタブを裏で開いて人を待つ。
+ * CLI → アプリ: login:save（端末の Enter）・login:cancel。アプリ → CLI: login:saved・login:unconfirmed（まだログイン画面）・
+ * login:cancelled（人がやめた）・login:gone（タブが閉じた）・login:failed（error つき）。ログインの中身は流さない
+ */
+export type ControlLoginLinkRequest = { op: typeof LOGIN_LINK_OP; projectRoot: string; account: string };
+export type ControlLinkRequest = ControlRunLinkRequest | ControlLoginLinkRequest;
 /** つなぎっぱなしの口の片側。send = 1 行送る、onMessage = 1 行届いた、onClose = 切れた（どちらから閉じても 1 回） */
 export type ControlLink = {
   send: (msg: unknown) => void;
@@ -811,6 +819,8 @@ function linkOver(sock: net.Socket, rest = ''): ControlLink {
     if (buf.length > 64_000_000) return sock.destroy();
     feed();
   });
+  // 最初の答えと同じ塊で届いた続きも渡す（次の行が来るまで待たせない）
+  if (rest) feed();
   // 相手が送り終えたら切れたとみなし、こちらも閉じる（Windows の名前付きパイプは close が遅れて届く）
   sock.on('end', () => {
     end();
@@ -837,7 +847,7 @@ function linkOver(sock: net.Socket, rest = ''): ControlLink {
 /**
  * つなぎっぱなしの口を開く（CLI 側）。アプリが受けたら最初に { ok: true } が返る。断られたら理由つきで reject
  */
-export function linkApp(info: AppControlInfo, req: Omit<ControlLinkRequest, 'op'>, timeoutMs = 10_000): Promise<ControlLink> {
+export function linkApp(info: AppControlInfo, req: Omit<ControlRunLinkRequest, 'op'> | ControlLoginLinkRequest, timeoutMs = 10_000): Promise<ControlLink> {
   return new Promise((resolve, reject) => {
     const sock = net.connect(info.endpoint);
     sock.setEncoding('utf8');
@@ -866,7 +876,7 @@ export function linkApp(info: AppControlInfo, req: Omit<ControlLinkRequest, 'op'
       resolve(linkOver(sock, buf.slice(i + 1)));
     };
     sock.on('data', first);
-    sock.on('connect', () => sock.write(`${JSON.stringify({ ...req, op: LINK_OP, token: info.token })}\n`));
+    sock.on('connect', () => sock.write(`${JSON.stringify({ op: LINK_OP, ...req, token: info.token })}\n`));
     sock.on('error', (e) => {
       clearTimeout(timer);
       reject(new Error(t('echo のアプリにつなげませんでした: {message}', { message: e.message })));
@@ -916,7 +926,7 @@ export async function serveControl(opts: {
       }
       const got = Buffer.from(typeof req.token === 'string' ? req.token : '');
       if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return send({ ok: false, error: t('合言葉が違います') });
-      if ((req as { op?: unknown }).op === LINK_OP) {
+      if ([LINK_OP, LOGIN_LINK_OP].includes((req as { op?: string }).op ?? '')) {
         if (!opts.link) return send({ ok: false, error: t('このアプリはつなぎっぱなしの頼みを受けません') });
         sock.removeAllListeners('data');
         const { token: _token, ...linkReq } = req as unknown as ControlLinkRequest & { token: string };

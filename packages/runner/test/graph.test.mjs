@@ -101,7 +101,6 @@ async function setup() {
     name: 'chat',
     baseUrl: `http://127.0.0.1:${server.address().port}`,
     stepTimeoutMs: 3000,
-    headed: false,
     accounts: [
       { id: 'admin', label: 'A（管理者）' },
       { id: 'member', label: 'B（一般）' },
@@ -693,7 +692,7 @@ test('アカウント id が __proto__ でも異常終了せず、そのアカ�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-graph-proto-'));
   try {
     const p = new Project(dir);
-    p.writeConfig({ name: 'chat', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, headed: false, accounts: [{ id: '__proto__', label: 'x' }] });
+    p.writeConfig({ name: 'chat', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, accounts: [{ id: '__proto__', label: 'x' }] });
     const home = p.createNode({ title: 'トップを開く', test: false, steps: [{ action: 'goto', path: '/', describe: 'トップを開く' }] });
     writeTestGraph(p, {
       id: 'proto',

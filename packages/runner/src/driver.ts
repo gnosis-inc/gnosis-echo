@@ -38,11 +38,6 @@ export interface DriverArgs {
    * login:wall を出して終わり、親が人にログインを頼んでやり直す。
    */
   askLogin?: boolean;
-  /**
-   * 親が実況を映し、awaitUser の間の操作を user:screen で送ってくる（デスクトップ）。
-   * 手動のステップがあってもブラウザの窓は開かない。
-   */
-  screen?: boolean;
   /** 実況の画面の写し（frame）を流すか。映す人のいない親（CLI）は false（無ければ流す） */
   live?: boolean;
   emit: Emit;

@@ -169,6 +169,8 @@
     "pickDriveFiles": {"how":"do","args":"","ja":"Google ドライブのファイルを選ぶ画面を出す","en":"Show the Google Drive file picker"},
     "fetchDriveFile": {"how":"ask","args":"id: string","ja":"あなたの Google ドライブのファイルを読む","en":"Read a file in your Google Drive"},
     "openTrace": {"how":"do","args":"runId: string, caseId: string","ja":"実行の記録（trace）を開く","en":"Open the trace of a run"},
+    "cliWaits": {"how":"do","args":"","ja":"CLI（login・run の手での操作）が人を待っているものを見る","en":"See what the CLI (login, manual steps of run) is waiting for"},
+    "cliWaitAnswer": {"how":"ask","args":"id: string, answer: 'done' | 'cancel'","ja":"CLI の待ちを続ける・やめる","en":"Continue or cancel what the CLI is waiting for"},
     "startLogin": {"how":"do","args":"accountId: string","ja":"テスト先のログインの画面を出す","en":"Show the login screen of the test target"},
     "saveLogin": {"how":"ask","args":"","ja":"いまのログインを保存する","en":"Save the current login"},
     "cancelLogin": {"how":"do","args":"","ja":"ログインの画面を閉じる","en":"Close the login screen"},

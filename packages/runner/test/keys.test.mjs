@@ -4,9 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { Step } from '@gnosis-echo/core';
+import { RECORDER_JS, Step } from '@gnosis-echo/core';
 import { execWebStep } from '../dist/drivers/web.js';
-import { RECORDER_JS } from '../dist/record.js';
 
 const run = (page, step) => execWebStep(page, step, 3000, 0, () => undefined, async () => undefined);
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { RECORDER_JS } from '../dist/record.js';
+import { RECORDER_JS } from '@gnosis-echo/core';
 import { locatorFor } from '../dist/drivers/web.js';
 
 async function withPage(fn) {

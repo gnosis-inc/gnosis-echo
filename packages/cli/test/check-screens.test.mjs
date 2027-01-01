@@ -25,7 +25,7 @@ function cli(dir, args) {
 function project() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-cli-checks-'));
   const p = new core.Project(dir);
-  p.writeConfig({ name: 'demo', baseUrl: 'http://127.0.0.1:1', headed: false, accounts: [{ id: 'admin', label: '管理者' }] });
+  p.writeConfig({ name: 'demo', baseUrl: 'http://127.0.0.1:1', accounts: [{ id: 'admin', label: '管理者' }] });
   core.writeScreen(p, {
     id: 's-top',
     title: 'トップ',

@@ -27,7 +27,7 @@ import { captureAria, settlePage } from './snapshot';
 import { TabTracker } from './drivers/tabs';
 import { DownloadBox } from './drivers/downloads';
 import { loadedState, saveStateBack } from './drivers/session-sync';
-import { applyInput } from './login';
+import { applyInput } from './screen-input';
 import { attachEchoTab, resolveGoto, setContextBase } from './drivers/echo-tab';
 import { newEchoContext } from './echo-context';
 import { openElectronApp } from './drivers/electron';

@@ -102,8 +102,6 @@ export interface RunOptions {
   project: Project;
   targets: RunTarget[];
   runId?: string;
-  /** 自前のブラウザの窓を出す。既定は出さない（project.yaml の headed はアプリの中の実行のための値なので見ない #1551） */
-  headed?: boolean;
   /** awaitUser ステップに対して自動で「続行」を送る（無人実行用）。 */
   autoContinue?: boolean;
   /**
@@ -255,6 +253,8 @@ export function importCasesViaRunner(
 }
 
 /** 1テストを子プロセスで実行し、イベントを集約する。 */
+/** 手での操作（awaitUser）を echo のタブで待つ上限 */
+const HUMAN_WAIT_MS = 10 * 60_000;
 /** アプリへ流す runner の知らせ（タブの中継と、AI の欄の行に出すもの。画面の写し・AI への問いは流さない） */
 const LINKED_EVENTS = new Set(['tab:open', 'tab:close', 'tab:use', 'cdp:out', 'step:start', 'step:end', 'step:human', 'await:user', 'await:input', 'await:login', 'await:login:end', 'run:end']);
 
@@ -281,11 +281,6 @@ async function runOne(
   const link = opts.linkTabs ? await opts.linkTabs(runItemKey(target.id, target.device), [...new Set([DEFAULT_ACCOUNT, ...project.readConfig().accounts.map((a) => a.id)])]).catch(() => null) : null;
   return new Promise((resolve) => {
     const env: NodeJS.ProcessEnv = { ...process.env, ...opts.runnerEnv, ...(opts.net ? netProxyEnv(opts.net) : {}) };
-    // 窓を出すのは --headed（か環境変数 GNOSIS_ECHO_HEADED）で頼まれたときだけ。アプリが作る project.yaml は headed: true なので、
-    // 任せると echo の外に窓が出る（#1551）。ランナーは config をファイルから読むので環境変数で渡す
-    if (opts.headed !== undefined) env.GNOSIS_ECHO_HEADED = opts.headed ? '1' : '0';
-    else if (env.GNOSIS_ECHO_HEADED !== '1') env.GNOSIS_ECHO_HEADED = '0';
-
     const args = [entry, '--workspace', project.root, '--run', runId, '--runs-dir', project.runsDir];
     // アカウント id → ログイン状態の場所（中身は場所だけ）。アプリと同じく、そのテストの結果フォルダに置く
     const dir = project.caseResultDir(runId, caseId);
@@ -301,6 +296,8 @@ async function runOne(
     else if (opts.taskTurn) args.push('--task-agent');
     // echo のアプリのタブで走らせる（ブラウザを自分で立てない。人は echo の窓でそのまま見られる）
     if (link) args.push('--attach');
+    // 手での操作は echo のタブで受ける（待たずに進める --auto-continue なら、今までどおり人のセッションに触れない）
+    if (link && !opts.autoContinue) args.push('--human-on-tab');
     const child = spawn(process.execPath, args, {
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -319,6 +316,9 @@ async function runOne(
       });
     }
 
+    let humanTimer: NodeJS.Timeout | undefined;
+    /** このテストが echo のタブで走っているか（自分でログインするテストなどは、つないでいても自前のブラウザ） */
+    let onTab = false;
     const feed = createLineSplitter((line) => {
       let event: RunnerEvent;
       try {
@@ -327,7 +327,11 @@ async function runOne(
         outcome.logs.push(line);
         return;
       }
-      if (link && LINKED_EVENTS.has(event.type)) link.send(event);
+      if (event.type === 'tab:open') onTab = true;
+      // --auto-continue なら人を待たないので、アプリにも待っていると出さない
+      if (link && LINKED_EVENTS.has(event.type) && !(event.type === 'await:user' && (opts.autoContinue || !onTab))) link.send(event);
+      // 手での操作が終わって次の手に進んだ・終わった
+      if (event.type === 'step:start' || event.type === 'step:end' || event.type === 'run:end') clearTimeout(humanTimer);
       if (event.type === 'cdp:out') return;
       opts.onEvent?.(caseId, event);
       switch (event.type) {
@@ -373,11 +377,18 @@ async function runOne(
         case 'await:user':
           if (opts.autoContinue) {
             child.stdin?.write(JSON.stringify({ type: 'user:continue' }) + '\n');
+          } else if (link && onTab) {
+            // 人は echo のタブで操作して、お知らせの「続ける」を押す（アプリが user:continue を返す）
+            clearTimeout(humanTimer);
+            humanTimer = setTimeout(() => {
+              outcome.logs.push(t('{n} 分のうちに手での操作が終わりませんでした: {message}', { n: Math.round(HUMAN_WAIT_MS / 60_000), message: event.message }));
+              child.kill();
+            }, HUMAN_WAIT_MS);
           } else {
+            // 普段の出力はログの 1 行目だけを出すので、どうすればよいかは別の行にする
             outcome.logs.push(
-              t('awaitUser でブロックしています（index={index}）: {message}', { index: event.index, message: event.message }) +
-                '\n' +
-                t('無人で流すには --auto-continue を付けてください（手動操作は行われません）。'),
+              t('awaitUser でブロックしています（index={index}）: {message}', { index: event.index, message: event.message }),
+              link ? t('自分でログインするテスト・ダウンロードを受け取るテスト・タスクの節のあるテストは echo のタブで走らないので、CLI では人が操作できません。アプリの中で実行してください。無人で流すには --auto-continue を付けてください（手動操作は行われません）。') : t('人が操作するなら、echo のアプリでこのテスト先を開いてから流し直してください（echo のタブで操作できます）。無人で流すには --auto-continue を付けてください（手動操作は行われません）。'),
             );
             child.kill();
           }
@@ -421,6 +432,7 @@ async function runOne(
       resolve(outcome);
     });
     child.on('close', (code) => {
+      clearTimeout(humanTimer);
       link?.close();
       // run:end が来ていれば status はそれを使う。来ていなければ異常終了。
       if (outcome.status === 'error' && code === 0) outcome.status = 'passed';

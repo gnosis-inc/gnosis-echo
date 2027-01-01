@@ -212,7 +212,8 @@ import {
   type RunTrigger,
   serveControl,
   type ControlLink,
-  type ControlLinkRequest,
+  type ControlLoginLinkRequest,
+  type ControlRunLinkRequest,
   type RunnerEvent,
   type ControlBookmarkChange,
   type ControlChange,
@@ -269,6 +270,7 @@ import {
 import { RunBook } from './run/run-book';
 import { detemplate, fixSeedForTest } from './jobs/fix-seed';
 import { linkTargetOf } from './run/link-target';
+import { CliWaits, loginWaitText, watchCliLogin } from './run/cli-waits';
 import { RunController, untilStarted, type ControllerEvent, type RunCase, type RunTabProvider } from './run/run-controller';
 import { isTabBridgeEvent, tabBridge } from './run/tab-bridge';
 import { judgeProgress } from '@gnosis-echo/ai';
@@ -2735,7 +2737,7 @@ function resumeInterruptedRun(): void {
  */
 function tryTargetDir(): string {
   const dir = path.join(app.getPath('userData'), 'targets', 'gnosis-echo');
-  if (!isProjectDir(dir)) initProject(dir, { name: 'gnosis-echo', baseUrl: tryPageUrl(currentLang()), headed: true });
+  if (!isProjectDir(dir)) initProject(dir, { name: 'gnosis-echo', baseUrl: tryPageUrl(currentLang()) });
   return dir;
 }
 
@@ -3504,51 +3506,136 @@ const sessionKeyOf = (root: string): string => {
     return sessionKeys(root).key;
   }
 };
-/**
- * CLI の実行（gnosis-echo run）を echo のタブで走らせる（つなぎっぱなしの口）。CLI が runner の知らせを流し、
- * アプリはタブを貸して CDP を中継する。左の AI の欄にも 1 件 1 行で載せる。頼めるのは左の一覧にあるテスト先のアカウントだけ。
- * 前に出ているのが別のテスト先でも、裏でそのテスト先のタブを開く（人が見ているタブは替えない #1551）
- */
-function linkCliRun(req: ControlLinkRequest, conn: ControlLink): void {
+/** つなぎっぱなしの頼みのテスト先。貸せないなら理由を言って断り、null */
+function linkedProject(projectRoot: unknown, conn: ControlLink): Project | null {
   const refuse = (error: string) => {
     conn.send({ ok: false, error });
     conn.close();
+    return null;
   };
   if (!win) return refuse(t('echo の画面がありません'));
   // 貸すタブはそのテスト先のログイン状態で開く。左の一覧にあるテスト先（同じリポジトリの別の worktree を含む）の頼みにだけ貸す。
   // CLI で流したテスト先は一覧に自動で載る（#1339）ので、触ってよいかの歯止めは下の browserArgs（検証の権限を確かめた URL か）
   // 読むと OS の確認が出るフォルダは読まない（一覧から外して探す）
-  const root = typeof req.projectRoot === 'string' ? linkTargetOf(req.projectRoot, projectPath, windowTargets().filter((dir) => !readWouldPrompt(dir)), sessionKeyOf) : null;
+  const root = typeof projectRoot === 'string' ? linkTargetOf(projectRoot, projectPath, windowTargets().filter((dir) => !readWouldPrompt(dir)), sessionKeyOf) : null;
   if (!root) return refuse(t('このテスト先は echo の一覧にありません'));
-  let project: Project;
   try {
-    project = projectAt(root);
+    const project = projectAt(root);
     // URL が無い・検証してよいと確かめていないなら、テストを落とさずに先に断る（CLI は自前のブラウザで走る）
     browserArgs(project, {});
+    return project;
   } catch (e) {
     return refuse(e instanceof Error ? e.message : String(e));
   }
+}
+/**
+ * CLI の実行（gnosis-echo run）を echo のタブで走らせる（つなぎっぱなしの口）。CLI が runner の知らせを流し、
+ * アプリはタブを貸して CDP を中継する。左の AI の欄にも 1 件 1 行で載せる。頼めるのは左の一覧にあるテスト先のアカウントだけ。
+ * 前に出ているのが別のテスト先でも、裏でそのテスト先のタブを開く（人が見ているタブは替えない #1551）
+ */
+function linkCliRun(req: ControlRunLinkRequest, conn: ControlLink): void {
+  const project = linkedProject(req.projectRoot, conn);
+  if (!project) return;
   const known = new Set([DEFAULT_ACCOUNT, ...project.readConfig().accounts.map((a) => a.id)]);
   const key = `run:cli-${Date.now()}-${++cliRunSeq}`;
   const row = aiBrowsers.open({ key, kind: 'run', title: String(req.title).slice(0, 200), project: project.root, watch: () => undefined });
   const stepOpen = new Set<string>();
+  let tabId: string | undefined;
+  /** いま操作しているタブのアカウント（お知らせに、誰として操作するかを出す） */
+  let who = '';
   const bridge = tabBridge({
     echoTabs: runEchoTabs,
     project,
     key,
     accounts: (Array.isArray(req.accounts) ? req.accounts : []).filter((a) => typeof a === 'string' && known.has(a)),
     write: (cmd) => conn.send(cmd),
-    onUse: (use) => row.using(use),
+    onUse: (use) => {
+      tabId = use.tabId;
+      who = accountLabel(project, use.account);
+      row.using(use);
+    },
   });
+  /** 手での操作（awaitUser）を待っている間のお知らせ */
+  let wait: { end: () => void } | null = null;
+  const waitForHuman = (message: string) => {
+    wait?.end();
+    const text = `${String(req.title).slice(0, 200)}${who ? t('（{who}）', { who }) : ''}: ${message.replace(/\s+/g, ' ').slice(0, 300)}`;
+    const w = cliWaits.open({ kind: 'user', text, ...(tabId ? { tabId } : {}) }, (a) => {
+      w.end();
+      conn.send(a === 'done' ? { type: 'user:continue' } : { type: 'run:cancel' });
+    });
+    wait = w;
+    presence.notifyCliWait(w.id, text);
+  };
   conn.send({ ok: true });
   conn.onMessage((m) => {
+    if (m.type === 'await:user') waitForHuman(String(m.message ?? ''));
+    else if (m.type === 'step:start' || m.type === 'step:end' || m.type === 'run:end') wait?.end();
     if (isTabBridgeEvent(m)) bridge.on(m);
     else if (typeof m.type === 'string' && CLI_ROW_EVENTS.has(m.type)) showRunEvent(row, m as unknown as RunnerEvent, key, stepOpen);
   });
   conn.onClose(() => {
+    wait?.end();
     row.end();
     void bridge.close();
   });
+}
+
+/** CLI（login・run の手での操作）が人を待っている間のお知らせ */
+const cliWaits = new CliWaits();
+cliWaits.onChange = (views) => win?.webContents.send('cli:waits', views);
+
+/**
+ * CLI のログイン（gnosis-echo login）。そのアカウントのタブを裏で開き、人がログインするのを待って保存する。
+ * 人が見ているタブは替えず、アプリも前に出さない（お知らせと OS の通知だけ）。アプリの実行・会話のログイン待ちとは別
+ */
+async function linkCliLogin(req: ControlLoginLinkRequest, conn: ControlLink): Promise<void> {
+  // 前に CLI で流したことのないテスト先は一覧に無い。人がこのテスト先にログインすると言っているので足す
+  if (typeof req.projectRoot === 'string') addCliTargetsNow([req.projectRoot]);
+  const project = linkedProject(req.projectRoot, conn);
+  if (!project) return;
+  const account = String(req.account);
+  const fail = (e: unknown) => {
+    conn.send({ ok: false, error: e instanceof Error ? e.message : String(e) });
+    conn.close();
+  };
+  if (![DEFAULT_ACCOUNT, ...project.readConfig().accounts.map((a) => a.id)].includes(account)) return fail(t('アカウント "{id}" は project.yaml にありません', { id: account }));
+  const lease = `cli-login#${++aiLeaseSeq}`;
+  let tabId: string;
+  try {
+    ({ tabId } = await browserHost.openAi(browserArgs(project, { account }), { id: lease, row: lease, onPopup: () => undefined, keep: true }));
+    // すぐ人のタブにする（AI のタブのままだと、打ったログインを保存せず、別窓のログインも裏で開く）
+    await browserHost.endAi(lease);
+  } catch (e) {
+    return fail(e);
+  }
+  const label = accountLabel(project, account);
+  const text = loginWaitText(project.readConfig().name, label);
+  const host = () => browserHost.hostOfTab(tabId);
+  let wait: { id: string; end: () => void } | null = null;
+  // もうログイン済みならすぐ終わるので、ログイン画面が出てから（出なければ少し待って）知らせる
+  let notified = false;
+  const notify = () => {
+    if (!wait || notified) return;
+    notified = true;
+    presence.notifyCliWait(wait.id, text);
+  };
+  const later = setTimeout(notify, 6_000);
+  const login = watchCliLogin({
+    conn,
+    look: async () => {
+      const r = (await host()?.tabLoginLook(tabId)) ?? 'gone';
+      if (r === 'login-screen') notify();
+      return r;
+    },
+    save: async (how) => (await host()?.tabLoginSave(tabId, how)) ?? 'gone',
+    onEnd: () => {
+      clearTimeout(later);
+      wait?.end();
+    },
+  });
+  conn.send({ ok: true });
+  wait = cliWaits.open({ kind: 'login', text, tabId }, login.answer);
 }
 /** CLI から AI の欄の行に出す知らせ（画面の写し・AI への問いは受けない） */
 const CLI_ROW_EVENTS = new Set(['step:start', 'step:end', 'step:human', 'await:user', 'await:input', 'await:login', 'await:login:end', 'run:end']);
@@ -6222,7 +6309,7 @@ function registerIpc(): void {
       if (target.projects.length > 1) return { choose: { root: target.root, projects: target.projects } };
       if (target.projects.length === 0) {
         // リポジトリの中に作る（置き場所は echo-test/ 固定。リポジトリ自身は自動の参照になる）
-        const created = initRepoProject(target.root, { name: path.basename(target.root), baseUrl: '', headed: true });
+        const created = initRepoProject(target.root, { name: path.basename(target.root), baseUrl: '' });
         const opened = openProject(created.root);
         track('project_opened', { how: 'init' });
         return { opened };
@@ -6255,7 +6342,7 @@ function registerIpc(): void {
     const base = targetsBase();
     let dir = path.join(base, host);
     for (let i = 2; fs.existsSync(dir); i++) dir = path.join(base, `${host}-${i}`);
-    initProject(dir, { name: new URL(baseUrl).hostname, baseUrl, headed: true });
+    initProject(dir, { name: new URL(baseUrl).hostname, baseUrl });
     await gitTarget(dir);
     chats.reset();
     const opened = openProject(dir);
@@ -6311,6 +6398,8 @@ function registerIpc(): void {
   // ログインはアプリの中のブラウザで。「ログインできた」は見立てが外れたときの逃げ道、「やめる」は待つのを止める
   ipcMain.handle('session:save', () => browserHost.markLoginDone());
   ipcMain.handle('session:cancel', () => browserHost.cancelLogin());
+  ipcMain.handle('cli:waits', () => cliWaits.list());
+  ipcMain.handle('cli:wait-answer', (_e, id: string, answer: string) => cliWaits.answer(String(id), answer === 'done' ? 'done' : 'cancel'));
   // 保存したログイン（自動ログイン）: 入切・認証アプリの鍵・忘れる。ログインは人のログインが通ったときに保存する
   ipcMain.handle('login:auto', (_e, accountId: string, on: boolean) =>
     withProject(null, (p) => {
@@ -9368,7 +9457,7 @@ void app.whenReady().then(() => {
   if (projectPath) track('project_opened', { how: 'startup' });
   registerIpc();
   // CLI を使うエージェント（Claude Code・Codex 等）が、人の見ているタブを読む・操作する口
-  void serveControl({ app: controlAppName(), userData: app.getPath('userData'), handle: handleControl, link: linkCliRun })
+  void serveControl({ app: controlAppName(), userData: app.getPath('userData'), handle: handleControl, link: (req, conn) => void (req.op === 'login-link' ? linkCliLogin(req, conn) : linkCliRun(req, conn)) })
     .then((c) => (closeControl = c.close))
     .catch((e) => console.error(`CLI からの口を開けませんでした: ${e instanceof Error ? e.message : String(e)}`));
   scheduler.startTimer();

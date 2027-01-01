@@ -10,7 +10,7 @@ import { detemplate, fixSeedForTest } from './fix-seed.ts';
 /** トップ → 一覧（移動）。一覧でチャットを作る（操作。{{chat}} を入れる）。テストは作る → 出ることを確かめる */
 function makeProject() {
   const p = new Project(fs.mkdtempSync(path.join(os.tmpdir(), 'echo-fix-seed-')));
-  p.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', headed: false, viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [{ id: 'admin', label: '管理者' }], references: [] });
+  p.writeConfig({ name: 't', baseUrl: 'http://127.0.0.1:1', target: { kind: 'web', baseUrl: 'http://127.0.0.1:1' }, browser: 'chromium', viewport: { width: 1280, height: 800 }, devices: ['pc'], stepTimeoutMs: 1000, trackers: { mode: 'block', hosts: [] }, accounts: [{ id: 'admin', label: '管理者' }], references: [] });
   writeScreen(p, {
     id: 's-top',
     title: 'トップ',

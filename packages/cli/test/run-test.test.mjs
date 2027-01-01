@@ -77,7 +77,6 @@ test('run --test: アカウントごとのログイン状態を渡してテス�
     // 手の上限は落ちるのを確かめるためのものではない。遅い PC（社内の Windows の CI）では、2 人目のブラウザの最初の goto が
     // 3 秒を超えることがあり、読み込み途中のタブが返事をしないので「ブラウザが応答しなくなった」と読まれて落ちていた
     stepTimeoutMs: 15000,
-    headed: false,
     accounts: [
       { id: 'admin', label: '管理者' },
       { id: 'member', label: '一般のメンバー' },
@@ -188,7 +187,7 @@ test('手で書いた YAML の tags が文字列の配列でなくても（tags:
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-cli-run-tags-'));
   const p = new core.Project(dir);
-  p.writeConfig({ name: 'tags', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, headed: false, accounts: [] });
+  p.writeConfig({ name: 'tags', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, accounts: [] });
   fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
   const yaml = (id, tags) => `id: ${id}
 title: トップを見る ${id}
@@ -262,7 +261,7 @@ test('run: project.yaml に iPhone を足しても、PC 用のテストは PC �
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-cli-run-devices-'));
   const p = new core.Project(dir);
-  p.writeConfig({ name: 'devices', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, headed: false, devices: ['pc', 'iPhone 15'], accounts: [] });
+  p.writeConfig({ name: 'devices', baseUrl: `http://127.0.0.1:${server.address().port}`, stepTimeoutMs: 3000, devices: ['pc', 'iPhone 15'], accounts: [] });
   const graph = (id, extra = {}) => ({
     id,
     title: `トップを見る ${id}`,
