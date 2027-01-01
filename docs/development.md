@@ -124,8 +124,11 @@ npm run package:local -w @gnosis-echo/desktop -- --seed-from /Applications/gnosi
 配布版のデータを何度でも空にして初回のインストールから確かめられる。2 つはアプリの ID・データ・保存した秘密・キーチェーンの鍵が別
 （`packages/core/src/edition.ts`）。サインインの戻り（`gnosis-echo://`）は共通で、サインインを始めた方が受け取る。
 
+最初の 1 回（mac）は、echo を終了してから `npm run edition -- switch`。今の echo のアプリとデータを開発版に引き継ぎ、配布版を空で入れ直して両方を開く。
+途中で mac がキーチェーンの確認を 2 回出すので「許可」を押す。前のデータは消さずに残す。1 つずつ進めるときと、その後は次のとおり。
+
 ```bash
-# 最初に 1 回（mac）。作る間は echo を開いたままでよい。写すときは両方の echo を終了しておく
+# switch と同じことを 1 つずつ。作る間は echo を開いたままでよい。写すときは両方の echo を終了しておく
 npm run edition -- install dev        # この checkout から作って /Applications/gnosis-echo-dev.app に入れる
 npm run edition -- copy-data          # 今の echo のデータを開発版へ写す（元は変えない。鍵の確認が 2 回出る）
 npm run edition -- install release    # 配布中の正式版に入れ替える（--channel rc / dev、--from <.app> も）

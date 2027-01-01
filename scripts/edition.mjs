@@ -1,5 +1,6 @@
 // 開発版（gnosis-echo-dev）と配布版（gnosis-echo）を、この Mac で別々のアプリとして入れる・空にする（#1704）。
 //
+//   npm run edition -- switch                                    最初の 1 回: 今の echo を開発版に引き継ぎ、配布版を空で入れ直して両方開く
 //   npm run edition -- status                                    両方の状態
 //   npm run edition -- install dev [--from <.app>]                この checkout から開発版を作って入れる
 //   npm run edition -- copy-data [--replace] [--without-keys]     配布版のデータを開発版へ写す（配布版の側は変えない）
@@ -347,6 +348,38 @@ function status(places) {
   }
 }
 
+/** switch を始めてよいか。開発版のデータがもうあれば、写したものか開いただけかを見分けられないので、人に選んでもらう */
+export function switchProblem(places) {
+  if (!fs.existsSync(path.join(places.release.userData, 'settings.json'))) return '配布版の側に、開発版へ写すデータがありません';
+  if (!fs.existsSync(places.dev.userData)) return null;
+  return [
+    '開発版のデータがもうあります。',
+    '- 開発版を開いてみただけなら: `npm run edition -- copy-data --replace` で今のデータに置き換えてから、下の 2 つ',
+    '- もう写してあるなら: `npm run edition -- install release` と `npm run edition -- reset release --open`',
+  ].join('\n');
+}
+
+/** 今の echo を開発版に引き継ぎ、配布版を空で入れ直す。通信で失敗しうるダウンロードは、データに触る前に済ませる */
+async function switchEditions(places) {
+  const { release, dev } = places;
+  const problem = switchProblem(places);
+  if (problem) stop(problem);
+  mustBeQuit(release);
+  mustBeQuit(dev);
+  if (!fs.existsSync(dev.app)) await main(['install', 'dev']);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-edition-'));
+  try {
+    const app = await downloadRelease('latest', work);
+    await main(['copy-data']);
+    await main(['install', 'release', '--from', app]);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  await main(['reset', 'release']);
+  if (trialApps) return; // 試すときは、本物の HOME で開かないように
+  for (const p of [release, dev]) execFileSync('/usr/bin/open', [p.app]);
+}
+
 async function main(argv) {
   const [command, target] = argv.filter((a, i) => !a.startsWith('--') && !['--from', '--channel'].includes(argv[i - 1]));
   const flag = (name) => argv.includes(name);
@@ -356,6 +389,7 @@ async function main(argv) {
   const places = { dev: placesOf('dev', at), release: placesOf('release', at) };
   const p = places[target];
   if (command === 'status') return status(places);
+  if (command === 'switch') return switchEditions(places);
 
   if (command === 'copy-data') {
     const { release, dev } = places;
@@ -393,7 +427,7 @@ async function main(argv) {
     return;
   }
 
-  if (!p) stop('使い方は scripts/edition.mjs の先頭にあります: status | install dev|release | copy-data | reset release | restore release');
+  if (!p) stop('使い方は scripts/edition.mjs の先頭にあります: switch | status | install dev|release | copy-data | reset release | restore release');
   if (command === 'install') {
     mustBeQuit(p);
     const problem = target === 'release' && fs.existsSync(p.app) && !flag('--force') ? resetProblem('release', places) : null;
