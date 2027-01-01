@@ -191,6 +191,7 @@ export default {
   "止めました。": "Stopped.",
   "AI がこの依頼への応答を拒否しました。言い方を変えて試してください。": "The AI refused to respond to this request. Try rephrasing it.",
   "長くなったので、ここで一度止めます。続けるなら話しかけてください。": "This is getting long, so I will stop here for now. Send a message to continue.",
+  "うまくいきませんでした: {error}": "Something went wrong: {error}",
   "うまくいきませんでした: {error}。もう一度話しかけるか、言い方を変えてみてください。": "Something went wrong: {error}. Send a message again, or try rephrasing it.",
   "会話": "Chat",
   "{path} を開く": "Open {path}",

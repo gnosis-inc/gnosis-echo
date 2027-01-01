@@ -156,7 +156,7 @@ export function describeAiError(label: string, e: unknown, opts: { plan?: boolea
   // echo のサーバーの AI（protocol の ai.md）がクレジットの残りが無いと断った（403 not_available / no_credits）。
   // Anthropic の SDK は本文を error に、OpenAI の SDK は error の中だけを持つので、本文と文の両方を見る
   if (status === 403 && noCredits(e, raw)) {
-    return new AiError(t('{where}: ワークスペースのクレジットが足りません。設定 → プラン でプランを変えてください', { where }), false, true);
+    return new AiError(t('{where}: ワークスペースのクレジットが足りません。設定 → プラン でプランを変えるか、別の AI に切り替えてください', { where }), false, true);
   }
   // echo のサーバーの AI はキーを持たない。サーバー自身の断り（ai.md の { error, detail? }）はサインインとワークスペースの契約の言葉で。
   // 上流（Vertex など）の誤りはそのままの状態コードで届くので、本文の error で見分ける（上流の 401 を「サインインし直して」と言わない）

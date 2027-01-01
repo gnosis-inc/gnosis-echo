@@ -60,7 +60,7 @@ export const ai = {
   "{where}: ChatGPT のログインを確かめられませんでした。設定 → AI の接続 でログインし直してください": "{where}: Could not verify your ChatGPT sign-in. Sign in again in Settings → AI Connections",
   "{where}: ChatGPT のプランで呼べませんでした（{status}）。設定 → AI の接続 でログインし直してください: {raw}": "{where}: Could not call with your ChatGPT plan ({status}). Sign in again in Settings → AI Connections: {raw}",
   "{where}のキーが拒否されました（401）。キーが無効になっていないか、{fix}": "The key for {where} was rejected (401). Make sure the key has not been revoked, and {fix}",
-  "{where}: ワークスペースのクレジットが足りません。設定 → プラン でプランを変えてください": "{where}: The workspace is out of credits. Change the plan in Settings → Plan",
+  "{where}: ワークスペースのクレジットが足りません。設定 → プラン でプランを変えるか、別の AI に切り替えてください": "{where}: The workspace is out of credits. Change the plan in Settings → Plan, or switch to another AI",
   "{where}のキーには、このモデルを使う権限がありません（403）。{fix}": "The key for {where} is not allowed to use this model (403). Please {fix}",
   "{where}のモデル名（Azure ではデプロイ名）かエンドポイントが見つかりません（404）。{fix}": "The model name (deployment name on Azure) or endpoint of {where} was not found (404). Please {fix}",
   "{where}の利用上限に達しました（429）。少し待ってから試すか、利用上限を確かめてください": "{where} reached its usage limit (429). Wait a moment and try again, or check the usage limit",
