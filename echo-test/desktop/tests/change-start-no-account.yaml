@@ -1,0 +1,179 @@
+id: change-start-no-account
+title: アカウントの無いブラウザを見ているときは、開くブラウザの名前を言って AI の確認を断る
+purpose: 名前の無い新しいブラウザを見たまま AI
+  で確かめるを押すと、なぜ始められないかと次に開くブラウザが画面の名前で出て、そのとおりに開けば断られなくなることを確かめる（#1799）
+features:
+  - 変更
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: テスト先の ＋ タブ を押す
+        selector: .bside-target > .bside-new
+      - action: click
+        describe: 新しいブラウザを選ぶ
+        role: menuitem
+        name: 新しいブラウザ
+        exact: true
+  - id: fresh
+    after:
+      - open
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 名前の無いブラウザが開いた
+          selector: .bside-session .bside-session-name[title="名前を付けてアカウントとして保存"]
+      causedBy: open
+  - id: start
+    after:
+      - fresh
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 未確認の変更を AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: refused
+    after:
+      - start
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 見ているブラウザにアカウントが無いと分かる
+          selector: .co-root [role=alert]
+          text: はアカウントが決まっていないので、誰のログインで確かめるか選べません
+        - action: expectVisible
+          describe: 次に開くブラウザの名前が分かる
+          selector: .co-root [role=alert]
+          text: 左の「＋ タブ」から「既定（アカウント未指定）のブラウザ」を開いて
+      causedBy: start
+  - id: follow
+    after:
+      - refused
+    steps:
+      - action: click
+        describe: 案内のとおり ＋ タブ を押す
+        selector: .bside-target > .bside-new
+      - action: click
+        describe: 案内のとおりのブラウザを選ぶ
+        role: menuitem
+        name: 既定（アカウント未指定）のブラウザ
+        exact: true
+      - action: click
+        describe: 変更の画面に戻る
+        selector: "[data-nav=change]"
+      - action: click
+        describe: もう一度 AI で確かめる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: accepted
+    after:
+      - follow
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: アカウントではなく次の段（接続のないテスト環境での失敗）まで進む
+          selector: .co-root [role=alert]:not(:has-text("アカウントが決まっていない"))
+          text: 始められませんでした
+      causedBy: follow
+  - id: tidy-3
+    after:
+      - accepted
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+      - action: click
+        describe: 開いたタブを閉じる（次に開いたとき残さない）
+        role: button
+        name: タブを閉じる
+  - id: left-3
+    after:
+      - tidy-3
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りのタブは 3 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 3
+      causedBy: tidy-3
+  - id: tidy-2
+    after:
+      - left-3
+    steps:
+      - action: click
+        describe: 開いたタブを閉じる（次に開いたとき残さない）
+        role: button
+        name: タブを閉じる
+  - id: left-2
+    after:
+      - tidy-2
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りのタブは 2 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 2
+      causedBy: tidy-2
+  - id: tidy-1
+    after:
+      - left-2
+    steps:
+      - action: click
+        describe: 開いたタブを閉じる（次に開いたとき残さない）
+        role: button
+        name: タブを閉じる
+  - id: left-1
+    after:
+      - tidy-1
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りのタブは 1 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 1
+      causedBy: tidy-1
+  - id: tidy-0
+    after:
+      - left-1
+    steps:
+      - action: click
+        describe: 開いたタブを閉じる（次に開いたとき残さない）
+        role: button
+        name: タブを閉じる
+  - id: left-0
+    after:
+      - tidy-0
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: 残りのタブは 0 つ
+          selector: .bside-tab-item .bside-tab-close
+          count: 0
+      causedBy: tidy-0
