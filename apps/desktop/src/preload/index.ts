@@ -10,6 +10,7 @@ import type { ProjectBoard } from '@gnosis-echo/core';
 import type { UpdateStatus } from '../main/app/update-policy';
 import type { AuthStatus } from '../main/app/auth';
 import type { WorkspaceStatus } from '../main/app/workspaces';
+import type { ResultPlace, ResultsStatus } from '@gnosis-echo/core';
 import type { BillingView } from '../main/app/billing';
 import type { AppFrame, AppWindowState } from '../main/app/app-windows';
 import type { MirrorInput } from '../main/app/app-mirror';
@@ -88,6 +89,9 @@ export type VpnListItem =
   | { name: string; kind: 'wireguard'; endpoints: string[]; allowedIPs: string[]; dns: string[] }
   | { name: string; kind: 'command'; program: string; direct: string[] }
   | { name: string; error: string };
+
+/** 設定 → 結果の保存先。where は場所を 1 行にしたもの。鍵は入らない */
+export type ResultsView = ResultsStatus & { place?: ResultPlace; where?: string; signedIn: boolean; workspaces: Array<{ id: string; name: string }> };
 
 const api = {
   reviewChecklist: (url: string, environment?: ReviewEnvironment): Promise<ReviewChecklist> => ipcRenderer.invoke('review:checklist', url, environment),
@@ -1064,6 +1068,11 @@ const api = {
   secretsPages: (name: string, pages: string[]) => ipcRenderer.invoke('secrets:pages', name, pages),
   secretsRename: (from: string, to: string) => ipcRenderer.invoke('secrets:rename', from, to),
   secretsForget: (name: string) => ipcRenderer.invoke('secrets:forget', name),
+  resultsStatus: (): Promise<ResultsView> => ipcRenderer.invoke('results:status'),
+  resultsConnect: (place: unknown, key: unknown, photos: boolean): Promise<ResultsView> => ipcRenderer.invoke('results:connect', place, key, photos),
+  resultsPhotos: (on: boolean): Promise<ResultsView> => ipcRenderer.invoke('results:photos', on),
+  resultsDisconnect: (): Promise<ResultsView> => ipcRenderer.invoke('results:disconnect'),
+  resultsClear: (): Promise<ResultsView> => ipcRenderer.invoke('results:clear'),
   inboxesList: () => ipcRenderer.invoke('inboxes:list'),
   /** was = 名前を変えるときの元の id */
   inboxesSave: (inbox: unknown, was?: string) => ipcRenderer.invoke('inboxes:save', inbox, was),

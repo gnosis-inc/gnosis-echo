@@ -13,6 +13,7 @@ export type SettingsTab =
   | 'connections'
   | 'sources'
   | 'materials'
+  | 'results'
   | 'triggers'
   | 'targets'
   | 'account'
@@ -37,6 +38,7 @@ export const SETTINGS_TABS: Array<{ key: SettingsTab; label: string; section: Se
   { key: 'service', label: t('対象サービス'), section: 'project' },
   { key: 'refs', label: t('参照'), section: 'project' },
   { key: 'materials', label: t('ログイン・秘密・受信口'), section: 'project' },
+  { key: 'results', label: t('結果の保存先'), section: 'project' },
   { key: 'triggers', label: t('自動で確かめる'), section: 'project' },
   // GitHub・GitLab は、変更を見る・PR を書く・テストを共有する土台なので、アプリの設定のいちばん上（#1735）
   { key: 'repos', label: t('GitHub・GitLab'), section: 'app' },
@@ -185,6 +187,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     title: t('受信口'),
     description: t('テストが expectMessage で待つメール・Slack の受け口（Gmail・Microsoft 365・Slack）。足す・直すは道具の窓の「テストの材料」'),
     keywords: ['inbox', 'mail', 'email', 'メール', '受信', '受信箱', 'メールボックス', 'mailpit', 'gmail', 'microsoft', 'outlook', 'office 365', 'imap', 'slack', 'echo-mail', 'expectmessage', '認証コード', 'ワンタイムコード', 'otp', '招待', 'パスワード再設定'],
+  },
+  {
+    id: 'results.place',
+    tab: 'results',
+    title: t('結果の保存先'),
+    description: t('テストの結果をチームで見るための保存先（echo の公式・Google Cloud Storage・Amazon S3・Azure Blob Storage）'),
+    keywords: ['results', 'storage', 'bucket', 'gcs', 's3', 'azure', 'blob', 'team', 'share', '保存先', '結果', '共有', 'チーム', 'バケット', '写真'],
   },
   {
     id: 'shortcuts.table',

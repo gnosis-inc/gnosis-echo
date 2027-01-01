@@ -172,6 +172,14 @@ import {
   pullFiles,
   readFileTag,
   setLocalFileStore,
+  clearResultPlace,
+  connectResults,
+  disconnectResults,
+  resultKeyFrom,
+  resultPlaceText,
+  resultsStatus,
+  setResultPhotos,
+  setResultPlace,
   trackFile,
   untrackFile,
   importFileInto,
@@ -2657,6 +2665,33 @@ async function cmdInbox(project: Project, positional: string[], flags: Record<st
   }
 }
 
+/** 結果の保存先（設定 → 結果の保存先と同じ）。場所は project.yaml、鍵はこの PC。つなぐ（送り先を決める）のは人 */
+async function cmdResults(project: Project, positional: string[], flags: Record<string, string | true>): Promise<void> {
+  const action = positional[0] ?? 'status';
+  if (action === 'set') {
+    const kind = positional[1];
+    const fields = Object.fromEntries(['workspace', 'bucket', 'region', 'endpoint', 'container', 'folder'].flatMap((k) => (flagString(flags, k) ? [[k, flagString(flags, k)!]] : [])));
+    const photos = flagBool(flags, 'no-photos') ? false : flagBool(flags, 'photos') ? true : undefined;
+    if (!kind && photos !== undefined) setResultPhotos(project, photos);
+    else if (!kind) fail(t('results set echo --workspace <id> | gcs --bucket <名前> | s3 --bucket <名前> --region <リージョン> | azure --container <URL>（--folder・--no-photos は任意）'));
+    else setResultPlace(project, { kind, ...fields }, photos === undefined ? {} : { photos });
+  } else if (action === 'connect') {
+    const now = resultsStatus(project);
+    if (!now.place) fail(t('結果の保存先が決まっていません（gnosis-echo results set）'));
+    if (now.place.kind === 'echo') fail(t('echo の公式の保存先は、サインインした echo のアプリでつないでください'));
+    const raw = flagBool(flags, 'stdin') ? fs.readFileSync(0, 'utf8').trim() : '';
+    if (!raw) fail(t('鍵を --stdin で渡してください（gcs: 鍵の JSON・s3: {"accessKeyId":"…","secretAccessKey":"…"}・azure: SAS）。送り先: {where}', { where: resultPlaceText(now.place) }));
+    await connectResults(project, now.place, resultKeyFrom(now.place.kind, raw));
+  } else if (action === 'disconnect') disconnectResults(project);
+  else if (action === 'clear') clearResultPlace(project);
+  else if (action !== 'status') fail(t('{cmd} はありません（{list}）', { cmd: `results ${action}`, list: 'status / set / connect / disconnect / clear' }));
+  const s = resultsStatus(project);
+  if (flagBool(flags, 'json')) return json(s);
+  if (!s.place) return out(t('結果の保存先は決まっていません'));
+  const state = s.state === 'ready' ? t('接続済み') : s.state === 'moved' ? t('保存先が変わりました（人が results connect でつなぎ直す）') : t('この PC では未接続（人が results connect でつなぐ）');
+  out(`${resultPlaceText(s.place)}  ${state}${s.photos ? '' : `  ${t('写真は送らない')}`}`);
+}
+
 /** files [list|add|keep|rename|rm|track|pull|store] */
 async function cmdFiles(project: Project, positional: string[], flags: Record<string, string | true>): Promise<void> {
   const action = positional[0] ?? 'list';
@@ -4817,6 +4852,9 @@ async function main(argv: string[]): Promise<void> {
       return;
     case 'inbox':
       await cmdInbox(project, positional, flags);
+      return;
+    case 'results':
+      await cmdResults(project, positional, flags);
       return;
     case 'files':
       await cmdFiles(project, positional, flags);

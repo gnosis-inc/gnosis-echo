@@ -50,7 +50,7 @@ test('ノードの JSON Schema: id のパターンと steps の既定値', () =>
 test('agent-context は JSON を出し、全コマンドと環境情報を含む', () => {
   const ctx = JSON.parse(cli('agent-context'));
   const names = ctx.commands.map((c) => c.name);
-  for (const n of ['init', 'list', 'test', 'model', 'run', 'runs', 'show', 'ref', 'connect', 'secret', 'schema', 'agent-context', 'agent']) {
+  for (const n of ['init', 'list', 'test', 'model', 'run', 'runs', 'show', 'ref', 'connect', 'secret', 'results', 'schema', 'agent-context', 'agent']) {
     assert.ok(names.includes(n), `${n} がない`);
   }
   assert.equal(ctx.stepSchema.oneOf.length, core.stepJsonSchema().oneOf.length);

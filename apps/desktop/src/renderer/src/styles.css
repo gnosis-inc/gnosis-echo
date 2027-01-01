@@ -7280,3 +7280,6 @@ body.over .pip:not(.wait, .done) { border-color: color-mix(in srgb, var(--muted)
 .is-send {
   align-self: flex-end;
 }
+
+/* 送り先は人が確かめるので、狭くても省かず折り返す */
+.results-where { min-width: 0; overflow-wrap: anywhere; }

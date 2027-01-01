@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import { z } from 'zod';
+import { ResultPlace } from './result-store';
 import { DEVICE_IDS, type Device } from './device';
 import { FailureDiagnosis } from './failure-types';
 
@@ -867,6 +868,11 @@ const ProjectConfigFields = WorkspaceConfig.extend({
   trackBranch: z.string().trim().regex(/^(?!-)[^\s~^:?*\[\\]+$/, t('trackBranch はブランチの名前を書いてください')).optional(),
   /** 名札（files/*.dvc）にしたファイルの本体の置き場（フォルダの絶対パス。~/ も可）。この PC の設定（files store。アプリの保存領域）が先。ここは取るときだけ使い、写す先には使わない */
   fileStore: z.string().min(1).optional(),
+  /**
+   * 実行の結果の保存先（result-config.ts）。id はテスト先の見分け（PC が違っても同じ）、place は場所、photos: false なら写真を送らない。
+   * 鍵は書かない。この PC で人がつなぐまでは送らない
+   */
+  results: z.object({ id: z.string().regex(/^[a-z0-9]{8,32}$/), place: ResultPlace, photos: z.boolean().optional() }).optional(),
 });
 
 export const ProjectConfig = z.preprocess(

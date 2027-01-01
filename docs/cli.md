@@ -460,6 +460,24 @@ gnosis-echo files place forms/a.pdf ./a.pdf        # テストが使うのに無
   （受け取った設定やエージェントが書いた送り先に秘密を流さない。人が `secret allow` か画面の秘密の許可で確かめる）
 - 受信口の種類・有料の境界・Gmail / Microsoft のつなぎ方は [mail-testing.md](mail-testing.md)
 
+### results（結果の保存先）
+
+テストの結果をチームで見るための保存先。アプリの「設定 → 結果の保存先」と同じ。
+
+```bash
+gnosis-echo results                                   # 場所と、この PC でつないであるか
+gnosis-echo results set s3 --bucket team-results --region ap-northeast-1 --folder echo
+gnosis-echo results connect --stdin < key.json        # 人が送り先を見てつなぐ
+gnosis-echo results disconnect                        # この PC の鍵だけを消す
+gnosis-echo results clear                             # 保存先をやめる（置いた結果は残る）
+```
+
+- 場所は `echo --workspace <id>`・`gcs --bucket <名前>`・`s3 --bucket <名前> --region <リージョン>`（S3 互換は `--endpoint` も）・`azure --container <URL>`。`project.yaml` の `results` に書き、git でチームに配る
+- 鍵は標準入力から渡し、この PC にだけ置く。gcs はサービスアカウントの鍵の JSON、s3 は `{"accessKeyId":"…","secretAccessKey":"…"}`、azure は SAS。echo の公式はサインインを使うので、アプリでつなぐ
+- 鍵に要る権限は、新しく置く・読む・一覧。つなぐときに小さいファイル（`echo-check/`）を 1 つ置いて確かめ、読めたときだけ場所と鍵を保存する
+- 人がつなぐまでは何も送らない。`project.yaml` の場所が変わったら、つなぎ直すまで止まる
+- `--no-photos` で写真を送らない。もう一度送るようにするのは、アプリで人が入れるか、つなぎ直したとき
+
 ### app（動いているアプリに頼む）
 
 ```bash
