@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isRunning, listBackups, oldSecretCount, placesOf, resetProblem, restore, setAside, zipOfFeed } from './edition.mjs';
+import { isRunning, listBackups, oldSecretCount, placesOf, resetProblem, restore, setAside, switchProblem, zipOfFeed } from './edition.mjs';
 
 // 置き場は mac の形（作るのも空にするのも mac だけ）
 const skip = process.platform === 'win32' ? 'mac だけの道具' : false;
@@ -139,6 +139,16 @@ test('普段使いのデータを開発版へ写す前は、配布版を空に�
   write(path.join(dev.userData, 'settings.json'), '{}');
   assert.equal(resetProblem('release', { dev, release }), null);
   assert.match(resetProblem('dev', { dev, release }), /--force/);
+});
+
+test('まとめて切り替えるのは、写すデータがあり、開発版のデータがまだ無いときだけ', { skip }, (t) => {
+  const { dev, release } = setup(t);
+  const places = { dev, release };
+  assert.match(switchProblem(places), /写すデータがありません/);
+  write(path.join(release.userData, 'settings.json'), '{}');
+  assert.equal(switchProblem(places), null);
+  fs.mkdirSync(dev.userData, { recursive: true });
+  assert.match(switchProblem(places), /copy-data --replace/);
 });
 
 test('動いているか: アプリから動くプロセスと、データを開いている印で見る', { skip }, (t) => {
