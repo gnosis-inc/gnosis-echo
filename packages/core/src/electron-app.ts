@@ -51,6 +51,30 @@ export function appKeychainArgs(platform: NodeJS.Platform = process.platform): s
   return platform === 'darwin' ? ['--use-mock-keychain'] : [];
 }
 
+/**
+ * 起動したアプリを mac で一番前に出さない部品（electron -r で先に読み込むフックに差し込む。`const { app } = require('electron')` の後に置く）。
+ * 窓を透明にしても、アプリそのものは起動のたびに前に来て、人がほかのアプリで打っている文字の入力先を奪う（#1810）。
+ * stayBack(true) の間は前に出られないアプリとして動かし（Dock にも出ない）、アプリが自分で出直す頼み（Dock に出す・種類を変える）は
+ * 覚えるだけにする。stayBack(false) で覚えた種類に戻す。mac 以外では何もしない
+ */
+export const APP_STAY_BACK = `
+  const stayBack = (() => {
+    if (process.platform !== 'darwin') return () => {};
+    const set = app.setActivationPolicy.bind(app);
+    const dock = app.dock;
+    const show = dock && dock.show.bind(dock);
+    const hide = dock && dock.hide.bind(dock);
+    let back = false;
+    let want = 'regular';
+    app.setActivationPolicy = (p) => { want = p; if (!back) set(p); };
+    if (dock) {
+      dock.show = () => { want = 'regular'; return back ? Promise.resolve() : show(); };
+      dock.hide = () => { want = 'accessory'; if (!back) hide(); };
+    }
+    return (on) => { back = on; try { set(on ? 'prohibited' : want); } catch {} };
+  })();
+`;
+
 /** 起動してよい範囲（準備のコマンドを流す場所でもある）: リポジトリ（無ければプロジェクト）のフォルダ。比べるパスは native でそろえる（Windows の短い名前 RUNNER~1 は git が返す長い名前と一致しない） */
 export function launchRoot(projectRoot: string): string {
   const root = fs.realpathSync.native(projectRoot);
