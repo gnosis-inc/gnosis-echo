@@ -4195,6 +4195,8 @@ async function cmdBrowser(positional: string[], flags: Record<string, string | t
   const sub = positional[0] ?? 'read';
   const asJson = flagBool(flags, 'json');
   if (!BROWSER_SUBS.includes(sub)) fail(t('{cmd} はありません（{list}）', { cmd: `browser ${sub}`, list: BROWSER_SUBS.join(' / ') }));
+  // --tab が効くのは net だけ。ほかで黙って捨てると、指したつもりのないタブを読む・操作するので、何もせずに断る
+  if ('tab' in flags && sub !== 'net') fail(t('browser {sub} に --tab はありません。先に browser tab <id> で操作するタブを選ぶ（人の見ているタブは替わらない）', { sub }));
   if (sub === 'smoke') return cmdBrowserSmoke(positional, flags);
   if (['shot', 'history', 'console', 'storage', 'rule', 'conditions', 'bookmark', ...CONTROL_MEASURES, 'fill', 'mark', 'ai'].includes(sub)) return cmdBrowserTool(sub, positional, flags);
   if (sub === 'net' && (positional[1] === 'clear' || positional[1] === 'release')) {

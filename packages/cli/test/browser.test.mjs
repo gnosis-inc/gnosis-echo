@@ -77,6 +77,33 @@ test('read はいまの画面、act は手を渡して結果といまの画面�
   }
 });
 
+test('--tab は net だけ。ほかに付けたら、別のタブに効かせずに断る', async () => {
+  const got = [];
+  const { close } = await core.serveControl({
+    app: 'gnosis-echo-test',
+    handle: async (req) => {
+      got.push(req);
+      if (req.op === 'net') return { ok: true, op: 'net', entries: [], tabs: [] };
+      return { ok: false, error: '知らない頼み' };
+    },
+  });
+  try {
+    const steps = JSON.stringify([{ action: 'click', describe: '押す', role: 'button', name: '保存' }]);
+    for (const args of [['read', '--tab', 't5'], ['status', '--tab=t5'], ['act', '--steps', steps, '--tab', 't5'], ['shot', '--tab', 't5']]) {
+      const r = await cli('browser', ...args);
+      assert.equal(r.code, 2, args.join(' '));
+      assert.match(r.stderr, /--tab はありません。先に browser tab <id>/);
+    }
+    assert.deepEqual(got, [], 'アプリには何も頼まない');
+
+    const net = await cli('browser', 'net', '--tab', 't5');
+    assert.equal(net.code, 0, net.stderr);
+    assert.equal(got.filter((r) => r.op === 'net')[0]?.tab, 't5');
+  } finally {
+    close();
+  }
+});
+
 test('bookmark: 一覧は列の順の木、変更は頼みに直して渡す（URL の無い add は見えているタブ）', async () => {
   const got = [];
   const items = [
