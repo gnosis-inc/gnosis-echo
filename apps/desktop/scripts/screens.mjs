@@ -638,6 +638,23 @@ export const SCENES = [
     await page.locator('.settings-nav-item').filter({ hasText: /^(対象サービス|Target Service)$/ }).click();
     await page.getByRole('combobox', { name: /^(VPN 接続|VPN connection)$/ }).waitFor();
   } },
+  // 設定の「結果の保存先」（#574）: 決めていない・つないである・git で場所だけ届いた（狭い設定でも）・つなぐのに失敗
+  ...[
+    ['none', { state: 'none', photos: true }],
+    ['ready', { state: 'ready', photos: true, place: { kind: 'echo', workspace: 'org_1' }, where: 'echo · org_1' }],
+    ['waiting', { state: 'waiting', photos: false, place: { kind: 's3', bucket: 'team-results', region: 'ap-northeast-1', folder: 'echo' }, where: 's3://team-results/echo (ap-northeast-1)' }],
+    ['waiting', { state: 'waiting', photos: true, place: { kind: 'azure', container: 'https://teamresults.blob.core.windows.net/echo-results' }, where: 'https://teamresults.blob.core.windows.net/echo-results' }, 640],
+  ].map(([name, view, width]) => ({ name: `settings-results-${name}${width ? `-${width}` : ''}`, width, echo: { ...TARGET, resultsStatus: { signedIn: true, workspaces: [{ id: 'org_1', name: 'デモのチーム' }], ...view } }, run: async (page) => {
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(結果の保存先|Results store)$/ }).click();
+    await page.getByRole('combobox', { name: /^(保存先|Store)$/ }).waitFor();
+    if (view.state !== 'waiting') return;
+    const send = page.getByRole('button', { name: /^(ここに送る|Send here)$/ });
+    if (!await send.isDisabled()) throw new Error('鍵を入れるまで「ここに送る」は押せない');
+    for (const el of await page.locator('input[type=password]').all()) await el.fill('x');
+    if (view.place.kind === 's3') await page.getByLabel(/^(アクセスキー ID|Access key ID)$/).fill('x');
+    if (await send.isDisabled()) throw new Error('鍵を入れたら「ここに送る」を押せる');
+  } })),
   // 左上の「git の追跡」: テスト先ごとの入・切と、最近の調査
   ...[undefined, 420].map((width) => ({ name: `git-track${width ? `-${width}` : ''}`, width, echo: { ...TARGET, sessionTree: [
     { path: PROJECT.path, name: PROJECT.name, current: true, icon: FAVICON, track: true },

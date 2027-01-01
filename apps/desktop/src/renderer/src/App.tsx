@@ -73,6 +73,7 @@ import { RangeOverview, RangeRow } from './RangeOverview';
 const RANGE_SHOWN = 'range';
 import type { ReleaseFlow } from '@gnosis-echo/core';
 import { GitTrack } from './GitTrack';
+import { ResultsSection } from './ResultsSection';
 import { SchedulePanel } from './SchedulePanel';
 import { sideFoot } from './lib/side-foot.js';
 import { ElsewhereWork, TargetFavorites, TargetHead, TargetMenu, TargetsPanel } from './TargetTree';
@@ -6417,6 +6418,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                   </button>
                 </section>
               </>)}
+
+              {settingsTab === 'results' && <ResultsSection rowProps={flashProps} />}
 
               {settingsTab === 'triggers' && (
                 <SchedulePanel

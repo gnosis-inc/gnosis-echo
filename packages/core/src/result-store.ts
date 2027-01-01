@@ -364,11 +364,12 @@ function echoStore(place: Extract<ResultPlace, { kind: 'echo' }>, key: Extract<R
   };
 }
 
-const samePlace = (a: ResultPlace, b: ResultPlace) => JSON.stringify(ResultPlace.parse(a)) === JSON.stringify(ResultPlace.parse(b));
+/** 同じ場所か（書いた順や知らない項目の違いは見ない） */
+export const sameResultPlace = (a: ResultPlace, b: ResultPlace) => JSON.stringify(ResultPlace.parse(a)) === JSON.stringify(ResultPlace.parse(b));
 
 /** 保存先を開く。つながるかはここでは確かめない（GCS はバケットが無くても get は null。つなぐ設定では list を 1 回呼ぶ） */
 export function openResultStore(place: ResultPlace, key: ResultKey, o: ResultStoreOptions = {}): ResultStore {
-  if (!samePlace(place, key.for)) throw new ResultStoreError('auth', t('結果の保存先が、鍵を入れたときと変わっています。送り先を確かめて、もう一度つないでください'));
+  if (!sameResultPlace(place, key.for)) throw new ResultStoreError('auth', t('結果の保存先が、鍵を入れたときと変わっています。送り先を確かめて、もう一度つないでください'));
   if (place.kind === 'echo' && key.kind === 'echo') return echoStore(place, key, o);
   if (place.kind === 'gcs' && key.kind === 'gcs') return gcsStore(place, key, o);
   if (place.kind === 's3' && key.kind === 's3') return s3Store(place, key, o);

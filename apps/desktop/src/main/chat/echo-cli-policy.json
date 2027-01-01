@@ -12,6 +12,7 @@
     "changes": ["list", "stop", "takeover", "rm", "auto", "track", "seen"],
     "accounts": ["list", "add", "update", "rm", "forget", "logout"],
     "inbox": ["list", "add", "rm", "try", "probe", "workspaces", "check", "address", "status", "disconnect"],
+    "results": ["status", "set", "disconnect", "clear"],
     "files": ["list", "keep", "rename", "rm", "track", "pull"],
     "ref": ["list", "sync", "search", "show", "save"],
     "connect": ["status", "test", "rm"],
@@ -23,11 +24,11 @@
   },
   "read": {
     "any": ["help", "schema", "agent-context", "list", "runs", "show", "test show", "model show"],
-    "exact": ["accounts", "accounts list", "app status", "app logins", "app logins list", "app authenticators", "app authenticators list", "notes list", "secret status", "connect status", "files list", "inbox list"]
+    "exact": ["accounts", "accounts list", "app status", "app logins", "app logins list", "app authenticators", "app authenticators list", "notes list", "secret status", "connect status", "results", "results status", "files list", "inbox list"]
   },
-  "confirm": ["secret rm", "accounts rm", "accounts forget", "accounts logout", "test rm", "app logins forget", "app logins unlink"],
+  "confirm": ["results disconnect", "results clear", "secret rm", "accounts rm", "accounts forget", "accounts logout", "test rm", "app logins forget", "app logins unlink"],
   "human": [
-    "accept-terms", "init", "secret set", "secret allow", "ref allow", "connect set", "connect login", "net add", "notes confirm", "inbox connect",
+    "accept-terms", "init", "secret set", "secret allow", "ref allow", "connect set", "connect login", "net add", "notes confirm", "inbox connect", "results connect",
     "files add", "files place", "files store", "app sync vault", "app authenticators add", "app continue", "app input", "app prepare",
     "app config electron", "app prompts set", "app prompts delete", "app telemetry on", "app telemetry off", "app telemetry crash", "agent start", "changes start", "changes hook", "git discard"
   ],

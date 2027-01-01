@@ -331,6 +331,8 @@ import {
 import { hasPlainKey, isSealedKey, openAiKey, sealAiKey, sealConnections, type KeyCrypt } from '@gnosis-echo/ai';
 import { pingProvider, type AiProvider } from '@gnosis-echo/ai';
 import { ChatGptPlan } from '@gnosis-echo/ai';
+import { clearResultPlace, connectResults, disconnectResults, parseResultKey, parseResultPlace, resultPlaceText, resultsStatus, setResultPhotos, type ResultsStatus } from '@gnosis-echo/core';
+import type { ResultsView } from '../preload/index.ts';
 import type { GitTrackView } from '@gnosis-echo/core';
 import { AiMeter } from './review/ai-meter';
 import { AiUsageLog } from './ai/ai-usage';
@@ -7858,6 +7860,36 @@ function registerIpc(): void {
   ipcMain.handle('secrets:pages', (_e, name: string, pages: string[]) => setSecretPages(String(name), Array.isArray(pages) ? pages.map(String) : []));
   ipcMain.handle('secrets:rename', (_e, from: string, to: string) => withProject(undefined, (p) => renameSecret(p, from, to)));
   ipcMain.handle('secrets:forget', (_e, name: string) => withProject(undefined, (p) => forgetSecret(p, name)));
+  // 結果の保存先（project.yaml の results と、この PC の鍵）。鍵は画面へ返さない。つなぐのは人が見ている場所だけ（connectResults が照合する）
+  const resultsView = async (): Promise<ResultsView> => {
+    const s = withProject({ state: 'none', photos: true } as ResultsStatus, (p) => resultsStatus(p));
+    const w = await workspaces.status();
+    return { ...s, ...(s.place ? { where: resultPlaceText(s.place) } : {}), signedIn: w.signedIn, workspaces: w.items.map(({ id, name }) => ({ id, name })) };
+  };
+  ipcMain.handle('results:status', resultsView);
+  ipcMain.handle('results:connect', async (_e, rawPlace: unknown, rawKey: unknown, photos: unknown) => {
+    const p = currentProject();
+    if (!p) throw new Error(t('テスト先を開いていません'));
+    const key = parseResultKey(rawKey);
+    await connectResults(p, parseResultPlace(rawPlace), key, {
+      photos: photos !== false,
+      echo: { server: process.env.ECHO_SERVER_URL?.trim() || BUILTIN_SERVER_URL, token: () => auth.accessToken() },
+      fetch: (url, init) => net.fetch(url, init as RequestInit),
+    });
+    return resultsView();
+  });
+  ipcMain.handle('results:photos', (_e, on: unknown) => {
+    withProject(undefined, (p) => setResultPhotos(p, on === true, { byPerson: true }));
+    return resultsView();
+  });
+  ipcMain.handle('results:disconnect', () => {
+    withProject(undefined, (p) => disconnectResults(p));
+    return resultsView();
+  });
+  ipcMain.handle('results:clear', () => {
+    withProject(undefined, (p) => clearResultPlace(p));
+    return resultsView();
+  });
   // 受信口（project.yaml の inboxes。expectMessage が読む）。パスワード・トークンはシークレットの参照名だけを書く
   ipcMain.handle('inboxes:list', () =>
     withProject([] as Array<Inbox & { secret?: { name: string; source: string | null }; connection?: ReturnType<typeof mailConnection> }>, (p) =>
