@@ -25,6 +25,7 @@ import { actOnProjectTask, createProjectTask, listProjectTasks, setForgeFixture 
 import { parseNewTask, parseTaskAction, taskBoardUrl, type TaskItem } from './review/tasks';
 import { reviewImpactContext, impactPath } from './review/impact';
 import { waitForLook } from './review/look-login';
+import { accountOfVisibleTab } from './review/visible-account';
 import { FocusHold } from './browser/focus-hold';
 import { isHumanOnlyTab } from './browser/human-only-tabs';
 import { reviewTestResults } from './review/test-results';
@@ -5601,11 +5602,10 @@ function markRunTab(root: string, run: ReviewRun, place: string, account: string
   return browserHost.state();
 }
 
-/** AI の確認に使うアカウント = 見えているタブのもの。共通のブラウザ・名前を付けていない新しいブラウザのタブからは、どのログイン状態で確かめるか決められないので始めない */
+/** AI の確認に使うアカウント = 見えているタブのもの。決められないブラウザなら理由を投げる（visible-account.ts） */
 function visibleReviewAccount(): string {
-  const state = browserHost.state(), active = state.tabs.find((tab) => tab.active);
-  if (active && (active.common || (active.fresh && !active.login))) throw new Error(t('共通のブラウザ・新しいブラウザのタブからは始められません。アカウントのタブを見せてから始めてください'));
-  return (active?.account || state.account) || DEFAULT_ACCOUNT;
+  const state = browserHost.state(), p = currentProject();
+  return accountOfVisibleTab(state.tabs, () => (p ? listAccounts(p) : [])) ?? (state.account || DEFAULT_ACCOUNT);
 }
 
 /**
