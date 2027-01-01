@@ -1,6 +1,5 @@
 import { t } from '../i18n.ts';
 import fs from 'node:fs';
-import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
@@ -52,7 +51,7 @@ export type OnboardingDeps = {
   askTelemetry: () => boolean;
   /** アンケートの答えを受け口へ送る（届かなければ投げる） */
   sendSurvey: (answers: SurveyAnswers) => Promise<void>;
-  /** PC を見て決めた推奨値を入れる（同時に走らせる数・記録の上限・名前） */
+  /** PC を見て決めた推奨値を入れる（記録の上限・名前） */
   applySetup: (s: RecommendedSetup) => Promise<void>;
 };
 
@@ -174,5 +173,5 @@ async function machineInfo(userData: string): Promise<MachineInfo> {
   } catch {
     /* git が無い・未設定 */
   }
-  return { cpus: os.cpus().length, memGB: os.totalmem() / 2 ** 30, freeMB, gitName };
+  return { freeMB, gitName };
 }
