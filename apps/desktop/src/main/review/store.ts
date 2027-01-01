@@ -84,6 +84,7 @@ export function readReview(root: string, id: string): ReviewRun {
   const parsed = parseReviewPr(run.pr.url);
   if (parsed.sha !== undefined && (parsed.sha !== run.pr.head || !run.pr.change || !validText(run.pr.change.branch, 200) || (run.pr.change.ref !== undefined && !/^[#!]\d{1,16}$/.test(run.pr.change.ref)))) invalid();
   if (parsed.sha === undefined && run.pr.change !== undefined) invalid();
+  if (run.pr.members !== undefined && (!parsed.set || !Array.isArray(run.pr.members) || run.pr.members.length !== parsed.set.length || run.pr.members.some((m, i) => !m || m.url !== parsed.set![i] || !validText(m.label, 40) || !validText(m.title, 1000)))) invalid();
   if (parsed.repo !== run.pr.repo || parsed.number !== run.pr.number || !Array.isArray(run.pr.files) || run.pr.files.length > 3000 || run.pr.files.some((f) => !validText(f.path) || !validText(f.status) || (f.previous !== undefined && !validText(f.previous)) || (f.patch !== undefined && !validText(f.patch, 10_000)))) invalid();
   run.pr.url = parsed.url;
   run.settings = validateReviewSettings(run.settings);

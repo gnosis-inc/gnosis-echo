@@ -73,8 +73,14 @@
 
 /* 一覧は GitHub の PR 一覧の形: 枠の中に見出しの帯（状態ごとの数）と 1 行 1 変更 */
 .chs-box { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
-.chs-box:has(.chs-pages) { overflow: clip; }
+.chs-box:has(.chs-pages, .chs-pick) { overflow: clip; }
 .chs-pages { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; }
+.chs-pick { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 44px; box-sizing: border-box; padding: 0 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-size: 13px; }
+.chs-pick ~ .chs-pages:not(.chs-old) { top: 44px; }
+.chs-pick .chs-primary { font: inherit; padding: 4px 12px; border-radius: 6px; border: 0; background: var(--accent); color: var(--on-fill); cursor: pointer; }
+.chs-pick .chs-primary:disabled { opacity: 0.6; cursor: default; }
+.chs-check { flex: none; width: 14px; height: 14px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
+.chs-check:disabled { cursor: default; }
 .chs-pages.chs-old { position: static; border-top: 1px solid var(--line); border-bottom: 0; }
 .chs-old + .chs-list { border-top: 1px solid var(--line); }
 .chs-pages button { padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--accent); }

@@ -179,6 +179,7 @@ const api = {
   approvalJob: (id: number): Promise<ApprovalLaunch> => ipcRenderer.invoke('approval:job', id),
   approvalOpen: (id: number, which: 'plan' | 'job' | 'pipeline'): Promise<void> => ipcRenderer.invoke('approval:open', id, which),
   changeAdd: (url: string): Promise<string> => ipcRenderer.invoke('change:add', url),
+  changeBundle: (urls: string[]): Promise<string> => ipcRenderer.invoke('change:bundle', urls),
   changeStart: (ref?: string): Promise<{ change: ReviewChangeView; started: boolean; reason?: string }> => ipcRenderer.invoke('change:start', ref),
   changeFlow: (id: string): Promise<{ change: ReviewChangeView; started: boolean; reason?: string }> => ipcRenderer.invoke('change:flow', id),
   changeOpen: (id: string): Promise<void> => ipcRenderer.invoke('change:open', id),

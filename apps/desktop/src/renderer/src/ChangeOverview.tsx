@@ -15,8 +15,10 @@ import './change-overview.css';
  * 変更を開いた本文（変更中心の画面 ①）。何が変わったか・変わった画面（前と後の写真と echo の付箋）・echo が流したテストを、
  * 眺めるだけで分かる形で出す。人が押すのは「見に行く」と「見た」だけ。中身は AI の確認（_local/reviews/）から読む
  */
-export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
+export function ChangeOverview({ changeId, onOpenChange, onLook, onTests, onGone, onError }: {
   changeId: string;
+  /** まとめた変更の中の 1 件を開く */
+  onOpenChange: (id: string) => void;
   /** 開いていた変更が消えた（一覧の × など） */
   onGone: () => void;
   /** ブラウザへ移る（見に行く・AI のタブを見る） */
@@ -181,7 +183,7 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
     <div className="co-root">
       <header className="co-head">
         <h1 className="co-title">{change.title}</h1>
-        <span className="co-sub">{[change.branch, change.label, /^[#!]/.test(change.label) && change.url.startsWith('echo-change:') ? change.head.slice(0, 7) : '', run ? t('ファイル {n}', { n: run.pr.files.length }) : ''].filter(Boolean).join(' · ')}</span>
+        <span className="co-sub">{[change.branch, change.members ? t('{n} 件の変更', { n: change.members.length }) : change.label, /^[#!]/.test(change.label) && change.url.startsWith('echo-change:') ? change.head.slice(0, 7) : '', run ? t('ファイル {n}', { n: run.pr.files.length }) : ''].filter(Boolean).join(' · ')}</span>
         <span className="co-spacer" />
         {!change.current ? (
           <span className="co-state" role="status">{t('別のブランチ')}</span>
@@ -199,6 +201,14 @@ export function ChangeOverview({ changeId, onLook, onTests, onGone, onError }: {
         )}
       </header>
       {failed}
+      {change.members && (
+        <section className="co-card co-bundle" aria-label={t('まとめた変更')}>
+          <h2 className="co-h">{t('まとめた変更')}</h2>
+          <ul className="co-members">
+            {change.members.map((m) => <li key={m.url}><span className="co-sub">{m.label}</span> <button type="button" disabled={busy} onClick={() => void act(async () => onOpenChange(await window.echo.changeAdd(m.url)))}>{m.title}</button></li>)}
+          </ul>
+        </section>
+      )}
       {(change.batch || change.superseded) && (
         <div className="co-state">
           {change.batch && <div>{t('まとめて確認: {labels}', { labels: change.batch.join(', ') })}</div>}

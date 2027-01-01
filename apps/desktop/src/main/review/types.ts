@@ -61,8 +61,12 @@ export type ReviewPr = {
   body?: string;
   /** コミット由来の変更（url が echo-change:<sha>）: そのコミットが乗っているブランチと、取り込んだ PR / MR の番号（#12・!12。分かるときだけ）。PR / MR には無い */
   change?: { branch: string; ref?: string };
+  /** まとめた変更（url が echo-set:…）の中身 */
+  members?: ReviewMember[];
   files: Array<{ path: string; previous?: string; status: string; patch?: string }>;
 };
+/** まとめた変更の中の 1 件（参照・短い名前・題） */
+export type ReviewMember = { url: string; label: string; title: string };
 /** タブの印を作るのに使う分だけ（題と番号は読んであるときだけ） */
 export type ReviewMarkPr = Pick<ReviewPr, 'url'> & Partial<Pick<ReviewPr, 'title' | 'change'>>;
 export type ReviewHypothesis = {

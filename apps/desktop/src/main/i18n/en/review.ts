@@ -1,6 +1,5 @@
 export default {
   'テスト先を開いてから操作してください': 'Open the test target first',
-  "PR / MR の URL を渡してください": "Pass a PR / MR URL",
   "いま開いているテスト先のブランチではないので、何もしません": "Not the branch of the open target, so nothing was done",
   "いま開いているテスト先と別のブランチです。echo はブランチを切り替えません。PR を出して --change <PR の URL> で確かめる": "This is a different branch from the open target. echo does not switch branches. Open a PR and check it with --change <PR URL>",
   "設定「自動で確かめる」が切なので、変更の行を足すだけにしました": "Auto-Check is off in Settings, so only the change row was added",
@@ -159,6 +158,10 @@ export default {
   "期間の始めが終わりより後です": "The start of the period is after its end",
   "比較範囲の変更ファイルが多すぎます": "Too many changed files in the comparison range",
   "前回と今回の版に共通の祖先がありません": "The previous and current versions have no common ancestor",
+  "まとめる変更を 2 件以上選んでください": "Select at least 2 changes to group",
+  "一度にまとめられる変更は {n} 件までです": "Up to {n} changes can be grouped at once",
+  "まとめた変更のファイルが多すぎます（{n} 件まで）": "The grouped changes touch too many files (up to {n})",
+  "{title} ほか {n} 件": "{title} and {n} more",
   "比較範囲が大きすぎます（{n} 件まで）": "The comparison range is too large (up to {n} changes)",
   "比較範囲が見つかりません": "Comparison range not found",
   "比較範囲の保存データが正しくありません": "Saved comparison range data is invalid",

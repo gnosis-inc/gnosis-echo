@@ -5019,7 +5019,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             changeShown === null ? changeListView :
             changeShown.startsWith(APPROVAL_SHOWN) ? <>{changeBack}<ApprovalOverview key={changeShown} id={Number(changeShown.slice(APPROVAL_SHOWN.length))} view={approvals} onChanged={loadApprovals} onError={(m) => setUiError(m)} /></> :
             changeShown === RANGE_SHOWN ? <>{changeBack}<RangeOverview flow={flow} onOpenChange={(id) => setChangeShown(id)} onRange={openReviewRange} onError={(m) => setUiError(m)} /></> :
-            <>{changeBack}<ChangeOverview key={changeShown} changeId={changeShown} onLook={() => { setAiShown(null); switchMode('browser'); }} onTests={() => showTests(null)} onGone={() => setChangeShown(null)} onError={(m) => setUiError(m)} /></>
+            <>{changeBack}<ChangeOverview key={changeShown} changeId={changeShown} onOpenChange={setChangeShown} onLook={() => { setAiShown(null); switchMode('browser'); }} onTests={() => showTests(null)} onGone={() => setChangeShown(null)} onError={(m) => setUiError(m)} /></>
           ) : showingBrowser ? (
             // アプリの中のブラウザ（echo-browser）。ページは main の native な view が描き、ここは枠だけ。
             // 「並べる」で右に 2 つ目（B）が付く。変更を選んでいれば、その上に変更の帯（行として置き、ページの領域を下げる）

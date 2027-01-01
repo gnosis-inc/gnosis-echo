@@ -66,6 +66,7 @@
     "changeGet": { "cli": "changes list" },
     "changeRemote": {},
     "changeAdd": { "cli": "changes start" },
+    "changeBundle": { "cli": "changes start" },
     "changeStart": { "cli": "changes start" },
     "changeFlow": { "cli": "changes list" },
     "changeOpen": { "screen": "画面の表示の切り替え（どれを見せるか・開閉）" },

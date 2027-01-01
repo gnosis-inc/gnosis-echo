@@ -1,0 +1,145 @@
+id: change-bundle
+title: 選んだ変更をまとめて 1 つの変更として見る
+purpose: 「変更」の一覧でいくつかのコミットを選ぶと、まとめて 1 つの変更として開け、中の 1 件にも移れる
+features:
+  - 変更
+nodes:
+  - id: agree
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+  - id: open
+    after:
+      - agree
+    steps:
+      - action: click
+        describe: 左の「変更」を押す
+        role: button
+        name: 変更
+        exact: true
+  - id: pick
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 「最初」を選ぶ
+        role: checkbox
+        name: 最初 を選ぶ
+      - action: click
+        describe: 「土台」を選ぶ
+        role: checkbox
+        name: 土台 を選ぶ
+  - id: picked
+    after:
+      - pick
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 選んだ数が出ている
+          text: 2 件を選択中
+      causedBy: pick
+  - id: bundle
+    after:
+      - picked
+    steps:
+      - action: click
+        describe: 「まとめて見る」を押す
+        role: button
+        name: まとめて見る
+  - id: bundled
+    after:
+      - bundle
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: まとめた変更の中に「最初」がある
+          role: button
+          name: 最初
+          exact: true
+        - action: expectVisible
+          describe: まとめた変更の中に「土台」がある
+          role: button
+          name: 土台
+          exact: true
+        - action: expectVisible
+          describe: まとめた変更として開いている
+          text: まとめた変更
+      causedBy: bundle
+  - id: member
+    after:
+      - bundled
+    steps:
+      - action: click
+        describe: 中の「最初」を開く
+        role: button
+        name: 最初
+        exact: true
+  - id: member-open
+    after:
+      - member
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: その 1 件の題が見出しに出ている
+          role: heading
+          name: 最初
+          exact: true
+        - action: expectHidden
+          describe: まとめた変更の一覧は出ていない
+          text: まとめた変更
+      causedBy: member
+  - id: back
+    after:
+      - member-open
+    steps:
+      - action: click
+        describe: 一覧に戻る
+        role: button
+        name: ← 変更
+      - action: fill
+        describe: まとめた変更を探す
+        role: searchbox
+        name: 変更を探す
+        value: ほか 1 件
+  - id: kept
+    after:
+      - back
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: まとめた変更が一覧に残っている
+          text: 2 件の変更
+      causedBy: back
+  - id: remove
+    after:
+      - kept
+    steps:
+      - action: click
+        describe: まとめた変更を消す（同じテスト先を使うほかのテストに残さない）
+        role: button
+        name: 変更を消す
+  - id: removed
+    after:
+      - remove
+    check:
+      confirms: 変更
+      steps:
+        - action: expectHidden
+          describe: まとめた変更は一覧から消えている
+          text: 2 件の変更
+      causedBy: remove

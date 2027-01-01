@@ -1077,6 +1077,8 @@ export const SCENES = [
   { name: 'target-flow', echo: FLOW_TARGET, run: nav('change') },
   // 「変更」の一覧（GitHub の PR 一覧の形）: 状態の印・題・番号/sha/ブランチ/いつ・右に数とボタン
   { name: 'target-change-list', echo: CHANGE_LIST_TARGET, run: nav('change') },
+  { name: 'target-change-pick', echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); for (const i of [0, 1, 2]) await page.locator('.chs-check:enabled').nth(i).check(); } },
+  { name: 'target-change-bundle', echo: { ...TARGET, changeList: { auto: false, changes: [listRow(1, { url: 'echo-set:a,b,c', label: '×3', title: '設定の保存で確認を出す ほか 2 件', members: [{ url: 'a', label: '#101', title: '設定の保存で確認を出す' }, { url: 'b', label: '#100', title: '一覧の並びを更新日時にする' }, { url: 'c', label: '5555555', title: '検索の結果に件数を出す' }] })] } }, run: async (page) => openFirstChange(page) },
   { name: 'target-change-notice', echo: CHANGE_NOTICE_TARGET, run: nav('change') },
   { name: 'target-change-list-batch', echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.getByText(/^(マージ済み|Merged) \d+$/).first().click(); await page.locator('.chs-row').last().scrollIntoViewIfNeeded(); } },
   ...[1280, 900].map((width) => ({ name: `target-change-list-old-${width}`, width, echo: CHANGE_LIST_TARGET, run: async (page) => { await nav('change')(page); await page.locator('.chs-old button').first().click(); await page.locator('.chs-row.skipped').scrollIntoViewIfNeeded(); await page.locator('.chs-old').evaluate((el) => el.scrollIntoView({ block: 'center' })); } })),

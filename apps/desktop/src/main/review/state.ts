@@ -1,9 +1,10 @@
 import type { ReviewPr, ReviewRun, ReviewTarget } from './types.ts';
 
-/** 変更の短い名前: PR は #12、MR は !12、コミット由来の変更は取り込んだ PR / MR の番号、分からなければ短い sha（画面・タブの印・CLI で同じ） */
+/** 変更の短い名前: PR は #12、MR は !12、コミット由来の変更は取り込んだ PR / MR の番号、分からなければ短い sha、まとめた変更は ×件数（画面・タブの印・CLI で同じ） */
 export function reviewLabel(pr: Pick<ReviewPr, 'url' | 'number' | 'head' | 'change'>): string {
   if (pr.url.startsWith('echo-change:')) return pr.change?.ref ?? pr.head.slice(0, 7);
   if (pr.url.startsWith('echo-range:')) return `${pr.url.slice(11, 18)}…${pr.head.slice(0, 7)}`;
+  if (pr.url.startsWith('echo-set:')) return `×${pr.url.split(',').length}`;
   return `${pr.url.includes('/-/merge_requests/') ? '!' : '#'}${pr.number}`;
 }
 

@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fetch as request, ProxyAgent } from 'undici';
 import { connectionToken, glabProxy, glabToken } from '@gnosis-echo/core';
 import { t } from '../i18n.ts';
-import { fetchReviewPr, parseReviewPr, isReviewChange } from './github.ts';
+import { fetchReviewPr, parseReviewPr, isReviewChange, setChangeUrl } from './github.ts';
 import { readCommitReview, readRangeReview } from './commit-source.ts';
+import { readSetReview } from './change-set.ts';
 import { fetchRecentChanges, fetchReviewBranch, fetchReviewCandidates, reviewRepository } from './candidates.ts';
 import { findProjectRepository } from './remote.ts';
 import { readReviewBranch } from './store.ts';
@@ -65,6 +66,10 @@ export function splitRawDiff(text: string): Map<string, string> {
 export async function fetchReviewSource(input: string, root: string, allowOpen = false): Promise<ReviewPr> {
   const pr = parseReviewPr(input);
   // コミット由来の変更は手元の git から読む（マージ済みかは問わない。テスト先の worktree にあるそのもの）
+  if (pr.set) return readSetReview(pr.url, pr.set, (url) => {
+    const sha = parseReviewPr(url).sha;
+    return sha && url.startsWith('echo-change:') ? readCommitReview(root, sha, true) : fetchReviewSource(url, root, true);
+  });
   if (pr.range) return readRangeReview(root, pr.range.from, pr.range.to);
   if (pr.sha) return readCommitReview(root, pr.sha);
   const host = new URL(pr.url).hostname;
@@ -80,12 +85,19 @@ export async function fetchReviewSource(input: string, root: string, allowOpen =
 
 /**
  * 変更の参照（開発中の自動起動 #758）: PR / MR の URL か echo-change:<sha> ならそのまま、ほかは手元の git の参照（HEAD・sha・ブランチ名）として読む。
- * 未マージの PR / MR も通す（確かめる先は手元の worktree）
+ * カンマでつないだ参照は、まとめて 1 つの変更にする。未マージの PR / MR も通す（確かめる先は手元の worktree）
  */
 export async function fetchChangeSource(ref: string, root: string): Promise<ReviewPr> {
   const input = ref.trim();
   let url: string | null = null;
   try { url = parseReviewPr(input).url; } catch { /* URL でなければ git の参照 */ }
+  if (!url && input.includes(',')) {
+    const refs: string[] = [];
+    for (const part of input.split(',').map((x) => x.trim()).filter(Boolean)) {
+      try { refs.push(parseReviewPr(part).url); } catch { refs.push((await readCommitReview(root, part, true)).url); }
+    }
+    url = setChangeUrl(refs);
+  }
   return url ? fetchReviewSource(url, root, true) : readCommitReview(root, input);
 }
 
