@@ -43,7 +43,7 @@ import { newEchoContext } from '../echo-context';
 import { clerkSignIn, clerkSignInFor } from '../clerk-sign-in';
 import { attachEchoTab, setContextBase } from './echo-tab';
 import { FrameSizeWatch } from './video-size';
-import { openElectronApp } from './electron';
+import { openElectronApp, windowSize } from './electron';
 import type { AppViews } from './app-views';
 import { canExtend, decideExtension, watchBefore, EXTEND_MS, LOOK_BACK_MS, type ExtendOptions } from './extend';
 import { observedKey, type JudgeCheck, type PastText } from './ai-check';
@@ -265,9 +265,11 @@ export async function runTestGraph(args: GraphRunArgs): Promise<CaseResult> {
     if (args.live === false || live.cur?.page === page || page.isClosed()) return;
     await quietly(() => live.cur?.stop() ?? Promise.resolve());
     live.cur = null;
+    // アプリの窓は viewportSize() が null。大きさが無いと、人の操作待ちのときに映した画面の上で操作できない
+    const size = page.viewportSize() ?? (appTarget ? await withDeadline(windowSize(page), OPEN_MS / 6, () => t('実況の開始が終わりません')).catch(() => undefined) : undefined);
     // 実況は補助。CDP が返事をしないときに付き合って本編を止めない
     const stop = await withDeadline(
-      startLiveFrames(page, config.browser, (data) => emit({ type: 'frame', caseId: plan.id, data, tMs: Date.now() - t0, ...page.viewportSize() })),
+      startLiveFrames(page, config.browser, (data) => emit({ type: 'frame', caseId: plan.id, data, tMs: Date.now() - t0, ...(page.viewportSize() ?? size) })),
       OPEN_MS / 6,
       () => t('実況の開始が終わりません'),
     ).catch(() => async () => undefined);

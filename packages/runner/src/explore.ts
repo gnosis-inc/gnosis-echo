@@ -31,7 +31,7 @@ import { loadedState, saveStateBack } from './drivers/session-sync';
 import { applyInput } from './screen-input';
 import { attachEchoTab, resolveGoto, setContextBase } from './drivers/echo-tab';
 import { newEchoContext } from './echo-context';
-import { openElectronApp } from './drivers/electron';
+import { openElectronApp, windowSize } from './drivers/electron';
 import { t } from './i18n';
 
 const engines = { chromium, firefox, webkit };
@@ -92,7 +92,7 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
     let context: BrowserContext;
     let page: Page;
     if (appTarget) {
-      const opened = await openElectronApp(appTarget, projectRoot ?? process.cwd(), undefined, config, (message) => emit({ type: 'log', message }), undefined, true);
+      const opened = await openElectronApp(appTarget, projectRoot ?? process.cwd(), undefined, config, (message) => emit({ type: 'log', message }));
       closeApp = opened.close;
       ({ context, first: page } = opened);
       await page.waitForLoadState('domcontentloaded', { timeout: config.stepTimeoutMs });
@@ -228,12 +228,6 @@ export async function explore({ flat, config, emit: sendEvent, onCommand, filesD
 }
 
 export { appUrl };
-
-/** アプリの窓の内側の大きさ（Electron の窓は viewportSize() が null）。読めなければ undefined */
-async function windowSize(page: Page): Promise<{ width: number; height: number } | undefined> {
-  const size = (await page.evaluate('({ width: innerWidth, height: innerHeight })').catch(() => undefined)) as { width: number; height: number } | undefined;
-  return size && size.width > 0 && size.height > 0 ? size : undefined;
-}
 
 /** アプリのテストに書けない手を、走らせる前に断る理由。書けるなら null（テストの検査 planTest と同じ範囲に、URL を開く goto を足したもの） */
 export function appStepProblem(step: Step): string | null {

@@ -21,6 +21,7 @@ import { explore } from './explore';
 import { mapSite } from './map';
 import { importCasesMode } from './import-cases';
 import { applyInput } from './screen-input';
+import { windowSize } from './drivers/electron';
 import { runTestGraph } from './drivers/graph';
 import { reloginAll } from './relogin';
 import crypto from 'node:crypto';
@@ -89,7 +90,7 @@ function createCommandBus() {
       if (cmd.type === 'user:screen' && screenPage) {
         const page = screenPage;
         const input = cmd.input;
-        screenChain = screenChain.then(() => applyInput(page, input, { width: 1280, height: 720 }).catch(() => undefined));
+        screenChain = screenChain.then(async () => applyInput(page, input, (page.viewportSize() ? undefined : await windowSize(page)) ?? { width: 1280, height: 720 })).catch(() => undefined);
       }
       if (cmd.type === 'user:input') {
         const value = cmd.value;

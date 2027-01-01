@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron, type BrowserContext, type ElectronApplication, type Page } from 'playwright';
-import { appBuildMissing, checkAppBuild, redactDiagnosticText, resolveAppCwd, resolveElectronBin, appEnv, appKeychainArgs, type ProjectTarget, type WorkspaceConfig } from '@gnosis-echo/core';
+import { APP_STAY_BACK, appBuildMissing, checkAppBuild, redactDiagnosticText, resolveAppCwd, resolveElectronBin, appEnv, appKeychainArgs, type ProjectTarget, type WorkspaceConfig } from '@gnosis-echo/core';
 import { applyEchoRoutes } from '../echo-context';
 import { CLOSE_MS, OPEN_MS, quietly, withDeadline } from './guard';
 import { appViews, type AppViews } from './app-views';
@@ -31,12 +31,20 @@ function playwrightLoader(): string {
   return path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib', 'server', 'electron', 'loader.js');
 }
 
+/** アプリの窓の内側の大きさ（Electron の窓は viewportSize() が null）。読めなければ undefined */
+export async function windowSize(page: Page): Promise<{ width: number; height: number } | undefined> {
+  const size = (await page.evaluate('({ width: innerWidth, height: innerHeight })').catch(() => undefined)) as { width: number; height: number } | undefined;
+  return size && size.width > 0 && size.height > 0 ? size : undefined;
+}
+
 /**
- * 窓を見えなくしたまま動かすフック（electron -r で先に読み込む）。AI がテストを組み立てる間はアプリを何度も開き直すので、
- * 窓が人の作業の前に出ないようにする。隠す（hide）と描画が止まるので、透明・クリックを通す・前に出ない にする
+ * 窓を見えなくしたまま動かすフック（electron -r で先に読み込む）。AI の組み立てでもテストの実行でもアプリを何度も開き直すので、
+ * 窓が人の作業の前に出ないようにする（画面は echo の中に映す）。隠す（hide）と描画が止まるので、透明・クリックを通す・前に出ない にする
  */
 const QUIET_HOOK = `'use strict';
 const { app } = require('electron');
+${APP_STAY_BACK}
+stayBack(true);
 app.on('browser-window-created', (_e, w) => {
   const fit = () => {
     if (w.isDestroyed()) return;
@@ -95,9 +103,9 @@ function keepAppLog(app: ElectronApplication, file: string): void {
 /**
  * Electron のアプリを起動して本体の窓につなぐ。起動のたびに userData と HOME を使い捨てにする。
  * 配布版は --inspect を切っていることが多く Playwright でつなげないので、ソースからの起動（cwd + args）を対象にする。
- * video を省くと録画しない。quiet = 窓を見えなくしたまま動かす（AI の試し走り）
+ * video を省くと録画しない。窓はいつも見えなくしたまま動かす（QUIET_HOOK）
  */
-export async function openElectronApp(target: ElectronTarget, projectRoot: string, video: { dir: string; size: { width: number; height: number } } | undefined, config: { trackers?: Partial<WorkspaceConfig['trackers']> } = {}, log: (message: string) => void = () => undefined, logFile?: string, quiet = false): Promise<OpenedApp> {
+export async function openElectronApp(target: ElectronTarget, projectRoot: string, video: { dir: string; size: { width: number; height: number } } | undefined, config: { trackers?: Partial<WorkspaceConfig['trackers']> } = {}, log: (message: string) => void = () => undefined, logFile?: string): Promise<OpenedApp> {
   const cwd = resolveAppCwd(projectRoot, target.cwd);
   const stale = checkAppBuild(cwd, target.args);
   if (stale) log(stale);
@@ -105,7 +113,7 @@ export async function openElectronApp(target: ElectronTarget, projectRoot: strin
   const userData = path.join(home, 'userData');
   fs.mkdirSync(userData);
   const quietHook = path.join(home, 'quiet-hook.cjs');
-  if (quiet) fs.writeFileSync(quietHook, QUIET_HOOK, 'utf8');
+  fs.writeFileSync(quietHook, QUIET_HOOK, 'utf8');
   let app: ElectronApplication | undefined;
   let noDisposable = false;
   const close = async () => {
@@ -122,7 +130,7 @@ export async function openElectronApp(target: ElectronTarget, projectRoot: strin
   const executablePath = resolveElectronBin(projectRoot, cwd);
   try {
     // 使い捨ての指定は最後に置く（同じ引数が args にあっても、後ろが効く）
-    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), ...(quiet ? ['-r', quietHook] : []), ...target.args, `--user-data-dir=${userData}`, ...appKeychainArgs()], env: appEnv(home), timeout: OPEN_MS * 0.4, ...(video ? { recordVideo: video } : {}) });
+    app = await _electron.launch({ executablePath, cwd, args: ['-r', playwrightLoader(), '-r', quietHook, ...target.args, `--user-data-dir=${userData}`, ...appKeychainArgs()], env: appEnv(home), timeout: OPEN_MS * 0.4, ...(video ? { recordVideo: video } : {}) });
     if (logFile) keepAppLog(app, logFile);
     await applyEchoRoutes(app.context(), config);
     // 効いていなければ手元のデータに触れるので止める

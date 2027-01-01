@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { APP_STAY_BACK } from '@gnosis-echo/core';
 
 /**
  * 対象のアプリの main で、アプリより先に動かす小さなフック（electron -r <このファイル> で読み込む）。
@@ -20,6 +21,8 @@ export const APP_HOOK_SOURCE = `'use strict';
   const { app, BrowserWindow } = require('electron');
   const net = require('net');
   let shown = false;
+${APP_STAY_BACK}
+  stayBack(true);
   const fit = (w) => {
     if (!w || w.isDestroyed()) return;
     try {
@@ -66,6 +69,8 @@ export const APP_HOOK_SOURCE = `'use strict';
       }
       if (typeof m.shown !== 'boolean') continue;
       shown = m.shown;
+      // 「窓で触る」の間だけ、ふつうのアプリとして前に出られるようにする
+      stayBack(!shown);
       for (const w of BrowserWindow.getAllWindows()) fit(w);
       if (shown) {
         const w = BrowserWindow.getAllWindows().find((x) => x.isVisible()) || BrowserWindow.getAllWindows()[0];
