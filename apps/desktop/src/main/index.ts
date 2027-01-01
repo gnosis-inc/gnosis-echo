@@ -386,7 +386,8 @@ import { SourceUpdater } from './app/source-updater';
 import { shortCommit, sourceOrigin, type BuildInfo } from './app/source-policy';
 import { channelMenuChoices, updateChannel, type AppUpdater, type UpdateChannel } from './app/update-policy';
 import { cliStatus, installCli, uninstallCli } from './app/cli-install';
-import { initTelemetry, setCrashReports, setTelemetryOptIn, telemetryView, track } from './app/telemetry';
+import { initTelemetry, setCrashReports, setTelemetryOptIn, telemetryView, track, watchUsedDay } from './app/telemetry';
+import { RunUsage, trackJob } from './app/usage.ts';
 import { Onboarding } from './app/onboarding';
 import { withAvatarData } from './app/avatars';
 import type { IssueFields, SurveyAnswers, SurveyPayload } from '@gnosis-echo/core';
@@ -2221,6 +2222,9 @@ function casesFor(project: Project, mode: RunMode, caseId?: string | string[]): 
 /** いま走っているのは、変更（PR / MR）の確認が流したテストか */
 let reviewTestsRunning = false;
 
+/** 実行の始まりと終わりを利用状況に付ける。どの始め方でも startRun と実行の知らせを通るので、ここ 1 か所で数える */
+const runUsage = new RunUsage(track);
+
 function startRun(
   project: Project,
   mode: RunMode,
@@ -2231,6 +2235,7 @@ function startRun(
   review = false,
   background = false,
   onStarted?: (runId: string) => void,
+  resumed = false,
 ): Promise<string> {
   if (!review && observeReviewStep?.busy()) throw new Error(t('別の AI 操作またはテストが実行中です'));
   if (controller.busy) throw new Error(runBook.backgroundRoot ? runningRefusal() : t('すでに実行中です'));
@@ -2241,6 +2246,7 @@ function startRun(
   // どのタグで回したかは記録（runs.label）に残す。人が付ける名前の欄はまだ無いので、ぶつからない
   const label = mode === 'tag' && Array.isArray(caseId) ? tagRunLabel(caseId) : undefined;
   reviewTestsRunning = review;
+  const settled = runUsage.prepare(nextRunMode, resumed ? 'resume' : review ? 'review' : background ? 'background' : trigger === 'schedule' ? 'schedule' : trigger === 'cli' ? 'cli' : 'person');
   return controller
     .start(project, cases, {
       trigger,
@@ -2250,6 +2256,7 @@ function startRun(
       ...(onStarted ? { onStarted } : {}),
     })
     .finally(() => {
+      settled();
       if (review) reviewTestsRunning = false;
       if (!quitting && !background) writeSettings({ pendingRun: undefined });
     });
@@ -2456,8 +2463,6 @@ function startRunByPerson(mode: RunMode, caseId?: string | string[], trigger: Ru
   // 始められないときはここまでで同期に断る（app run がこの断りをそのまま返す）。確かめるのはその後
   const cases = casesFor(project, mode, caseId);
   const go = () => {
-    const runMode = mode === 'test' ? 'one' : mode === 'set' || mode === 'tag' ? 'all' : mode;
-    track('run_started', { mode: runMode, tests: toCountBucket(cases.length) });
     // ログインの有無はここでは見ない。必要になった時点（保存が無い・切れている）で
     // 実行を対応待ちにしてログインを頼み、保存した状態で続ける。
     return startRun(project, mode, caseId, cases, [], trigger, false, false, onStarted);
@@ -2524,7 +2529,6 @@ function startScheduledRun(s: Schedule): Promise<void> {
   }
   const cases = casesFor(project, mode, ids);
   if (cases.length === 0) throw new Error(t('実行できるテストがありません'));
-  track('run_started', { mode: 'all', tests: toCountBucket(cases.length) });
   const what =
     target.by === 'tags'
       ? t('タグ {tags}: {n} 件', { tags: (s.tags ?? []).join(' '), n: target.run.length }) + (target.held.length ? t('・保留 {n} 件', { n: target.held.length }) : '')
@@ -2727,7 +2731,7 @@ function resumeInterruptedRun(): void {
   }
   if (cases.length === 0) return;
   win?.webContents.send('run:event', { type: 'log', message: t('echo が止まったので、途中だった実行の続き（{n} 件）を流します', { n: cases.length }) });
-  startRun(project, pending.mode, pending.caseId, cases, pending.done, pending.trigger).catch((e: unknown) => {
+  startRun(project, pending.mode, pending.caseId, cases, pending.done, pending.trigger, false, false, undefined, true).catch((e: unknown) => {
     win?.webContents.send('run:event', { type: 'log', message: t('止まる前の実行の続きを始められませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }) });
   });
 }
@@ -3044,11 +3048,10 @@ function requireConfirmedOrigin(url: string | null | undefined): void {
 let nextRunMode: 'all' | 'one' = 'all';
 
 /**
- * いまの実行の進み具合。テレメトリ（件数と所要時間の段階だけ）と、Dock・通知の両方が見る。
+ * いまの実行の進み具合。Dock・通知が見る。
  * titles は run:start で受けたテスト名（通知の本文に使う）。
  */
 let runStat: {
-  startedAt: number;
   mode: 'all' | 'one';
   tests: number;
   done: number;
@@ -3692,6 +3695,7 @@ const taskAgents = new TaskAgents((onUsage) => {
 });
 
 const controller = new RunController((event: ControllerEvent) => {
+  runUsage.note(event);
   // 裏の実行（#1196）: 人が見ている画面・AI の欄・OS の通知には出さない。結果はそのテスト先の実行履歴に残る
   if (runBook.note(event)) return;
   noteRunForAi(event);
@@ -3699,7 +3703,6 @@ const controller = new RunController((event: ControllerEvent) => {
     case 'queue:start':
       if (scheduledRun && scheduledRun.runId === undefined) scheduledRun.runId = event.runId;
       runStat = {
-        startedAt: Date.now(),
         mode: nextRunMode,
         tests: event.caseIds.length,
         done: 0,
@@ -3787,12 +3790,6 @@ const controller = new RunController((event: ControllerEvent) => {
         scheduledRun = null;
       }
       if (runStat) {
-        track('run_finished', {
-          result: event.cancelled ? 'cancelled' : event.failed > 0 ? 'failed' : 'passed',
-          tests: toCountBucket(runStat.tests),
-          failed: toCountBucket(event.failed),
-          duration: toDurationBucket(Date.now() - runStat.startedAt),
-        });
         // 終了の通知は「ぜんぶ実行」だけ。1 件の実行は目の前で見ているのが普通で、中止は本人の操作
         if (runStat.mode === 'all' && !event.cancelled) {
           presence.notifyFinished({
@@ -4015,6 +4012,7 @@ const jobs = new JobRunner({
   concurrency: 3,
   canStart: () => !browserHost.waitingLogin,
   design: (job, ctx) => (job.kind === 'fix' ? fixJob(job, ctx) : chats.designJob(job, ctx)),
+  lifecycle: (job, phase) => trackJob(track, job, phase),
   emit: (list) => {
     win?.webContents.send('job:update', list);
     aiWorkChanged();
@@ -5031,7 +5029,7 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
       mobileAsks.delete(String(req.remove));
     }
     if (req.connection) chats.setConnection(String(req.connection.id), String(req.connection.connectionId), typeof req.connection.model === 'string' ? req.connection.model : undefined);
-    if (req.start) started = await withOutcome('ai_generate', () => chats.startBuild(String(req.start)));
+    if (req.start) started = await chats.startBuild(String(req.start));
     return { ok: true, op: 'chats', chats: chats.list(), ...(started !== undefined ? { started } : {}) };
   }
   if (req.op === 'jobs') {
@@ -5565,17 +5563,6 @@ async function trackChatMessage<T>(attachments: unknown, fn: () => Promise<T>): 
     return await fn();
   } finally {
     track('chat_message_sent', { duration: toDurationBucket(Date.now() - started), attachments: Array.isArray(attachments) && attachments.length > 0 });
-  }
-}
-
-async function withOutcome<T>(name: 'ai_generate' | 'ai_fix', fn: () => Promise<T>): Promise<T> {
-  try {
-    const r = await fn();
-    track(name, { outcome: 'ok' });
-    return r;
-  } catch (e) {
-    track(name, { outcome: 'error' });
-    throw e;
   }
 }
 
@@ -6596,9 +6583,10 @@ function registerIpc(): void {
     await browserHost.open(browserArgs(p, input ?? {}));
     return done(browserHost.state(), true);
   };
-  ipcMain.handle('browser:open', async (_e, input: { account?: string; device?: string; url?: string } = {}, pane?: PaneId) => {
-    track('browser_opened', {});
-    return (await openBrowserFor(input, pane)).state;
+  ipcMain.handle('browser:open', async (_e, input: { account?: string; device?: string; url?: string } = {}, by: 'person' | 'auto' = 'auto', pane?: PaneId) => {
+    const { state } = await openBrowserFor(input, pane);
+    track('browser_opened', { by: by === 'person' ? 'person' : 'auto' });
+    return state;
   });
   // テスト先を選んで新しいタブ（まとまりの下の ＋ タブ・⋯）: 新しいタブを 1 枚だけ開く。そのテスト先のブラウザが開いていればそこへ足し、無ければ既定のタブが 1 枚開く
   // ブラウザを選んでいれば（#1540）、そのブラウザにだけ 1 枚開く（既定のアカウントのタブは足さない）
@@ -6606,12 +6594,14 @@ function registerIpc(): void {
     const p = currentProject();
     if (p && choice && isDevice(choice.device) && !isAppTarget(p.readConfig().target)) {
       await openBrowserFor({}, undefined, true);
+      track('browser_opened', { by: 'person' });
       if (currentProject()?.root !== p.root) return browserHost.state();
       if (choice.isNew) await panes.a.openFresh(freshArgs(p, { device: choice.device }));
       else await openTabIn(p, panes.a, choice);
       return browserHost.state();
     }
     const r = await openBrowserFor({});
+    track('browser_opened', { by: 'person' });
     if (p && !r.opened && currentProject()?.root === p.root && !isAppTarget(p.readConfig().target)) await panes.a.openTab(browserArgs(p, {}));
     return browserHost.state();
   });
@@ -8270,7 +8260,7 @@ function registerIpc(): void {
     (_e, input: { id: string; messageId: string; side: 'tests' | 'skipped'; index: number; selected: boolean }) =>
       chats.setPlanItem(String(input.id), String(input.messageId), input.side === 'skipped' ? 'skipped' : 'tests', Number(input.index), Boolean(input.selected)),
   );
-  ipcMain.handle('chat:start', (_e, id: string) => withOutcome('ai_generate', () => chats.startBuild(String(id))));
+  ipcMain.handle('chat:start', (_e, id: string) => chats.startBuild(String(id)));
   ipcMain.handle('chat:stop', (_e, id: string) => chats.stopBuild(String(id)));
   // 左の欄「AI」の「止める」: 会話の返事も CLI の操作も止める
   ipcMain.handle('browser:aiStop', () => pageDrive.stop());
@@ -8413,84 +8403,40 @@ function registerIpc(): void {
   // 失敗したテストを直す。「直す仕事」として仕事の一覧に入り、作る仕事と同じループで画面を見ながら直す
   //（相談が出たら会話で返事する）。通し再生で通った案だけが返り、ノードを書き換えるかは利用者が決める。
   // note は利用者からの見立て（「結果が出る前に押している。待ちを入れて」など）。
-  ipcMain.handle('ai:fix', (_e, input: { runId: string; caseId: string; note?: string }) =>
-    withOutcome('ai_fix', async () => {
-      const project = currentProject();
-      if (!project) throw new Error(t('テスト先を開いていません'));
-      if (!currentAi()) throw new Error(NO_AI_CONNECTION);
-      requireBaseUrl(project.readConfig());
-      const records = project.readStepRecords(input.runId, input.caseId);
-      let isTest = Boolean(findHand(loadModel(project).model, input.caseId));
-      if (!isTest) {
-        try {
-          readTestGraph(project, input.caseId);
-          isTest = true;
-        } catch {
-          /* 古い形の操作（cases/）の実行 */
-        }
+  ipcMain.handle('ai:fix', async (_e, input: { runId: string; caseId: string; note?: string }) => {
+    const project = currentProject();
+    if (!project) throw new Error(t('テスト先を開いていません'));
+    if (!currentAi()) throw new Error(NO_AI_CONNECTION);
+    requireBaseUrl(project.readConfig());
+    const records = project.readStepRecords(input.runId, input.caseId);
+    let isTest = Boolean(findHand(loadModel(project).model, input.caseId));
+    if (!isTest) {
+      try {
+        readTestGraph(project, input.caseId);
+        isTest = true;
+      } catch {
+        /* 古い形の操作（cases/）の実行 */
       }
-      if (isTest) {
-        // テストの実行: 止まった手が属する遷移図の手を直す。案は手に書く（利用者が採るかを決める）
-        const job = newJob({ chatId: 'fix', chatTitle: '', item: { no: '', title: '', request: '' }, accountId: DEFAULT_ACCOUNT });
-        const seed = fixSeedForTest(project, input.caseId, records, job.token);
-        job.chatTitle = t('「{title}」を直す', { title: seed.handTitle });
-        job.item = { no: '', title: seed.handTitle, request: t('テスト「{test}」の操作「{action}」の {n} 手目の失敗を直す', { test: input.caseId, action: seed.handTitle, n: seed.failedIndex + 1 }) };
-        job.accountId = seed.accountId;
-        job.exclusive = seed.exclusive;
-        job.kind = 'fix';
-        job.fix = {
-          runId: input.runId,
-          caseId: input.caseId,
-          handId: seed.handId,
-          nodeTitle: seed.handTitle,
-          prefix: seed.prefix,
-          oldSteps: seed.oldSteps,
-          oldFinally: seed.oldFinally,
-          failedIndex: seed.failedIndex,
-          error: seed.error,
-          records: records.map((r) => ({ describe: r.describe, status: r.status, tStartMs: r.tStartMs, tEndMs: r.tEndMs })),
-          note: input.note?.trim() || undefined,
-        };
-        jobs.enqueue([job]);
-        const done = await jobs.wait(job.id);
-        if (done.status === 'stopped') throw new Error(t('直す仕事を止めました'));
-        if (!done.proposal) throw new Error(done.note ?? t('直した案を作れませんでした'));
-        return {
-          handId: seed.handId,
-          nodeTitle: seed.handTitle,
-          oldSteps: seed.oldSteps,
-          steps: detemplate(done.proposal.steps, seed.values),
-          finallySteps: detemplate(done.proposal.finallySteps, seed.values),
-          reason: done.proposal.reason,
-        };
-      }
-      const failed = records.find((r) => r.status === 'failed');
-      if (!failed) throw new Error(t('失敗したステップが見つかりません'));
-      const flat = project.flattenTest(input.caseId);
-      const flatStep = flat.steps[failed.index];
-      if (!flatStep || flatStep.step.describe !== failed.describe) {
-        throw new Error(t('テスト定義が実行時から変わっているため、対応するステップを特定できません。再実行してから試してください'));
-      }
-      const firstOfNode = flat.steps.findIndex((s) => s.sourceNode === flatStep.sourceNode);
-      const node = project.readNode(flatStep.sourceNode);
-      const job = newJob({
-        chatId: 'fix',
-        chatTitle: t('「{title}」を直す', { title: node.title }),
-        item: { no: '', title: node.title, request: t('テスト「{test}」の {n} 手目の失敗を直す', { test: node.title, n: failed.index - firstOfNode + 1 }) },
-        from: node.from,
-        accountId: sessionForNode(project, input.caseId).accountId,
-        exclusive: node.exclusive === true,
-      });
+    }
+    if (isTest) {
+      // テストの実行: 止まった手が属する遷移図の手を直す。案は手に書く（利用者が採るかを決める）
+      const job = newJob({ chatId: 'fix', chatTitle: '', item: { no: '', title: '', request: '' }, accountId: DEFAULT_ACCOUNT });
+      const seed = fixSeedForTest(project, input.caseId, records, job.token);
+      job.chatTitle = t('「{title}」を直す', { title: seed.handTitle });
+      job.item = { no: '', title: seed.handTitle, request: t('テスト「{test}」の操作「{action}」の {n} 手目の失敗を直す', { test: input.caseId, action: seed.handTitle, n: seed.failedIndex + 1 }) };
+      job.accountId = seed.accountId;
+      job.exclusive = seed.exclusive;
       job.kind = 'fix';
       job.fix = {
         runId: input.runId,
         caseId: input.caseId,
-        nodeId: node.id,
-        nodeTitle: node.title,
-        oldSteps: node.steps,
-        oldFinally: node.finally ?? [],
-        failedIndex: failed.index - firstOfNode,
-        error: failed.error ?? t('(エラーメッセージなし)'),
+        handId: seed.handId,
+        nodeTitle: seed.handTitle,
+        prefix: seed.prefix,
+        oldSteps: seed.oldSteps,
+        oldFinally: seed.oldFinally,
+        failedIndex: seed.failedIndex,
+        error: seed.error,
         records: records.map((r) => ({ describe: r.describe, status: r.status, tStartMs: r.tStartMs, tEndMs: r.tEndMs })),
         note: input.note?.trim() || undefined,
       };
@@ -8499,16 +8445,57 @@ function registerIpc(): void {
       if (done.status === 'stopped') throw new Error(t('直す仕事を止めました'));
       if (!done.proposal) throw new Error(done.note ?? t('直した案を作れませんでした'));
       return {
-        nodeId: node.id,
-        nodeTitle: node.title,
-        oldSteps: node.steps,
-        steps: done.proposal.steps,
-        finallySteps: done.proposal.finallySteps,
+        handId: seed.handId,
+        nodeTitle: seed.handTitle,
+        oldSteps: seed.oldSteps,
+        steps: detemplate(done.proposal.steps, seed.values),
+        finallySteps: detemplate(done.proposal.finallySteps, seed.values),
         reason: done.proposal.reason,
       };
-    }),
-  );
-
+    }
+    const failed = records.find((r) => r.status === 'failed');
+    if (!failed) throw new Error(t('失敗したステップが見つかりません'));
+    const flat = project.flattenTest(input.caseId);
+    const flatStep = flat.steps[failed.index];
+    if (!flatStep || flatStep.step.describe !== failed.describe) {
+      throw new Error(t('テスト定義が実行時から変わっているため、対応するステップを特定できません。再実行してから試してください'));
+    }
+    const firstOfNode = flat.steps.findIndex((s) => s.sourceNode === flatStep.sourceNode);
+    const node = project.readNode(flatStep.sourceNode);
+    const job = newJob({
+      chatId: 'fix',
+      chatTitle: t('「{title}」を直す', { title: node.title }),
+      item: { no: '', title: node.title, request: t('テスト「{test}」の {n} 手目の失敗を直す', { test: node.title, n: failed.index - firstOfNode + 1 }) },
+      from: node.from,
+      accountId: sessionForNode(project, input.caseId).accountId,
+      exclusive: node.exclusive === true,
+    });
+    job.kind = 'fix';
+    job.fix = {
+      runId: input.runId,
+      caseId: input.caseId,
+      nodeId: node.id,
+      nodeTitle: node.title,
+      oldSteps: node.steps,
+      oldFinally: node.finally ?? [],
+      failedIndex: failed.index - firstOfNode,
+      error: failed.error ?? t('(エラーメッセージなし)'),
+      records: records.map((r) => ({ describe: r.describe, status: r.status, tStartMs: r.tStartMs, tEndMs: r.tEndMs })),
+      note: input.note?.trim() || undefined,
+    };
+    jobs.enqueue([job]);
+    const done = await jobs.wait(job.id);
+    if (done.status === 'stopped') throw new Error(t('直す仕事を止めました'));
+    if (!done.proposal) throw new Error(done.note ?? t('直した案を作れませんでした'));
+    return {
+      nodeId: node.id,
+      nodeTitle: node.title,
+      oldSteps: node.steps,
+      steps: done.proposal.steps,
+      finallySteps: done.proposal.finallySteps,
+      reason: done.proposal.reason,
+    };
+  });
 
   // Trace Viewer は Playwright 同梱のHTMLアプリ。まずは別ウィンドウで開くだけにする。
   ipcMain.handle('trace:open', (_e, runId: string, caseId: string) =>
@@ -9433,6 +9420,7 @@ void app.whenReady().then(() => {
     write: (telemetry) => writeSettings({ telemetry }),
   });
   track('app_opened', {});
+  watchUsedDay();
   // 前に送れなかったクラッシュの要約（「クラッシュの要約を送る」が on のときだけ）
   void sendCrashReports();
   // 開発起動ではブラウザ本体が無いことがある（ソースを取ってきただけの PC）。待たずに裏で揃える

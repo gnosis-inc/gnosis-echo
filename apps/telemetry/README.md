@@ -86,7 +86,7 @@ node apps/telemetry/scripts/local-intake.mjs /tmp/echo-telemetry/rows.jsonl 1855
 ECHO_TELEMETRY_URL=http://127.0.0.1:18555/ /Applications/gnosis-echo.app/Contents/MacOS/gnosis-echo --user-data-dir=/tmp/echo-telemetry/userData
 ```
 
-- 初回の画面で協力を選ぶと、60 秒後（か終了のとき）に `rows.jsonl` へ `telemetry_consent_changed` が付く。起動の記録（`app_opened`）は同意を聞く前に作られて捨てられるので、この起動では届かない。同じ `--user-data-dir` でもう一度起こすと、60 秒後に `app_opened`（ブラウザを開いていれば `browser_opened` も）が届く。本文は `rows.jsonl.requests.log` に残るので、URL・パス・名前が混ざっていないことも見える
+- 初回の画面で協力を選ぶと、60 秒後（か終了のとき）に `rows.jsonl` へ `telemetry_consent_changed` と、その日に使った印の `app_used` が付く。起動の記録（`app_opened`）は同意を聞く前に作られて捨てられるので、この起動では届かない。同じ `--user-data-dir` でもう一度起こすと、60 秒後に `app_opened`（ブラウザが開けば `browser_opened` も）が届く。本文は `rows.jsonl.requests.log` に残るので、URL・パス・名前が混ざっていないことも見える
 - 送らないを選ぶと、60 秒以上待っても終了しても、起こし直しても `rows.jsonl.requests.log` に 1 行も付かない
 - 同梱の CLI は入れてあるアプリの `settings.json` の同意を読む: `ECHO_TELEMETRY_URL=http://127.0.0.1:18555/ /Applications/gnosis-echo.app/Contents/Resources/runner/cli.cjs help` で `cli_command` が 1 件
 
@@ -108,14 +108,31 @@ bq --project_id=gnosis-echo-prod --location=asia-northeast1 query --use_legacy_s
 | 見たいもの | 照会 |
 | --- | --- |
 | 1 台から届いたか | `bigquery/arrived.sql` |
-| 起動（日ごとの台数） | `bigquery/daily-users.sql` |
+| 使った日（日ごとの台数）と起動 | `bigquery/daily-users.sql` |
+| テストの実行（始め方ごとの、始まった回数と終わり方） | `bigquery/runs.sql` |
+| AI がテストを作れたか・直せたか | `bigquery/ai-jobs.sql` |
 | 使った機能（週ごと・イベントごとの台数と回数） | `bigquery/features.sql` |
-| 続けて使っているか（初めて起動した週ごとの、n 週後の戻り） | `bigquery/retention.sql` |
+| 続けて使っているか（初めて使った週ごとの、n 週後の戻り） | `bigquery/retention.sql` |
 
 ```bash
 bq --project_id=gnosis-echo-prod --location=asia-northeast1 query --use_legacy_sql=false < apps/telemetry/bigquery/daily-users.sql
 ```
 
+### 付け方が変わった版（前後の数字をそのまま比べない）
+
+**0.2.10** で付け方を変えました（同意の版 3、#1743）。開発版にも `0.2.10-dev.` で始まる前の付け方のものがあります（少なくとも `0.2.10-dev.20270101` まで）。
+版の番号ではなく、下の「見分け方」で分けてください。前の版のアプリの記録も、受け口は受け取り続けます。
+
+| 見たいもの | 前の版 | 0.2.10 から | 見分け方 |
+| --- | --- | --- | --- |
+| 使った日 | 無し（`app_opened` は起動したときだけ） | `app_used`。窓を前に出し、5 分以内に PC を触っている日に付く。起動し直すと同じ日に重なるので、台数で数える | 名前 |
+| 実行の始まり | 断られた実行でも付き、裏の実行・再開・変更の確認では付かない | 実際に始まった回だけ、どの始め方でも 1 件 | `by` がある |
+| 実行の終わり | 裏の実行では付かない | 始まった回に 1 件。途中でアプリが終わった回だけ無い（続きを流すと `by: resume` の新しい回になる） | `by` がある |
+| AI がテストを作る | `ai_generate`。`ok` は「作り始めた」 | `ai_job_started` と `ai_job_finished`（`kind: build`）。テスト 1 件ごと | 名前 |
+| AI がテストを直す | `ai_fix`。`error` に止めた分と、始められなかった分も入る | `ai_job_started` と `ai_job_finished`（`kind: fix`） | 名前 |
+| ブラウザを開いた | 画面が自動で開いた分も同じに数える | `by: person`（人が開いた）と `by: auto` | `by` がある |
+
+日と週の区切りは、アプリの `usageDay`（core）と照会のどちらも日本時間です。
 
 `/crash` の GitHub 呼び出しは検索・Issue 作成・コメントを合わせて、全 IP 合計で 1 分 10 回・1 時間 100 回までです。
 失敗した呼び出しも数え、上限に達した報告には 429 を返して再送を待ちます。
@@ -135,7 +152,7 @@ Issue 作成 10 回/時・コメント 30 回/時・同一 IP 20 回/時の上�
    入口・intakeのハッシュ固定は意図したゲート。変更時は本番反映の範囲を見直してから更新する。
    完全版を公開するときはこの手順を通常の `bundle` とそのバンドル検査へ切り替える。
 3. `npm test -w @gnosis-echo/telemetry`。`bundle.test.mjs` は生成済みバンドルの
-   HTTP 入口を通し、BigQuery の insertAll へ渡る6種類の行・値を確認する。
+   HTTP 入口を通し、BigQuery の insertAll へ渡る全種類の行・値を確認する。
    外向き通信は全てモックし、未知の宛先は失敗する。新イベントの追加時はこの検体にも足す。
 4. 検査した限定版は `dist/usage-only.js`、通常の `bundle` は `dist/index.js` に分ける。
    テストは一時フォルダへ出力し、公開物を上書きしない。限定版のDockerビルドには必ず

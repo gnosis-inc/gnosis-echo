@@ -68,6 +68,8 @@ export type JobRunnerDeps = {
   canStart: () => boolean;
   /** 同時に設計中にできる件数 */
   concurrency: number;
+  /** 仕事を頼んだ（started）・終わった（ended。どの終わり方でも、消したときも 1 回）。利用状況の回数に使う */
+  lifecycle?: (job: Job, phase: 'started' | 'ended') => void;
   /** renderer へ仕事の一覧を送る */
   emit: (jobs: JobView[]) => void;
   /** 利用者にログインを頼み、終わるまで待つ（無ければ仕事からは頼めない）。root = 仕事を払い出したテスト先 */
@@ -198,6 +200,7 @@ export class JobRunner {
         for (const c of job.consultations) if (!c.answered) c.answered = { choice: STOPPED_CHOICE, at: job.finishedAt };
         saveJob(dir, job);
         this.jobs.set(job.id, job);
+        this.deps.lifecycle?.(job, 'ended');
         continue;
       }
       if (isActive(job.status) && job.stopRequested) {
@@ -208,6 +211,7 @@ export class JobRunner {
         for (const c of job.consultations) if (!c.answered) c.answered = { choice: STOPPED_CHOICE, at: job.finishedAt };
         saveJob(dir, job);
         this.jobs.set(job.id, job);
+        this.deps.lifecycle?.(job, 'ended');
         continue;
       }
       if (job.status === 'designing') {
@@ -230,6 +234,7 @@ export class JobRunner {
         }
         job.stage = '';
         saveJob(dir, job);
+        if (!isActive(job.status)) this.deps.lifecycle?.(job, 'ended');
       } else if (job.status === 'consulting') {
         // 答えを受け取る口を作り直す（前のプロセスの Promise は無い）。答えが来たら queued に戻して席を待つ
         const note = t('アプリを閉じている間も、相談は答えを待っています');
@@ -269,6 +274,7 @@ export class JobRunner {
       saveJob(dir, job);
       this.jobs.set(job.id, job);
       this.homes.set(job.id, home);
+      this.deps.lifecycle?.(job, 'started');
     }
     this.emitAll();
     this.pump();
@@ -345,7 +351,10 @@ export class JobRunner {
         job.finishedAt = new Date().toISOString();
         this.runtimes.delete(job.id);
         // この仕事が消された後（close）なら書かない
-        if (this.jobs.has(job.id)) this.persist(job);
+        if (this.jobs.has(job.id)) {
+          this.persist(job);
+          this.deps.lifecycle?.(job, 'ended');
+        }
         this.settle(job);
         this.pump();
       });
@@ -455,6 +464,7 @@ export class JobRunner {
       if (a.note) job.log.push(t('利用者の指摘: {note}', { note: a.note }));
     }
     this.persist(job);
+    if (!isActive(job.status)) this.deps.lifecycle?.(job, 'ended');
   }
 
   /** 仕事を止める。順番待ちならすぐ、設計中なら段の区切りで、相談中なら相談を閉じて止める。 */
@@ -519,6 +529,7 @@ export class JobRunner {
     job.finishedAt = undefined;
     job.log.push(t('やり直します'));
     this.persist(job);
+    this.deps.lifecycle?.(job, 'started');
     this.emitAll();
     this.pump();
   }
@@ -531,6 +542,7 @@ export class JobRunner {
     const touched = new Set<string>(dir ? [dir] : []);
     for (const j of jobs) {
       const home = this.homes.get(j.id)?.dir ?? dir;
+      if (isActive(j.status)) this.deps.lifecycle?.(j, 'ended');
       this.jobs.delete(j.id);
       this.runtimes.delete(j.id);
       this.homes.delete(j.id);
@@ -552,6 +564,7 @@ export class JobRunner {
     job.finishedAt = new Date().toISOString();
     this.runtimes.delete(job.id);
     this.persist(job);
+    this.deps.lifecycle?.(job, 'ended');
     this.settle(job);
   }
 

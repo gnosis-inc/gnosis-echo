@@ -42,9 +42,10 @@ export type ConsentState =
 /**
  * 同意の版。送る内容や送信先を変えたら上げる（協力していた人にもう一度聞く）。
  * 版 1 は送信を始めた版。それより前の「協力する」は何も送らない間の答えなので引き継がない。
- * 版 2 でブラウザ・会話・CLI の回数を足した
+ * 版 2 でブラウザ・会話・CLI の回数を足した。
+ * 版 3 で使った日・実行の始め方・AI の仕事の始まりと終わり方・ブラウザを人が開いたかを足した（#1743）
  */
-export const TELEMETRY_CONSENT_VERSION = 2;
+export const TELEMETRY_CONSENT_VERSION = 3;
 
 /** 利用状況の受け口（apps/telemetry） */
 export const TELEMETRY_URL = 'https://telemetry-843997489977.asia-northeast1.run.app';
@@ -125,7 +126,15 @@ export function toDurationBucket(ms: number): DurationBucket {
   return '30m+';
 }
 
+/** 使った日の区切り。端末の時差は送らないので、アプリも集計（bigquery/*.sql）も日本時間の日付にそろえる */
+export function usageDay(at: Date): string {
+  return new Date(at.getTime() + 9 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
 const outcome = z.enum(['ok', 'error', 'cancelled']);
+
+/** 実行の始め方。person = 画面、resume = アプリが止まって途中だった実行の続き、review = 変更の確認、background = 開いていないテスト先を裏で */
+const runBy = z.enum(['person', 'cli', 'schedule', 'resume', 'review', 'background']);
 
 export const cliCommand = z.enum([
   'help', 'schema', 'agent-context', 'browser', 'app', 'accept-terms', 'init', 'secret', 'connect', 'list', 'test', 'model',
@@ -141,13 +150,20 @@ export const cliSub = z.enum([
   'start', 'list', 'stop', 'takeover', 'rm', 'auto', 'track', 'hook',
 ]);
 
+/**
+ * by が optional なのは、前の版のアプリ（by を送らない）の分も受け口が捨てないため。今のアプリは必ず付ける。
+ * by の有無で、付け方が変わる前と後の記録を見分ける（#1743）
+ */
 export const eventSchemas = {
-  /** 起動。日次・週次の利用者数の推定に使う。 */
+  /** その日に使った（窓を前に出して操作している）。日ごとの台数はこれで数える。起動し直すと同じ日に重なる */
+  app_used: z.object({}).strict(),
+  /** 起動した回数。使った日の台数には使わない（開いたままの日・同意した最初の起動では付かない） */
   app_opened: z.object({}).strict(),
   /** プロジェクトを開いた「方法」だけ。名前・URL・パスは送らない。 */
   project_opened: z.object({ how: z.enum(['recent', 'dialog', 'repo', 'create', 'init', 'startup', 'import', 'try']) }).strict(),
+  /** 実行が実際に始まった。断られた実行では付けない。run_finished と 1 対 1（途中でアプリが終わった回だけ、終わりが無い） */
   run_started: z
-    .object({ mode: z.enum(['all', 'one']), tests: countBucket })
+    .object({ mode: z.enum(['all', 'one']), tests: countBucket, by: runBy.optional() })
     .strict(),
   run_finished: z
     .object({
@@ -155,13 +171,18 @@ export const eventSchemas = {
       tests: countBucket,
       failed: countBucket,
       duration: durationBucket,
+      by: runBy.optional(),
     })
     .strict(),
-  record_started: z.object({ from: z.enum(['root', 'branch']) }).strict(),
+  /** AI の仕事 1 件（build = 作るテスト 1 件、fix = 直す 1 件）を頼んだ */
+  ai_job_started: z.object({ kind: z.enum(['build', 'fix']) }).strict(),
+  /** その終わり方。held = 確かめ切れず下書きのまま保留、cancelled = 止めた */
+  ai_job_finished: z.object({ kind: z.enum(['build', 'fix']), outcome: z.enum(['ok', 'held', 'error', 'cancelled']) }).strict(),
+  /** 前の版のアプリからだけ届く（ai_generate の ok は「作り始めた」、ai_fix の error は止めた分も含む）。新しく使わない */
   ai_generate: z.object({ outcome }).strict(),
   ai_fix: z.object({ outcome }).strict(),
-  /** ブラウザの利用。回数だけで、URL・ページの中身・タブの題名は送らない。 */
-  browser_opened: z.object({}).strict(),
+  /** ブラウザの利用。回数だけで、URL・ページの中身・タブの題名は送らない。auto = テスト先を開いたときなどに画面が自動で開いた */
+  browser_opened: z.object({ by: z.enum(['person', 'auto']).optional() }).strict(),
   browser_tab_opened: z.object({ how: z.enum(['new', 'session', 'bookmark']) }).strict(),
   /** アドレス欄からの移動（ページ内のリンクやリダイレクトは数えない）。 */
   browser_navigated: z.object({}).strict(),

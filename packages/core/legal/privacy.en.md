@@ -1,12 +1,12 @@
 ---
 title: gnosis-echo Privacy Policy
-version: 2026-11-04
+version: 2026-12-30
 ---
 
 # gnosis-echo Privacy Policy
 
 Established: October 27, 2026\
-Last updated: November 10, 2026
+Last updated: December 30, 2026
 
 This is an English translation provided for convenience. If it differs from the Japanese version, the Japanese version prevails.
 
@@ -45,7 +45,7 @@ Update delivery hosts and website delivery and analytics providers obtain inform
 | Information | How it is obtained and where it goes | Purpose |
 | --- | --- | --- |
 | Traffic information from checking for and downloading updates (IP address, requested files and URLs, request headers, etc.) | Obtained, as the destination of the traffic, by the update host configured in the distributed build or by the Git repository (GitHub, etc.) the build came from. The requested file varies by OS and so on. Automatic checks can be turned off in settings. Traffic still occurs when you check or update manually | Providing updates |
-| Anonymous usage data (features used, rough ranges of counts and durations, success or failure, version, OS and CPU type, a randomly generated anonymous identifier) | Sent to and stored in Google Cloud (Cloud Run, BigQuery) managed by us, only if you consent. You can withdraw consent at any time in "Settings → Privacy". It does not include the URLs or screens under test, account information, or test contents. IP addresses are not recorded. Data is deleted within 13 months of receipt. Data sent before withdrawal cannot be deleted individually because it cannot be linked to you, and it is deleted within this period | Improving the Service |
+| Anonymous usage data (days used, features used and how they were started, rough ranges of counts and durations, success or failure (including whether it was stopped), version, OS and CPU type, a randomly generated anonymous identifier) | Sent to and stored in Google Cloud (Cloud Run, BigQuery) managed by us, only if you consent. You can withdraw consent at any time in "Settings → Privacy". It does not include the URLs or screens under test, account information, or test contents. IP addresses are not recorded. Data is deleted within 13 months of receipt. Data sent before withdrawal cannot be deleted individually because it cannot be linked to you, and it is deleted within this period | Improving the Service |
 | Crash summaries (type of abnormal termination, error name, where in this software it happened (file and line), version, OS and CPU type) | Only if you choose "Send crash summaries" (off by default, chosen separately from usage data), crashes that happen after you choose it are sent to Google Cloud (Cloud Run) managed by us, and we publish them as Issues in the gnosis-echo repository on GitHub. They do not include error text, the URLs or screens under test, the fact that a tab under test crashed, account information, test contents, or the anonymous identifier. Published Issues can be read by anyone and are not deleted automatically. You can turn this off at any time in "Settings → Privacy". IP addresses are not recorded | Fixing defects in this software |
 | Website analytics (pages viewed, referrer, device and browser type, identifiers such as cookies, download button actions, etc.) | On pages where Google Analytics is enabled, sent from your browser to Google. We use the analytics results. Your IP address is also sent to Google as part of the traffic | Improving the website |
 | Records of downloads from the website (type of file downloaded, OS, version, and the identifier from your browser's Google Analytics cookie if it has one) | When you download this software from the website, our server (Cloudflare) sends it to Google Analytics. If there is no cookie, a random identifier created on the spot is used. Your IP address and browser type are not sent. Downloads by automatic updates are not sent | Understanding download numbers and improving the website |

@@ -12,7 +12,7 @@ import path from 'node:path';
 /** 利用規約の版。上げると全員にもう一度同意を求める。 */
 export const TERMS_VERSION = '2026-10-27.1';
 /** プライバシーポリシーの版。上げても同意は取り直さず、お知らせだけ出す。 */
-export const PRIVACY_VERSION = '2026-11-04';
+export const PRIVACY_VERSION = '2026-12-30';
 export const TERMS_URL = 'https://gnosis-echo.com/terms/';
 export const PRIVACY_URL = 'https://gnosis-echo.com/privacy/';
 /** 運営会社（合同会社gnosis）のサイト */

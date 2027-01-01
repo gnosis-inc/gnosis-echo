@@ -724,8 +724,9 @@ const api = {
   // アプリの中のブラウザ（echo-browser）。対象のページを echo の窓に埋めて人が操作する。
   // 枠の位置は renderer が測って送る（native の view なので DOM の上に重ねられない）
   // pane は 'a'（左・既定）か 'b'（「並べる」で開く右のペイン）
-  browserOpen: (input: { account?: string; device?: string; url?: string }, pane?: PaneId): Promise<BrowserState> =>
-    ipcRenderer.invoke('browser:open', input, pane),
+  // by = 人が開いたか（person）、画面が自動で開いたか（auto）。利用状況で分けて数える
+  browserOpen: (input: { account?: string; device?: string; url?: string }, by: 'person' | 'auto', pane?: PaneId): Promise<BrowserState> =>
+    ipcRenderer.invoke('browser:open', input, by, pane),
   browserClose: (pane?: PaneId) => ipcRenderer.invoke('browser:close', pane),
   browserBounds: (rect: { x: number; y: number; width: number; height: number }, pane?: PaneId) => ipcRenderer.send('browser:bounds', rect, pane),
   browserVisible: (visible: boolean, pane?: PaneId) => ipcRenderer.send('browser:visible', visible, pane),

@@ -887,6 +887,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const followRunRef = useRef(false);
   /** 追っている実行のタブを一度でも中央に出したか。出した後で人がほかのタブへ移ったら、もう追わない */
   const sawRunTabRef = useRef(false);
+  /** 人が「ブラウザ」を押し、まだ開いていないので、これから開く（利用状況で自動の分と分ける） */
+  const askedBrowser = useRef(false);
   /** 追っている実行の ID（その実行のタブの aiGroup は run:<id>:<ケース>。前の実行の残ったタブと見分ける） */
   const followRunIdRef = useRef('');
   const followTabRef = useRef<(tabId: string) => void>(() => undefined);
@@ -2241,7 +2243,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         setAwaitingLogin((v) => (v ? { ...v, closing: 'skip' } : v));
         void window.echo.cancelLogin();
       }}
-      onShowBrowser={showingBrowser && !aiShown ? undefined : () => (setAiShown(null), switchMode('browser'))}
+      onShowBrowser={showingBrowser && !aiShown ? undefined : () => (setAiShown(null), showBrowserByPerson())}
     />
   );
   /** 小窓の見出し（状態の色と言葉）。 */
@@ -2901,7 +2903,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     try {
       setSelected(null);
       switchMode('browser');
-      await window.echo.browserOpen({ account: as });
+      await window.echo.browserOpen({ account: as }, 'person');
       const d = new Date();
       const pad = (n: number) => String(n).padStart(2, '0');
       await window.echo.browserMark(t('記録 {time}', { time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }));
@@ -3254,7 +3256,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     }
     switchMode('browser');
     window.echo
-      .browserOpen({ account: at.account, ...(at.device ? { device: at.device } : {}), url })
+      .browserOpen({ account: at.account, ...(at.device ? { device: at.device } : {}), url }, 'person')
       .then(setBState)
       .catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
   };
@@ -3281,6 +3283,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     setStageTests(false);
     setSelected(null);
     setMode(m);
+    askedBrowser.current = false;
+  };
+  // 人が「ブラウザ」を押した。まだ開いていなければ開き直しの effect が開くので、人が開いた分として数える
+  const showBrowserByPerson = () => {
+    switchMode('browser');
+    askedBrowser.current = Boolean(project?.baseUrl) && !bState?.open && !bState?.closed;
   };
   // 人が始めた実行のテストのタブを中央に出す（#1420）。最初のタブではブラウザの画面へ移り、
   // 次のケースからは、人がまだ実行のタブを見ているときだけ切り替える（ほかを見ていれば邪魔しない）
@@ -3390,6 +3398,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const browserOpenedFor = useRef<string | null>(null);
   // テスト先のメニューで選んだブラウザを開いている間（#1540）。終わったら browserPicked で下の開き直しをもう一度見る
   const pickingBrowser = useRef(false);
+  /** 下の開き直しが、人が「ブラウザ」を押したためか（見たら戻す） */
+  const openedBy = () => {
+    const by = askedBrowser.current ? 'person' : 'auto';
+    askedBrowser.current = false;
+    return by;
+  };
   const [browserPicked, setBrowserPicked] = useState(0);
   useEffect(() => {
     if (!projectLoaded) return;
@@ -3400,7 +3414,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       if ((!bState?.open && !bState?.closed) || browserOpenedFor.current !== '') {
         browserOpenedFor.current = '';
         window.echo
-          .browserOpen({})
+          .browserOpen({}, openedBy())
           .then(setBState)
           .catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
       }
@@ -3422,7 +3436,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     if ((!bState?.open && !bState?.closed) || browserOpenedFor.current !== project.path) {
       browserOpenedFor.current = project.path;
       window.echo
-        .browserOpen({})
+        .browserOpen({}, openedBy())
         .then(setBState)
         .catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
       window.echo
@@ -3828,7 +3842,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     return [
       appTarget
         ? { key: 'app', label: t('アプリ'), on: showingApp, act: () => switchMode('browser'), icon: <><rect x="1.5" y="2.5" width="11" height="9" rx="1.5" /><path d="M1.5 5 H12.5" /></> }
-        : { key: 'browser', label: t('ブラウザ'), on: showingBrowser && !aiShown, act: () => (setAiShown(null), switchMode('browser')), icon: <><circle cx="7" cy="7" r="5.5" /><path d="M1.5 7 H12.5 M7 1.5 C4.5 4.5 4.5 9.5 7 12.5 M7 1.5 C9.5 4.5 9.5 9.5 7 12.5" /></> },
+        : { key: 'browser', label: t('ブラウザ'), on: showingBrowser && !aiShown, act: () => (setAiShown(null), showBrowserByPerson()), icon: <><circle cx="7" cy="7" r="5.5" /><path d="M1.5 7 H12.5 M7 1.5 C4.5 4.5 4.5 9.5 7 12.5 M7 1.5 C9.5 4.5 9.5 9.5 7 12.5" /></> },
       ...(appTarget || !project
         ? []
         : [{ key: 'change', label: t('変更'), on: showingChange, act: () => { if (showingChange) setChangeShown(null); switchMode('change'); }, count: pending, icon: <><circle cx="4" cy="3.5" r="1.5" /><circle cx="4" cy="10.5" r="1.5" /><circle cx="10" cy="7" r="1.5" /><path d="M4 5 V9 M5.4 4.2 C8 4.5 9 5.5 9 6" /></> }]),
@@ -4031,8 +4045,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
       // 人が最後のタブを閉じた後は、ブラウザの画面にいても開き直せる（#1320）
       disabled: mode === 'browser' && !bState?.closed,
       run: () => {
-        switchMode('browser');
-        if (bState?.closed) void window.echo.browserOpen({}).then(setBState).catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
+        showBrowserByPerson();
+        if (bState?.closed) void window.echo.browserOpen({}, 'person').then(setBState).catch((e) => setUiError(stripIpcError(e instanceof Error ? e.message : String(e))));
       },
     }),
     op({
@@ -4265,7 +4279,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
         login={loginWait?.chat ? { label: loginWait.label, reason: loginWait.reason, ready: true, shown: showingBrowser, rejected: false } : null}
         onLoginDone={() => void window.echo.saveLogin()}
         onLoginCancel={() => void window.echo.cancelLogin()}
-        onShowBrowser={() => switchMode('browser')}
+        onShowBrowser={showBrowserByPerson}
         onNew={chatNew}
         previous={chatList.find((c) => c.id === leftNews) ?? chatList.find((c) => c.id === leftChats.current[leftChats.current.length - 1]) ?? chatList[0] ?? null}
         previousReplied={leftNews !== null && chatList.some((c) => c.id === leftNews)}
