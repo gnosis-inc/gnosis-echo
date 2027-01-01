@@ -102,6 +102,13 @@ function fakeHost(deps: BrowserHostDeps, log: string[]): BrowserHost {
       deps.emitState(state());
       return id;
     },
+    siblingTab(beside: string, url: string) {
+      const from = tabs.find((x) => x.id === beside);
+      if (!from) return null;
+      const id = `t${++seq}`;
+      tabs.push({ id, active: false, url, ...(from.ai ? { ai: from.ai } : {}) });
+      return id;
+    },
     ungroup(group: string) {
       for (const t of tabs) if (t.group === group) delete t.group;
       deps.emitState(state());
@@ -1410,6 +1417,22 @@ test('自動の確認のタブ: 終わったら閉じて増えない。人が前
   assert.equal(pane.endAutoReview(seen), false, '人が見たタブは残す');
   assert.deepEqual(pane.releaseIdleTabs(DEFAULT_TAB_IDLE_HOURS, later), [seen]);
   assert.deepEqual(pane.state().tabs.map((t) => t.id), [human, byHand]);
+});
+
+test('確認の AI が足したタブ: 同じブラウザに裏で開き、終わったらそのタブだけ閉じる。人が前に出したものは残す（#1797）', async () => {
+  const { pane, args } = setup();
+  await pane.open(args('admin'));
+  const first = pane.state().tabs[0].id;
+  const extra = pane.reviewTabBeside(first, 'http://x/doc')!;
+  assert.equal(pane.activeTabId, first, '人の見ているタブは替わらない');
+  assert.equal(pane.hostOfTab(extra), pane.hostOfTab(first), '同じログインのブラウザ');
+  assert.equal(pane.endAutoReview(extra), true);
+  assert.deepEqual(pane.state().tabs.map((t) => t.id), [first]);
+  const seen = pane.reviewTabBeside(first, 'http://x/doc')!;
+  (pane.hostOfTab(seen) as unknown as { see(id: string): void }).see(seen);
+  assert.equal(pane.endAutoReview(seen), false, '人が前に出したタブは閉じない');
+  assert.deepEqual(pane.state().tabs.map((t) => t.id), [first, seen]);
+  assert.equal(pane.reviewTabBeside('gone', 'http://x/'), null);
 });
 
 test('タブを id で引くと、見えていないセッションのタブでもそのタブの状態が返り、閉じたら null（PR の AI 確認 #733）', async () => {

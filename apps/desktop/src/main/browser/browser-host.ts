@@ -1811,6 +1811,15 @@ export class BrowserHost {
     return t.id;
   }
 
+  /** 確認の AI が使っているタブと同じ扱い（AI が借りている・グループ）で、もう 1 枚を裏で開く。開いたタブの id */
+  siblingTab(beside: string, url: string): string | null {
+    const from = this.tabs.find((t) => t.id === beside);
+    if (!from || !this.args) return null;
+    const t = this.addTab(url, from.ai ?? undefined, undefined, from.aiGroup);
+    this.emit();
+    return t.id;
+  }
+
   /** AI のタブを裏で開く（人の前には出さない。左の欄にはそのセッションのタブとして並ぶ） */
   openAiTab(url: string, ai: AiTabLease): { tabId: string; wc: WebContents } {
     const t = this.addTab(url, ai);
@@ -2099,7 +2108,7 @@ export class BrowserHost {
       usedAt: t.usedAt,
       shown: t === this.shown,
       // 人が開いた確認のタブは残す。自動の確認が開いたタブは MR の数だけ増えるので、終わったらふつうのタブと同じに扱う
-      pinned: Boolean(t.ai || t.favorite || (t.review && (!t.autoReview || t.autoReview.working))),
+      pinned: Boolean(t.ai || t.favorite || (t.autoReview ? t.autoReview.working : t.review)),
       by: t.keptByRun ? 'run' : t.aiGroup ? 'ai' : 'human',
     }));
     return idleTabIds(views, before, aiBefore);

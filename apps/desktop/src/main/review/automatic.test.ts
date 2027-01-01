@@ -7,12 +7,14 @@ import { randomUUID } from 'node:crypto';
 import { PLAN_CHUNK_CHARS, PLAN_CHUNK_FILES, PLAN_OTHER_FILES, PLAN_SKIPPED_MAX, chunkCaps, planChunks, planPr, validateReviewPlan } from './planner.ts';
 import { REVIEW_TURNS, inspectReviewTarget } from './agent.ts';
 import { AutomaticReview, addPlan, type AutoDeps } from './automatic.ts';
+import { besideTabs, type TabPlace } from './beside-tabs.ts';
 import { readReview, saveReview, startReview, validateReviewSettings } from './store.ts';
 import { unresolvedReviewCount } from './state.ts';
 import { reviewActionProblem } from './action-policy.ts';
 import { drivePage } from '../browser/page-driver.ts';
 import { reviewTestResults } from './test-results.ts';
 import type { ReviewContext } from './context.ts';
+import type { BrowserState } from '../browser/browser-host.ts';
 import type { AiProvider, AgentToolCall } from '@gnosis-echo/ai';
 import type { ReviewPr, ReviewTarget } from './types.ts';
 const pr: ReviewPr = { url: 'https://github.com/example/app/pull/12', repo: 'example/app', number: 12, title: 'Notifications', ancestor: 'a'.repeat(40), head: 'b'.repeat(40), base: 'c'.repeat(40), files: [{ path: 'src/settings.tsx', status: 'modified', patch: '+ persist preference' }, { path: 'api/save.ts', status: 'modified' }, { path: 'README.md', status: 'modified' }] };
@@ -62,6 +64,71 @@ test('手数が尽きる前に結論を出すよう知らせ、それでも尽�
   assert.equal(notices, 1);
   assert.equal(result.outcome, 'blocked');
   assert.match(result.actual, new RegExp(`${REVIEW_TURNS} 手.*最後の操作: Click ${REVIEW_TURNS}`));
+});
+
+test('書きかけの画面を残したまま別のタブで確かめ、元のタブに戻れる。切り替える前の画面は結論の根拠にならない（#1797）', async () => {
+  const pages: Record<string, string> = { t1: 'Document B draft name', t2: 'Document A total 600' };
+  const open = ['t1'], acted: string[] = [];
+  let at = 't1', refused = '';
+  const ai = fake([
+    [call('read_screen')],
+    [call('act', { action: 'fill', role: 'textbox', name: 'Name', value: 'draft', describe: 'Edit B' })],
+    [call('tab', { action: 'open', url: '/doc/a' })],
+    [call('finish', { outcome: 'expected', actual: 'x', quote: 'Document B draft' })],
+    [call('tab', { action: 'use', id: 't1' })],
+    [call('act', { action: 'click', role: 'button', name: 'Save', describe: 'Save B' })],
+    [call('finish', { outcome: 'expected', actual: 'Draft survived', quote: 'Document B draft' })],
+  ]);
+  const turn = ai.turn;
+  ai.turn = async (req) => { refused += JSON.stringify(req.messages.at(-1)); return turn(req); };
+  const result = await inspectReviewTarget({
+    ai, pr, target: target(), context, lang: 'en', screenshot: async () => null, progress: () => {}, stopped: () => false,
+    read: async () => ({ url: `https://example.test/${at}`, title: at, outline: pages[at] }),
+    act: async (step) => { acted.push(`${at}:${step.action}`); return { ok: true }; },
+    tabs: {
+      list: () => open.map((id) => ({ id, title: id, url: id, first: id === 't1', current: id === at })),
+      open: async (url) => { assert.equal(url, 'https://example.test/doc/a'); open.push('t2'); at = 't2'; return null; },
+      use: (id) => { at = id; return null; },
+    },
+  });
+  assert.deepEqual(acted, ['t1:fill', 't1:click']);
+  assert.match(refused, /cite an exact excerpt/);
+  assert.equal(result.outcome, 'expected');
+});
+
+test('証拠は AI が最後に見ていた足したタブで撮り、その後で片付けて始めのタブに戻る。撮れなくても残さない（#1797）', async (t) => {
+  for (const fails of [false, true]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-auto-review-tabs-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const selected = validateReviewPlan(plan(), pr, context);
+    const run = startReview(root, pr, { after: context.baseUrl, afterSha: '', role: 'default', data: '', screens: selected.screens });
+    run.unmapped = [];
+    run.automation = { status: 'waiting', message: 'Ready', model: 'fake', account: 'default', tests: [], skipped: selected.skipped, log: [] };
+    saveReview(root, run);
+    const place: TabPlace = { tab: 't1', at: 't1', extra: [] }, log: string[] = [];
+    const urls = new Map([['t1', new URL('/settings', context.baseUrl).toString()]]);
+    const tabs = besideTabs<TabPlace>({
+      first: () => place, current: () => place, problem: () => null, refuse: () => null,
+      tabState: (id) => (urls.has(id) ? ({ url: urls.get(id), title: id, loading: false } as BrowserState) : null),
+      openBeside: (_tab, url) => { urls.set('t2', url); return 't2'; },
+      close: (id) => { log.push(`close ${id}`); urls.delete(id); },
+    });
+    const ai = fake([[call('tab', { action: 'open', url: '/doc/a' })], [call('read_screen')], [call('finish', { outcome: 'expected', actual: 'Opened beside', quote: 'Page t2' })]]);
+    const automatic = new AutomaticReview({
+      root: () => root, epoch: () => 1, ai: () => ai, lang: () => 'en', context: () => context, busy: () => false, tabs,
+      open: async () => {}, read: async () => { const at = tabs.at(); return { url: urls.get(at)!, title: at, outline: `Page ${at}` }; }, act: async () => ({ ok: true }), screenshot: async () => null, endPage: () => {}, cancelTests: () => {},
+      capture: async (id, targetId) => {
+        log.push(`capture ${tabs.at()}`);
+        if (fails) throw new Error('撮れない');
+        const current = readReview(root, id); current.targets.find((x) => x.id === targetId)!.evidence.push({ id: randomUUID(), at: new Date().toISOString(), side: 'after', sha: '', versionSource: 'unknown', url: urls.get(tabs.at())!, image: 'data:image/jpeg;base64,YQ==', width: 10, height: 10, conditions: '{}', history: [] }); return saveReview(root, current);
+      },
+      tests: async () => [], testResults: () => [],
+    });
+    await automatic.resume(run.id);
+    while (automatic.busy) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(log, ['capture t2', 'close t2']);
+    assert.deepEqual(place, { tab: 't1', at: 't1', extra: [] });
+    assert.deepEqual(readReview(root, run.id).targets[0].evidence.map((e) => new URL(e.url).pathname), fails ? [] : ['/doc/a']);
+  }
 });
 
 test('待つ道具は 1 手で済み、止められたらすぐ終わる（#1683）', async () => {

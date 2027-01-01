@@ -577,6 +577,13 @@ export class SessionPane {
     return true;
   }
 
+  /** AI の確認が使っているタブの隣に、同じセッションのタブを裏で足す（endAutoReview で閉じる）。開いたタブの id */
+  reviewTabBeside(beside: string, url: string): string | null {
+    const id = this.hostOfTab(beside)?.siblingTab(beside, url) ?? null;
+    if (id) this.beginAutoReview(id);
+    return id;
+  }
+
   /** 見えているタブに PR の確認の印を付ける */
   private markActive(mark: ReviewTabMark): BrowserState | null {
     const h = this.host, id = h?.state().tabs.find((t) => t.active)?.id;

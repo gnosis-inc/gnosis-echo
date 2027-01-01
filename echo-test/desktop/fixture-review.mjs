@@ -2,6 +2,7 @@
 // 変更を開いた画面の「影響」「セキュリティ」を確かめる（tests/change-impact.yaml）。レビューと同じ recordOf / saveResult で、
 // git の共有フォルダ（.git/gnosis-echo/code-reviews/）に残す。中身は試験の例で、AI は呼ばない。
 // あわせて、変わった画面 1 つ（前と後の写真つき）の AI の確認と、その変更の行を _local/ に置く（tests/change-compare.yaml の、写真を大きく見る）
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -79,7 +80,8 @@ function saveSampleAssessment(dir, head, run) {
   writeFileSync(path.join(dir, '_local', 'changes', `${change.id}.assess.json`), JSON.stringify({ head, lang: 'ja', assessment }));
   // ローカルの origin だけでも「変更」の2ページ目を開けるよう、土台より古い履歴を用意する。
   for (let n = 1; n <= 100; n++) {
-    const sha = createHash('sha1').update(`fixture-change-${n}`).digest('hex');
+    // 98 番目だけは本物のコミット（ブランチには載せない）。AI の確認を始められ、ほかのテストが見る「最初」の確認を替えない（tests/change-two-tabs.yaml）
+    const sha = n === 98 ? commitOutside(dir, run.pr.head, head) : createHash('sha1').update(`fixture-change-${n}`).digest('hex');
     const row = {
       ...change, id: randomUUID(), url: `echo-change:${sha}`, head: sha, label: sha.slice(0, 7),
       title: `過去の変更 ${n}`, at: new Date(Date.parse(at) - n * 86_400_000).toISOString(),
@@ -94,6 +96,11 @@ function saveSampleAssessment(dir, head, run) {
     }
     writeFileSync(path.join(dir, '_local', 'changes', `${row.id}.json`), JSON.stringify(row));
   }
+}
+
+/** tree の中身を parent の次に置いた、どのブランチにも無いコミット */
+function commitOutside(dir, tree, parent) {
+  return execFileSync('git', ['-c', 'user.name=echo-test', '-c', 'user.email=echo-test@example.invalid', '-c', 'commit.gpgsign=false', 'commit-tree', `${tree}^{tree}`, '-p', parent, '-m', '過去の変更 98'], { cwd: dir, encoding: 'utf8' }).trim();
 }
 
 /** 新しい版に置き換わった変更 2 件（確かめずに替わったものと、結果があるもの）。一覧の「前の版」から開けることを確かめる（tests/change-old.yaml） */
