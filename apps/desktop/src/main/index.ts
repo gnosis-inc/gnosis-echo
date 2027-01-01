@@ -288,6 +288,7 @@ import { removeTarget } from './app/remove-target';
 import { closeTarget } from './app/close-target';
 import { appLaunchConfirmed, appPrepareConfirmed, confirmAppLaunchSaved, confirmAppPrepareSaved } from './run/app-launch';
 import { AppWindows } from './app/app-windows';
+import { AppPageLink } from './app/app-page';
 import { AndroidWindows } from './app/android-windows';
 import type { MirrorInput } from './app/app-mirror';
 import { isThemeSetting, usesDark, windowColors, type ThemeSetting } from './app/theme';
@@ -5408,6 +5409,33 @@ const chats = new ChatController({
   },
   // 会話の AI が人の見ているタブ（ペイン A）を読む・操作する（CLI のエージェントと同じ口）。
   // 考えている間に別のテスト先へ切り替えたら、見えているタブはそのテスト先のものなので触らない
+  // テスト先が Electron のアプリのとき、会話の AI が触るのは echo に映しているアプリ（人が見ているのと同じ窓）
+  appPage: (project, stopped) => {
+    const link = new AppPageLink(() => appWindows.aiPage(project.root));
+    const shown = () => currentProject()?.root === project.root;
+    return {
+      openApp: async () => {
+        if (!shown()) throw new Error(notShownTarget(project.root));
+        if (!appWindows.isOpen(project.root)) await openAppWindow();
+        await appWindows.ready(project.root, stopped);
+      },
+      read: async () => {
+        if (!shown()) throw new Error(notShownTarget(project.root));
+        return link.read();
+      },
+      act: async (step) => {
+        if (!shown()) return { ok: false, reason: notShownTarget(project.root) };
+        return link.act(step as unknown as DriveStep, stopped);
+      },
+      shot: async () => {
+        const v = shown() ? await link.shot() : null;
+        if (!v) return null;
+        if (secretOnShot(nativeImage.createFromBuffer(Buffer.from(v.data, 'base64')), v.text, true)) throw new Error(t('画面に認証アプリの鍵が出ているので、写しを渡しません'));
+        return v.data;
+      },
+      end: () => link.close(),
+    };
+  },
   page: (project, stopped, chatId) => {
     const shown = () => currentProject()?.root === project.root;
     // 確かめの結果に添える写真は、AI が最後に見たタブのもの（人が別のタブに切り替えていても）

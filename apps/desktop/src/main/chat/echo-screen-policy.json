@@ -15,7 +15,6 @@
     "PaneId": "'a' | 'b'",
     "VerifyKind": "'inspect'",
     "LoginInput": "{ kind: 'mouse'; event: 'move' | 'down' | 'up'; x: number; y: number; button?: 'left' | 'right' | 'middle'; clickCount?: number } | { kind: 'wheel'; x: number; y: number; dx: number; dy: number } | { kind: 'key'; event: 'down' | 'up'; key: string } | { kind: 'text'; text: string }",
-    "MirrorInput": "LoginInput | { kind: 'nav'; action: 'back' | 'forward' | 'reload' }",
     "AiConnectionDraft": "{ id?: string; label?: string; kind?: string; apiKey?: string; model?: string; endpoint?: string; credential?: string }",
     "Report": "browserReportBuild の結果"
   },
@@ -204,7 +203,6 @@
     "appWindowPrepareStop": {"how":"do","args":"","ja":"テスト先の準備を止める","en":"Stop the preparation"},
     "appWindowClose": {"how":"do","args":"","ja":"テスト先のアプリを閉じる","en":"Close the target app"},
     "appWatch": {"how":"do","args":"on: boolean, page?: string","ja":"テスト先のアプリを映す・やめる","en":"Show or hide the target app"},
-    "appInput": {"how":"do","args":"input: MirrorInput","ja":"映しているテスト先のアプリを操作する","en":"Operate the target app being shown"},
     "appWindowShown": {"how":"do","args":"shown: boolean","ja":"テスト先のアプリを、窓で触るか echo の中に映すかを替える","en":"Switch the target app between its own window and echo"},
     "browserReportBuild": {"how":"do","args":"range: { from: string; to: string }","ja":"履歴の範囲からバグ報告を組む","en":"Build a bug report from a range of the history"},
     "browserReportAi": {"how":"do","args":"report: Report","ja":"バグ報告の題と手順を AI に書かせる","en":"Let the AI write the title and steps of a bug report"},

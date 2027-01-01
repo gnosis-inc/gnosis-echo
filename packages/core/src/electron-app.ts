@@ -129,3 +129,9 @@ export function checkAppBuild(cwd: string, args: string[]): string | null {
     });
   return newer(path.join(cwd, 'src')) ? t('src/ がビルドより新しいです。前のビルドを試しています（{main}）', { main }) : null;
 }
+
+/** アプリの画面の場所。file: は手元の絶対パスなので、ファイル名とその後（#/settings など）だけにする */
+export function appUrl(url: string): string {
+  const file = /^file:[^?#]*\/([^/?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
+  return file ? `app:${file[1]}${file[2] ?? ''}` : url;
+}

@@ -349,7 +349,7 @@
     "appWindowPrepareStop": { "cli": "app prepare" },
     "appWindowClose": {},
     "appWatch": { "screen": "枠・窓の位置や大きさ（人の画面の部品）" },
-    "appInput": { "screen": "人がアプリの映しを触った手をそのまま渡す（CLI は browser act）" },
+    "appInput": { "ai": "browser_act" },
     "appWindowShown": { "screen": "枠・窓の位置や大きさ（人の画面の部品）" },
     "browserReportBuild": {},
     "browserReportAi": {},

@@ -94,6 +94,8 @@ export type ChatDeps = {
    * stopped = この返事を止める依頼が来たか。見えているタブが別のテスト先に替わっていたら、読む・操作する口は断る
    */
   page?: (project: Project, stopped: () => boolean, chatId: string) => ChatPage & { end: () => void };
+  /** 利用者が見ている、echo に映しているテスト先のアプリ（Electron） */
+  appPage?: (project: Project, stopped: () => boolean) => ChatPage & { end: () => void };
   /** 期間の変更を比較範囲にして「変更」の画面に開く（会話の AI の change_range）。無ければ道具を出さない */
   changeRange?: (project: Project, since: string, until: string | undefined, branch: string | undefined) => Promise<ReviewRange>;
   /** 会話の AI の run_code（隔離した箱でコードを動かしてファイルを作る） */
@@ -509,7 +511,7 @@ export class ChatController {
       const plan = latestPlan(chat);
       const accounts = this.deps.accounts?.(project) ?? [];
       const accountId = this.accountFor(project, chat);
-      page = desktopApp ? undefined : this.deps.page?.(project, stopped, chat.id);
+      page = desktopApp ? this.deps.appPage?.(project, stopped) : this.deps.page?.(project, stopped, chat.id);
       // 見ている画面（テストの結果なら中身も）を読み、読んだことを会話に 1 行残す
       const seen = seeingMaterial(project, seeing);
       if (seen?.label) sink.did(seen.label, true);
