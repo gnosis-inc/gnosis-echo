@@ -87,6 +87,7 @@ import type { AiBrowserView } from '../../main/browser/ai-browsers';
 import { browserTabKey, detectOs, formatShortcut, isTextInputTarget, matchShortcut, type BrowserTabKey } from './lib/shortcuts.js';
 import type { ShortcutId } from './lib/shortcuts.js';
 import { asTheme, type ThemeSetting } from './lib/theme';
+import { uiZoomKey } from './lib/ui-zoom';
 import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, isBetaTab, searchSettings, tabLabel } from './lib/settings-search.js';
 import { bodyAt, onBrowserSignal, openDetailFrom, shownMode, type BodyMode, type BodyState } from './lib/body-mode.js';
 import type { SettingsItem, SettingsTab } from './lib/settings-search.js';
@@ -1112,6 +1113,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const [language, setLanguage] = useState<'system' | 'ja' | 'en'>('system');
   const [theme, setTheme] = useState<ThemeSetting>(() => asTheme(window.echo.theme));
   useEffect(() => window.echo.onThemeChanged(setTheme), []);
+  const [uiZoom, setUiZoom] = useState(window.echo.uiZoom);
+  useEffect(() => window.echo.onUiZoomChanged(setUiZoom), []);
   /** 設定の検索欄。一致する項目を選ぶと該当タブへ移動し、その行を光らせる（lib/settings-search.ts） */
   const [settingsQuery, setSettingsQuery] = useState('');
   const [settingsFlash, setSettingsFlash] = useState<string | null>(null);
@@ -1740,6 +1743,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
+      const zoom = uiZoomKey({ key: e.key, code: e.code, meta: e.metaKey, control: e.ctrlKey, alt: e.altKey }, OS === 'mac');
+      if (zoom !== null) {
+        e.preventDefault();
+        void window.echo.zoomUi(zoom);
+        return;
+      }
       const target = e.target instanceof Element ? e.target : null;
       const tabKey = browserTabKey(e, OS);
       if (tabKey) {
@@ -4570,6 +4579,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             </span>
           )}
           <UpdateNotice />
+          {uiZoom !== 1 && (
+            <button className="hd-zoom" data-testid="ui-zoom" title={t('echo の画面を元の大きさに')} onClick={() => void window.echo.zoomUi(0)}>
+              {Math.round(uiZoom * 100)}%
+            </button>
+          )}
         </div>
         {/* 操作は OS のメニューバー（ファイル → …）に置く。ここは Zed / VS Code の
             タイトルバーと同じく、どこにいるかを示す帯。例外は中央の検索ボタンで、
@@ -6770,6 +6784,14 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                           <option value="light">{t('ライト')}</option>
                           <option value="dark">{t('ダーク')}</option>
                         </select>
+                      </div>
+                      <div {...flashProps('look.zoom', 'set-row')}>
+                        <span className="set-k">{t('画面の大きさ')}</span>
+                        <span className="set-zoom">
+                          <button aria-label={t('画面を縮小')} title={t('画面を縮小')} disabled={uiZoom <= 0.5} onClick={() => void window.echo.zoomUi(-1)}>−</button>
+                          <button aria-label={t('画面を元の大きさに')} title={t('画面を元の大きさに')} onClick={() => void window.echo.zoomUi(0)}>{Math.round(uiZoom * 100)}%</button>
+                          <button aria-label={t('画面を拡大')} title={t('画面を拡大')} disabled={uiZoom >= 2} onClick={() => void window.echo.zoomUi(1)}>+</button>
+                        </span>
                       </div>
                     </div>
                   </section>

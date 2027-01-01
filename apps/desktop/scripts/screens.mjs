@@ -1147,6 +1147,7 @@ export function mock({ values, props }) {
   window.__emit = (name, ev) => (window.__handlers?.[name] ?? []).forEach((h) => h(ev));
   const call = (name) => {
     if (name in props) return props[name];
+    if (name === 'uiZoom') return 1;
     // 購読は控えておき、場面から main の合図を流せるようにする（window.__emit('onRunEvent', ev)）
     if (/^on[A-Z]/.test(name)) return (h) => {
       ((window.__handlers ??= {})[name] ??= []).push(h);

@@ -1,0 +1,136 @@
+id: settings-ui-zoom
+title: echo の画面の大きさを変える
+purpose: 設定の外観で echo の画面を縮小・拡大でき、元の大きさに戻せる。縮めた後も画面のボタンが押せる
+features:
+  - 設定
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: 画面の大きさの設定を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: 画面の大きさ
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: shrink
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 1 段縮める
+        role: button
+        name: 画面を縮小
+      - action: click
+        describe: もう 1 段縮める
+        role: button
+        name: 画面を縮小
+  - id: small
+    after:
+      - shrink
+    check:
+      confirms: 設定
+      steps:
+        - action: expectText
+          describe: 80% になっている
+          contains: 80%
+          role: button
+          name: 画面を元の大きさに
+      causedBy: shrink
+  - id: grow
+    after:
+      - small
+    steps:
+      - action: click
+        describe: 1 段広げる
+        role: button
+        name: 画面を拡大
+  - id: grown
+    after:
+      - grow
+    check:
+      confirms: 設定
+      steps:
+        - action: expectText
+          describe: 90% になっている
+          contains: 90%
+          role: button
+          name: 画面を元の大きさに
+      causedBy: grow
+  - id: reset
+    after:
+      - grown
+    steps:
+      - action: click
+        describe: 元の大きさに戻す
+        role: button
+        name: 画面を元の大きさに
+  - id: back
+    after:
+      - reset
+    check:
+      confirms: 設定
+      steps:
+        - action: expectText
+          describe: 100% に戻っている
+          contains: 100%
+          role: button
+          name: 画面を元の大きさに
+      causedBy: reset
+  - id: key
+    after:
+      - back
+    steps:
+      - action: press
+        describe: キーで縮める
+        key: ControlOrMeta+Alt+-
+  - id: keyed
+    after:
+      - key
+    check:
+      confirms: 設定
+      steps:
+        - action: expectText
+          describe: キーでも 90% になっている
+          role: button
+          name: 画面を元の大きさに
+          contains: 90%
+      causedBy: key
+  - id: chip
+    after:
+      - keyed
+    steps:
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+      - action: click
+        describe: 上の帯の倍率を押す
+        selector: "[data-testid=ui-zoom]"
+  - id: chipped
+    after:
+      - chip
+    check:
+      confirms: 設定
+      steps:
+        - action: expectHidden
+          describe: 上の帯の倍率が消えている
+          selector: "[data-testid=ui-zoom]"
+      causedBy: chip

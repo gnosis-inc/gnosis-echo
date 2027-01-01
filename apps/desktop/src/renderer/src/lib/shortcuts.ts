@@ -14,6 +14,9 @@ export type ShortcutId =
   | 'palette'
   | 'shortcuts'
   | 'settings'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
   | 'close'
   | 'new-project'
   | 'open-project'
@@ -85,6 +88,30 @@ export const SHORTCUTS: Shortcut[] = [
     group: 'global',
     keywords: ['settings', 'preferences', 'config', '環境設定', 'プロジェクト設定'],
     binding: { key: ',', mod: true },
+    menu: true,
+  },
+  {
+    id: 'zoom-in',
+    title: t('echo の画面を拡大'),
+    group: 'global',
+    keywords: ['zoom', 'in', 'ズーム', '拡大'],
+    binding: { key: '+', mod: true, alt: true },
+    menu: true,
+  },
+  {
+    id: 'zoom-out',
+    title: t('echo の画面を縮小'),
+    group: 'global',
+    keywords: ['zoom', 'out', 'ズーム', '縮小', '小さい画面'],
+    binding: { key: '-', mod: true, alt: true },
+    menu: true,
+  },
+  {
+    id: 'zoom-reset',
+    title: t('echo の画面を元の大きさに'),
+    group: 'global',
+    keywords: ['zoom', 'reset', 'ズーム', '100%'],
+    binding: { key: '0', mod: true, alt: true },
     menu: true,
   },
   {

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useOverPage } from './OverPage';
+import { dragPx } from './lib/ui-zoom.js';
 import { clampNoticePlace, DEFAULT_NOTICE_PLACE, noticeLimits, type NoticePlace } from './lib/notice-place.js';
 import './notice-layer.css';
 
@@ -120,8 +121,8 @@ export function NoticeLayer({ overPage, onHost }: { overPage: boolean; onHost: (
     };
     const move = (e: PointerEvent) => {
       if (!drag) return;
-      const dx = e.screenX - drag.x;
-      const dy = e.screenY - drag.y;
+      const dx = dragPx(drag.x, e.screenX);
+      const dy = dragPx(drag.y, e.screenY);
       if (!drag.moved) {
         if (Math.hypot(dx, dy) < 4) return;
         drag.moved = true;

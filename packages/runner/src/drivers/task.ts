@@ -21,6 +21,7 @@ import { ambiguity, durableTarget, grabRef, refLine } from './locate';
 import { settlePage } from '../snapshot';
 import { cleanError, resolveLocator } from './web';
 import { t } from '../i18n';
+import { shootAppPage } from './app-views';
 import type { AppViews, Rect } from './app-views';
 
 /**
@@ -191,14 +192,15 @@ export function layerRef(ref: string): { tag: string; ref: string } | null {
 
 async function look(page: Page, stepTimeoutMs: number, shot: boolean, views?: AppViews): Promise<Seen> {
   await settlePage(page, { stepTimeoutMs }, 6_000).catch(() => undefined);
+  const shoot = views ? shootAppPage : jpeg;
   const shown = views ? await views.shown().catch(() => []) : [];
   const layers: Layer[] = shown.map((v, i) => ({ tag: `v${i + 1}`, ...v }));
   // 重ねたページも落ち着くのを少し待つ（窓より短く。見えているのはふつう 1 枚）
   await Promise.all(layers.map((l) => settlePage(l.page, { stepTimeoutMs }, 3_000).catch(() => undefined)));
   const [aria, image, parts] = await Promise.all([
     snapshot(page),
-    shot ? jpeg(page) : Promise.resolve(undefined),
-    Promise.all(layers.map(async (l) => ({ aria: await snapshot(l.page), title: await l.page.title().catch(() => ''), shot: shot ? await jpeg(l.page) : undefined }))),
+    shot ? shoot(page) : Promise.resolve(undefined),
+    Promise.all(layers.map(async (l) => ({ aria: await snapshot(l.page), title: await l.page.title().catch(() => ''), shot: shot ? await shoot(l.page) : undefined }))),
   ]);
   // 重ねたページを先に置く（上限で切るときは窓の側から落ちる。AI が見たいのは大抵タブの中）
   const all = [...parts.map((p, i) => layerAria(p.aria, layers[i], i + 1, p.title)), aria].filter(Boolean).join('\n');
