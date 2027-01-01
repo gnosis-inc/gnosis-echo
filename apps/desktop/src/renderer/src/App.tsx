@@ -17,7 +17,7 @@ import { CreateTestButton } from './CreateTestButton';
 import { BrowserFrame, type FrameCommand, type UrlSuggestSource } from './BrowserFrame';
 import { aiViewsHere } from './lib/ai-here';
 import { BrowserSide, freshBrowserName, sessionKeyOf, type AiRow, type PaneId } from './BrowserSide';
-import { aiAtWork, PAGE_AI_ROW, type AiWorkRow } from './lib/ai-at-work';
+import { aiAtWork, isPageAiRow, PAGE_AI_ROW, type AiWorkRow } from './lib/ai-at-work';
 import { BookmarkBar, type BookmarkFolderRow, type BookmarkRow } from './BookmarkBar';
 import { UpdateNotice } from './UpdateNotice';
 import { ReportPanel } from './ReportPanel';
@@ -32,6 +32,7 @@ import type { NetSpeed } from '@gnosis-echo/core/net-speed';
 import type { ActionTiming } from '@gnosis-echo/core/action-timing';
 import { clock, currentSection, type HistoryItem } from './lib/history-rows.js';
 import type { BrowserState } from '../../main/browser/browser-host';
+import type { PageAiView } from '../../main/browser/tab-turns';
 import { useAiAttachments } from './AiAttachments';
 import { AiConnections } from './AiConnections';
 import { readLater } from './lib/read-later';
@@ -1404,8 +1405,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const aiShownView = aiHere.find((v) => v.id === aiShown) ?? null;
   const aiViewsRef = useRef<AiBrowserView[]>([]);
   aiViewsRef.current = aiViews;
-  /** 会話の AI か CLI のエージェントが見えているタブを操作している（左の欄のそのタブの節に今の手）。終われば null */
-  const [pageAi, setPageAi] = useState<{ now: string; running: boolean; by: string; tabId?: string; doing?: 'act' | 'read' } | null>(null);
+  /** 会話の AI か CLI のエージェントが見えているタブを操作している（左の欄のそのタブの節に今の手）。並んで動くものを全部 */
+  const [pageAi, setPageAi] = useState<PageAiView[]>([]);
   /** 右のペイン（B。「並べる」で開く）と入力の同期。無ければ null */
   const [paneB, setPaneB] = useState<{ state: BrowserState | null; sync: boolean }>({ state: null, sync: false });
   /**
@@ -2663,12 +2664,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const pageAiRef = useRef(false);
   useEffect(
     () =>
-      window.echo.onBrowserAi((view) => {
-        setPageAi(view);
+      window.echo.onBrowserAi((views) => {
+        setPageAi(views);
         // タブを指した操作（AI が裏に開いた自分のタブなど）では、利用者の見ている画面を替えない（#1734）
         const was = pageAiRef.current;
-        pageAiRef.current = view !== null && !view.tabId;
-        if (pageAiRef.current && !was && view?.by !== 'PR review') {
+        pageAiRef.current = views.some((v) => !v.tabId && v.by !== 'PR review');
+        if (pageAiRef.current && !was) {
           setAiShown(null);
           switchMode('browser');
         }
@@ -3230,7 +3231,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   /** 見えているタブ（会話の AI・CLI が操作するのはこれ） */
   const pageTab = bState?.tabs.find((t) => t.active) ?? null;
   // AI が操作しているタブ。決まったタブを指しているとき（PR の確認 #733）はそのタブで、見えているタブとは限らない
-  const pageAiTab = pageAi?.tabId ? (bState?.tabs.find((t) => t.id === pageAi.tabId) ?? null) : pageTab;
+  const pageAiTabOf = (v: PageAiView) => (v.tabId ? (bState?.tabs.find((t) => t.id === v.tabId) ?? null) : pageTab);
   /** テストが最後に落ちた節の画面を、その節のアカウント・端末のタブで開く（失敗の引き継ぎ。状態は作り直さない） */
   const openFailedAt = (at: NonNullable<TestSummary['failedAt']>) => {
     if (!project?.baseUrl) return;
@@ -3325,25 +3326,28 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   };
   /** 左の欄「AI」の行（ブラウザの枠の「AI が操作しています」も同じ行から引く #1517） */
   const aiRows: (AiRow & AiWorkRow)[] = [
-    ...(pageAi && pageAiTab
-      ? [
-          {
-            id: PAGE_AI_ROW,
-            kind: pageAi.by,
-            title: pageAiTab.title || t('ブラウザ'),
-            running: pageAi.running,
-            now: pageAi.now,
-            doing: pageAi.doing ?? ('think' as const),
-            on: aiShown === null && showingBrowser,
-            onStop: () => void window.echo.browserAiStop(),
-            halt: () => void window.echo.browserAiStop(),
-            session: sessionKeyOf(pageAiTab),
-            ...(pageAi.tabId ? { tabId: pageAi.tabId } : {}),
-            account: pageAiTab.account,
-            device: pageAiTab.device,
-          },
-        ]
-      : []),
+    ...pageAi.flatMap((v) => {
+      const tab = pageAiTabOf(v);
+      if (!tab) return [];
+      const stop = () => void window.echo.browserAiStop(v.key);
+      return [
+        {
+          id: `${PAGE_AI_ROW}:${v.key}`,
+          kind: v.by,
+          title: tab.title || t('ブラウザ'),
+          running: v.running,
+          now: v.now,
+          doing: v.doing ?? ('think' as const),
+          on: aiShown === null && showingBrowser,
+          onStop: stop,
+          halt: stop,
+          session: sessionKeyOf(tab),
+          ...(v.tabId ? { tabId: v.tabId } : {}),
+          account: tab.account,
+          device: tab.device,
+        },
+      ];
+    }),
     ...aiHere.map((v) => {
     const o = v.ops[v.ops.length - 1];
     // 端末を持たないもの（探検・仕事・画面読み）は主の端末で走る
@@ -4946,7 +4950,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
             onAi={(id) => {
               const runTab = runTabOf(id);
               if (runTab) void window.echo.browserTab(runTab.id, runTab.pane);
-              setAiShown(id === 'page' || runTab ? null : id);
+              setAiShown(isPageAiRow(id) || runTab ? null : id);
               switchMode('browser');
             }}
             onAiClose={(id) => void window.echo.aiClear(id)}

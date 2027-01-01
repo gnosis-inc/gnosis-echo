@@ -153,7 +153,7 @@
     "chatSetPush": {"how":"ask","args":"input: { id: string; messageId: string; push: boolean }","ja":"計画の「push する」を切り替える","en":"Switch \"push\" in the plan","after":true},
     "chatStart": {"how":"ask","args":"id: string","ja":"計画のとおりにテストを作り始める","en":"Start building tests from the plan","after":true},
     "chatStop": {"how":"do","args":"id: string","ja":"会話の AI を止める","en":"Stop the AI in a conversation"},
-    "browserAiStop": {"how":"do","args":"","ja":"AI のブラウザの操作を止める","en":"Stop the AI's browser operations"},
+    "browserAiStop": {"how":"do","args":"key?: string","ja":"AI のブラウザの操作を止める","en":"Stop the AI's browser operations"},
     "aiWatch": {"how":"do","args":"id: string, on: boolean","ja":"AI が使っている画面を映す・やめる","en":"Show or hide the screen the AI is using"},
     "browserUngroup": {"how":"do","args":"group: string, pane: PaneId, session: string","ja":"AI のタブのまとまりを解く","en":"Ungroup the AI's tabs"},
     "modelImportCases": {"how":"ask","args":"","ja":"古い形の操作を遷移図に移す（数分かかり、AI を使います）","en":"Move old-style operations to the transition map (takes minutes and uses AI)"},

@@ -359,6 +359,7 @@ import type { ReviewEnvironment, ReviewMarkPr, ReviewRun } from './review/types'
 import type { ActionTarget, DriveStep, PageView } from './browser/page-driver';
 import { pageStepsProblem, runPageSteps, type PageActResult, type PageStep, type PageStepResult } from './browser/page-steps';
 import { tabTaken } from './browser/tab-taken';
+import { PageAiViews, TabTurns, type PageAiView } from './browser/tab-turns';
 import { ChatTabs, ChatTarget, chatTabList, chatTabUrl } from './browser/chat-tab';
 import { BrowserPanes, type PaneId } from './browser/browser-panes';
 import { launchRestore } from './browser/launch-restore';
@@ -3997,24 +3998,37 @@ function chatTabTaken(tabId?: string): string | null {
 /**
  * 人の見ているタブ（ペイン A）を読む・操作する口。会話の AI（browser_read / browser_act）と、CLI を使うエージェント
  * （`gnosis-echo browser`。動いているアプリへの口 app-control）が同じものを使う。
- * 操作の間は左の欄「AI」に今の手を出し、ブラウザを見せる（renderer がブラウザモードへ）。手は 1 つずつ順に起こす
- * （会話と CLI から同時に頼まれても手が混ざらない）。「止める」は両方に効く
+ * 操作の間は左の欄「AI」に今の手を出し、ブラウザを見せる（renderer がブラウザモードへ）。同じタブの手は 1 つずつ順に起こし
+ * （会話と CLI から同時に頼まれても手が混ざらない）、別のタブの手は並んで動く（#1771）。「止める」は選んだ行だけに効く
  */
 const pageDrive = (() => {
-  let chain: Promise<unknown> = Promise.resolve();
-  let cliStop = false;
+  const turns = new TabTurns();
   // tabId = 決まったタブを操作している（PR の確認。左の一覧ではそのタブの行に印を出す）
   // doing = 今その手を起こしている（act）・画面を読んでいる（read）。無ければ手と手の間（AI が考えている）
-  type View = { now: string; running: boolean; by: string; tabId?: string; doing?: 'act' | 'read' };
-  let last: View | null = null;
-  const show = (view: View | null) => {
-    last = view;
-    setPageAiBusy(view !== null);
-    win?.webContents.send('browser:ai', view);
+  const views = new PageAiViews((list) => {
+    setPageAiBusy(list.length > 0);
+    win?.webContents.send('browser:ai', list);
+  });
+  const show = (view: Omit<PageAiView, 'key'>) => views.show(view);
+  const chatBy = () => tc('ai-kind', '操作');
+  /** 頼みが触るタブ（指していなければ見えているタブ）の列に並ぶ。変更の確認が自分のタブを開いている間は、開き終わるまで触らない */
+  const inTurn = <T>(by: string, tabId: string | undefined, work: () => Promise<T>): Promise<T> =>
+    turns.run(() => tabId ?? (browserHost.isOpen ? browserHost.activeTabId : null), work, by === 'PR review' ? undefined : () => reviewTabOpening);
+  /** 動いている CLI の頼み。止めるのは頼みごと（後から来た頼みが、前の頼みの「止める」を取り消さない） */
+  const cliCalls = new Set<{ key: string; stop: boolean }>();
+  const asCli = async <T>(by: string, tabId: string | undefined, work: (stopped: () => boolean) => Promise<T>): Promise<T> => {
+    const call = { key: PageAiViews.key(by, tabId), stop: false };
+    cliCalls.add(call);
+    try {
+      return await work(() => call.stop);
+    } finally {
+      cliCalls.delete(call);
+      // 同じ名乗りが同じタブに頼んだ続きが残っていれば、表示はそのまま
+      if (![...cliCalls].some((x) => x.key === call.key)) views.end((v) => v.key === call.key);
+    }
   };
   const actNow = async (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null, blocked?: () => string | null): Promise<PageActResult> => {
     if (by !== 'PR review') {
-      await reviewTabOpening;
       const taken = reviewHolds(tabId) ?? blocked?.();
       if (taken) return { ok: false, reason: taken };
     }
@@ -4051,46 +4065,38 @@ const pageDrive = (() => {
      * （読むだけの番では帯を出さない。ブラウザへ画面を切り替えるのは手を起こすときだけ）
      */
     readShown: async () => {
-      // 並んで動く確認のタブの表示は、ほかのタブを読んでも書き換えない
-      const was = last?.tabId ? null : last;
+      const key = PageAiViews.key(chatBy());
+      const was = views.get(key);
       if (was) show({ ...was, doing: 'read' });
       try {
         return (await browserHost.host?.aiRead()) ?? null;
       } finally {
-        if (was && last?.doing === 'read') show({ ...was, doing: undefined });
+        if (was && views.get(key)?.doing === 'read') show({ ...was, doing: undefined });
       }
     },
     /** tabId を指せばそのタブ（見えていなくてもよい。閉じていれば null） */
     read: async (tabId?: string) => (await (tabId ? browserHost.hostOfTab(tabId) : browserHost.host)?.aiRead(tabId)) ?? null,
     /** tabId を指せばそのタブ（見えていなくてもよい）。指さなければ見えているタブ。blocked = 順番が来て触る直前に、断る理由を返す */
-    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null, blocked?: () => string | null): Promise<PageActResult> => {
-      const run = chain.then(() => actNow(step, by, stopped, tabId, hold, blocked));
-      chain = run.catch(() => undefined);
-      return run;
-    },
-    /** tabId を指せば、そのタブの手を出しているときだけ外す（並んで動くほかの確認の表示を消さない） */
-    end: (tabId?: string) => { if (!tabId || !last?.tabId || last.tabId === tabId) show(null); },
-    /** 見えているタブの操作が終わった。タブを指して動いている確認の表示は消さない */
-    endShown: () => { if (!last?.tabId) show(null); },
+    act: (step: PageStep, by: string, stopped: () => boolean, tabId?: string, hold?: (target: ActionTarget | null) => string | null, blocked?: () => string | null): Promise<PageActResult> =>
+      inTurn(by, tabId, () => actNow(step, by, stopped, tabId, hold, blocked)),
+    /** そのタブを指した会話・確認の操作が終わった（CLI の頼みは自分で外す）。tabId が無ければ確認の表示を全部外す */
+    end: (tabId?: string) => views.end((v) => (tabId ? v.tabId === tabId && ![...cliCalls].some((x) => x.key === v.key) : v.by === 'PR review')),
+    /** 会話の、見えているタブの操作が終わった。並んで動いているほかの表示は消さない */
+    endShown: () => views.end((v) => v.key === PageAiViews.key(chatBy())),
     /** 共通のタブに保存したログインを入れる（手と同じ順番待ち・AI の欄に出す。stopped が立てば次の手の前でやめる） */
-    login: (by: string, stopped: () => boolean, blocked?: () => string | null) => {
-      const run = chain.then(async () => {
-        await reviewTabOpening;
+    login: (by: string, stopped: () => boolean, blocked?: () => string | null) =>
+      inTurn(by, undefined, async () => {
         const taken = reviewHolds() ?? blocked?.();
         if (taken) throw new Error(taken);
         show({ now: t('保存したログインを入れる'), running: true, by });
         return browserHost.fillSavedLoginFor(by, stopped);
-      });
-      chain = run.catch(() => undefined);
-      return run;
-    },
+      }),
     /**
      * 見えているタブのコードの欄に、認証アプリの鍵でコードを打つ（AI・CLI。人がメニューから押すのと同じ。コードも鍵も返さない）。
      * key = 使う鍵。サイトに鍵が複数あって、このブラウザで選んでいなければ choose で鍵の名前を返す（頼んだ側が選んで頼み直す）
      */
-    totp: (by: string, stopped: () => boolean, key?: string, blocked?: () => string | null) => {
-      const run = chain.then(async (): Promise<{ result: ControlTotpResult; page: PageView | null }> => {
-        await reviewTabOpening;
+    totp: (by: string, stopped: () => boolean, key?: string, blocked?: () => string | null) =>
+      inTurn(by, undefined, async (): Promise<{ result: ControlTotpResult; page: PageView | null }> => {
         const taken = reviewHolds() ?? blocked?.();
         if (taken) throw new Error(taken);
         // 順番待ちの間に止められたら打たない
@@ -4109,41 +4115,28 @@ const pageDrive = (() => {
           result = { kind: 'failed', reason: e instanceof Error ? e.message : String(e) };
         }
         return { result, page: await host.aiRead() };
-      });
-      chain = run.catch(() => undefined);
-      return run;
-    },
+      }),
     /** CLI の頼みでコードを打つ。終わったら AI の欄を外す */
     async cliTotp(key?: string, by = 'CLI') {
-      cliStop = false;
-      try {
-        return await this.totp(by, () => cliStop, key);
-      } finally {
-        show(null);
-      }
+      return asCli(by, undefined, (stopped) => this.totp(by, stopped, key));
     },
     /** CLI の頼みでログインする。終わったら AI の欄を外す */
     async cliLogin(by = 'CLI'): Promise<Awaited<ReturnType<typeof browserHost.fillSavedLoginFor>>> {
-      cliStop = false;
-      try {
-        return await this.login(by, () => cliStop);
-      } finally {
-        show(null);
-      }
+      return asCli(by, undefined, (stopped) => this.login(by, stopped));
     },
     /** CLI の頼み 1 つ分（手の列）。tabId = CLI のタブ（無ければ見えているタブ）、by = 左の欄に出す名乗り（CLI-名前）。終わったら AI の欄を外す */
-    async cli(steps: unknown[], tabId?: string, by = 'CLI'): Promise<{ results: PageStepResult[]; stopped: boolean }> {
-      cliStop = false;
-      try {
-        return await runPageSteps(steps, (step) => this.act(step, by, () => cliStop, tabId), { stopped: () => cliStop });
-      } finally {
-        show(null);
-      }
+    async cli(steps: unknown[], tabId?: string, by = 'CLI', blocked?: () => string | null): Promise<{ results: PageStepResult[]; stopped: boolean }> {
+      return asCli(by, tabId, (stopped) => runPageSteps(steps, (step) => this.act(step, by, stopped, tabId, undefined, blocked), { stopped }));
     },
-    stop: () => {
-      cliStop = true;
-      observeReviewStep?.stop();
-      chats.stopTurn();
+    /** 会話の AI が、この番でそのタブを指して操作しているか（裏に開いた自分のタブなど） */
+    chatOn: (tabId: string) => Boolean(views.get(PageAiViews.key(chatBy(), tabId))),
+    /** 止める。key = 左の欄の行（その操作だけ止める）。無ければ全部 */
+    stop: (key?: string) => {
+      const view = key ? views.get(key) : undefined;
+      if (key && !view) return;
+      for (const call of cliCalls) if (!key || call.key === key) call.stop = true;
+      if (!view || view.by === 'PR review') observeReviewStep?.stop();
+      if (!view || view.by === chatBy()) chats.stopTurn();
     },
   };
 })();
@@ -5168,15 +5161,19 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
   }
   if (req.op === 'read') return { ok: true, op: 'read', page: await pageDrive.read(cliTarget(caller)) };
   if (req.op === 'act') {
-    // タスクの AI が同じタブを動かしている間に外から手を混ぜない
-    if (chats.agentBusy) return { ok: false, error: t('echo の AI がタスクでブラウザを操作しています。agent get で終わるのを待つか、agent cancel で止めてから頼む') };
+    const target = cliTarget(caller);
+    // タスクの AI が触るタブ（見えているタブと、AI が選んだ裏のタブ）には外から手を混ぜない。ほかのタブは並んで操作できる（#1771）。
+    // 手の途中で人がタブを替えることもあるので、1 手ごとに触る直前にも見る
+    const agentTaken = () =>
+      chats.agentBusy && (!target || target === browserHost.activeTabId || pageDrive.chatOn(target)) ? t('echo の AI がタスクでブラウザを操作しています。agent get で終わるのを待つか、agent cancel で止めてから頼む') : null;
+    const taken = agentTaken();
+    if (taken) return { ok: false, error: taken };
     const problem = pageStepsProblem(req.steps);
     if (problem) return { ok: false, error: problem };
     if (browserHost.waitingLogin) return { ok: false, error: t('echo がログインを待っています。人がログインし終えてから頼む') };
     // 保存を聞いている間はページを隠している（人には写しが見えている）ので、その裏で操作しない
-    const target = cliTarget(caller);
     if ((target ? browserHost.hostOfTab(target) : browserHost.host)?.savePromptHere) return { ok: false, error: t('パスワードを保存するかを聞いています。browser save-login yes か no で答えてから頼む') };
-    const { results, stopped } = await pageDrive.cli(req.steps, target, by);
+    const { results, stopped } = await pageDrive.cli(req.steps, target, by, agentTaken);
     return { ok: true, op: 'act', results, stopped, page: await pageDrive.read(cliTarget(caller)) };
   }
   if (req.op === 'tabs') return { ok: true, op: 'tabs', tabs: controlTabs(caller), page: null, kept: controlKept() };
@@ -8152,7 +8149,7 @@ function registerIpc(): void {
   ipcMain.handle('chat:start', (_e, id: string) => withOutcome('ai_generate', () => chats.startBuild(String(id))));
   ipcMain.handle('chat:stop', (_e, id: string) => chats.stopBuild(String(id)));
   // 左の欄「AI」の「止める」: 会話の返事も CLI の操作も止める
-  ipcMain.handle('browser:aiStop', () => pageDrive.stop());
+  ipcMain.handle('browser:aiStop', (_e, key?: unknown) => pageDrive.stop(typeof key === 'string' ? key : undefined));
   ipcMain.handle('chat:delete', (_e, id: string) => {
     chats.delete(String(id));
     mobileAsks.delete(String(id));

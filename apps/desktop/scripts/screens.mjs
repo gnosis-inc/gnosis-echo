@@ -1092,12 +1092,12 @@ export const SCENES = [
   // AI が見えているタブを動かしている間: ページの外側に枠、上の列に札と止める（#1517）
   { name: 'browser-ai-at-work', echo: TARGET, run: async (page) => {
     await page.locator('.bf-body').waitFor();
-    await page.evaluate(() => window.__emit('onBrowserAi', { now: '「保存」を押す', running: true, by: '操作' }));
+    await page.evaluate(() => window.__emit('onBrowserAi', [{ now: '「保存」を押す', running: true, by: '操作', key: '操作:' }]));
     await page.locator('[data-testid="ai-at-work"]').waitFor();
   } },
   { name: 'win-760-browser-ai-at-work', echo: TARGET, width: 760, run: async (page) => {
     await page.locator('.bf-body').waitFor();
-    await page.evaluate(() => window.__emit('onBrowserAi', { now: '「保存」を押す', running: true, by: '操作' }));
+    await page.evaluate(() => window.__emit('onBrowserAi', [{ now: '「保存」を押す', running: true, by: '操作', key: '操作:' }]));
     await page.locator('[data-testid="ai-at-work"]').waitFor();
   } },
   // mac のタイトルバー（#1274）: 信号機の右にテスト先とブランチ、検索の右に AI の作業中・テストの実行中

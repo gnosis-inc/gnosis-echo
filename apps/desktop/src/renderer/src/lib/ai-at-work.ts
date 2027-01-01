@@ -28,6 +28,8 @@ export type AiAtWork = { run: boolean; now: string; doing?: AiDoing; halt: (() =
 
 /** 会話の AI・CLI が見えているタブを動かしているときの行の id（タブを指さないときは、ペイン A の見えているタブが相手） */
 export const PAGE_AI_ROW = 'page';
+/** 並んで動くと複数になるので、行の id は「page:だれ:タブ」 */
+export const isPageAiRow = (id: string): boolean => id === PAGE_AI_ROW || id.startsWith(`${PAGE_AI_ROW}:`);
 
 /**
  * このタブを今 AI が動かしているか。tab.ai = タブを借りている AI の行（テスト・探検・仕事）。
@@ -36,7 +38,7 @@ export const PAGE_AI_ROW = 'page';
 export function aiAtWork(tab: { id: string; ai?: string } | null | undefined, rows: readonly AiWorkRow[], visibleOfA: boolean): AiAtWork | null {
   if (!tab) return null;
   const row = rows.find(
-    (x) => x.running && !x.waiting && (x.tabId === tab.id || (tab.ai !== undefined && x.id === tab.ai) || (x.id === PAGE_AI_ROW && !x.tabId && visibleOfA)),
+    (x) => x.running && !x.waiting && (x.tabId === tab.id || (tab.ai !== undefined && x.id === tab.ai) || (isPageAiRow(x.id) && !x.tabId && visibleOfA)),
   );
   return row ? { run: Boolean(row.run), now: row.now, ...(row.doing ? { doing: row.doing } : {}), halt: row.halt ?? null } : null;
 }
