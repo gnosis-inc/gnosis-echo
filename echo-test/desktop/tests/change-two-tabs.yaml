@@ -1,0 +1,137 @@
+id: change-two-tabs
+title: 変更の確認の AI が、書きかけの画面を残したまま別のタブを見て戻れる
+purpose: 2 枚のタブを行き来しないと確かめられない変更も echo の AI が確かめられ、足したタブは終わると残らない（#1797）
+features:
+  - 変更
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-tabs
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: check
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 変更の画面を開く
+        selector: "[data-nav=change]"
+      - action: click
+        describe: 古い変更まで読み込む
+        role: button
+        name: さらに読み込む
+        exact: true
+      - action: click
+        describe: まだ確かめていない変更を開く
+        role: button
+        name: 過去の変更 98
+        exact: true
+      - action: click
+        describe: AI に確かめさせる
+        role: button
+        name: AI で確かめる
+        exact: true
+  - id: kept
+    after:
+      - check
+    check:
+      confirms: 変更
+      steps:
+        - action: expectVisible
+          describe: 別のタブを見て戻っても書きかけが残っていたと、AI の結果に出る
+          timeoutMs: 90000
+          text: 別のタブを見て戻っても、書きかけが残っていました
+      causedBy: check
+  - id: to-browser
+    after:
+      - kept
+    steps:
+      - action: click
+        describe: 左の欄のブラウザを開く
+        role: button
+        name: ブラウザ
+        exact: true
+  - id: closed
+    after:
+      - to-browser
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: AI が足したタブは残っていない
+          selector: .bside-tab-item:has-text("足したタブ")
+          count: 0
+      causedBy: check
+  - id: tidy
+    after:
+      - closed
+    steps:
+      - action: click
+        describe: 確認のタブを閉じる（自分で始めた確認のタブは、終わっても残る）
+        selector: .bside-tab-item:has(.bside-review-mark) .bside-tab-close
+  - id: no-review-tab
+    after:
+      - tidy
+    check:
+      confirms: 変更
+      steps:
+        - action: expectCount
+          describe: ほかのテストのために、確認のタブを残していない
+          selector: .bside-review-mark
+          count: 0
+      causedBy: tidy

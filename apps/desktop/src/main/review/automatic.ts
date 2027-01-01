@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { observedScreenPath } from './screen-path.ts';
 import type { AiProvider } from '@gnosis-echo/ai';
 import type { PageActResult, PageStep } from '../browser/page-steps.ts';
-import { inspectReviewTarget, type ReviewPage } from './agent.ts';
+import { inspectReviewTarget, type ReviewPage, type ReviewTabs } from './agent.ts';
 import { PLAN_CAPS, chunkCaps, planChunks, planReview, type ReviewPlan } from './planner.ts';
 import { planInputChecks } from './input-checks.ts';
 import { reviewTargetPending } from './state.ts';
@@ -28,6 +28,8 @@ export type AutoDeps = {
   /** 並んで動くほかの確認と、データの番を分け合う（無ければ 1 件だけで動いている） */
   gate?: DataGate;
   screenshot: () => Promise<string | null>;
+  /** 同じログインで別のタブを開いて切り替える。end = この画面のために開いたタブを片付けて、始めのタブに戻る */
+  tabs?: ReviewTabs & { end: () => void };
   capture: (id: string, targetId: string) => Promise<ReviewRun>;
   endPage: () => void;
   tests: (ids: string[], started: (execution: ReviewTestExecution) => void, run: ReviewRun) => Promise<ReviewTest[]>;
@@ -263,7 +265,7 @@ export class AutomaticReview {
           throw e;
         }
         if (stopped()) break;
-        const observation = await inspectReviewTarget({ ai, pr: run.pr, target, context, lang: this.deps.lang(), read: this.deps.read, screenshot: this.deps.screenshot, act, stopped, progress, waitedMs: (since => () => turn.waitedMs - since)(turn.waitedMs), inputStarting: () => update(r => {
+        const observation = await inspectReviewTarget({ ai, pr: run.pr, target, context, lang: this.deps.lang(), read: this.deps.read, screenshot: this.deps.screenshot, act, stopped, progress, tabs: this.deps.tabs, waitedMs: (since => () => turn.waitedMs - since)(turn.waitedMs), inputStarting: () => update(r => {
           const current = r.targets.find(x => x.id === target.id)!;
           if (current.inputStartedAt) throw new Error(t('この入力はすでに試行を開始しています'));
           current.inputStartedAt = new Date().toISOString();
@@ -275,6 +277,8 @@ export class AutomaticReview {
         let evidence: string[] = [];
         try { if (!stopped()) { const captured = await this.deps.capture(run.id, target.id); evidence = captured.targets.find((x) => x.id === target.id)!.evidence.slice(-1).map((e) => e.id); } }
         catch (e) { progress(e instanceof Error ? e.message : String(e)); }
+        // 写真は AI が最後に見ていたタブで撮るので、片付けはその後
+        this.deps.tabs?.end();
         update((r) => {
           const current = r.targets.find((x) => x.id === target.id)!;
           // 地図に無い新しい画面は、確認の前のパスが / のまま。確認できたときだけ、見た本当のパスに直す（見に行く・前の写真がそれで探す）
@@ -310,6 +314,6 @@ export class AutomaticReview {
     } catch (e) {
       // Project closure or an externally removed local file must not leave an unhandled promise.
       try { update((r) => { r.automation!.status = stopped() ? 'stopped' : 'waiting'; r.automation!.message = (task.stop && task.reason) || (e instanceof Error ? e.message : String(e)); }); } catch { /* no longer writable */ }
-    } finally { turn.end(); task.tests = false; this.deps.endPage(); if (this.active === task) this.active = null; this.deps.progress?.(run.id); }
+    } finally { turn.end(); task.tests = false; this.deps.tabs?.end(); this.deps.endPage(); if (this.active === task) this.active = null; this.deps.progress?.(run.id); }
   }
 }

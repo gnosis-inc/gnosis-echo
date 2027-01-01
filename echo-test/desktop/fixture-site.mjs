@@ -18,6 +18,8 @@
 //               （AI が考えている間に書き足すテスト）
 //   /upload  CSV を選ぶ欄（複数可）。選んだファイルごとに「名前: 行数 行」を出す
 //   /settings  「設定」と右に寄った「保存」ボタン（押すと「保存しました」）。変わった画面の例（fixture-review.mjs・tests/change-compare.yaml）
+//   /draft  「名前」の欄と、保存していない中身（読み直すと消える）。モデル fixture-tabs は変更の確認の AI で、ここに書きかけたまま
+//               /draft/other を別のタブで開き、戻って書きかけが残っているかを見る（tests/change-two-tabs.yaml #1797）
 //   /unreadable  白地に白文字の「-」ボタン（人の目に読めない。expectVisible の readable で落ちる）
 //   /broken-layout  透明な板に覆われた「次へ」の矢印と、重なった「振込金額」「利用可能額」（初期テストの expectNoOverlap で落ちる #1435）
 //   /clean-layout   崩れていない画面。装飾の重なり（aria-hidden）と、意図して覆った無効の矢印（disabled）だけがある（初期テストが通る）
@@ -120,6 +122,30 @@ const FAKE_CODE = [
 ].join('\n');
 /** 「押すボタンを押して」の台本で、押した後に考えている間（札が「考えています」のまま残るか）を見せる長さ */
 export const FAKE_THINK_MS = 12_000;
+/** 変更の確認の AI の台本（モデル fixture-tabs）: 書きかける → 別のタブでほかの画面を見る → 戻って書きかけが残っているかを見る */
+function fakeTabsReview(body) {
+  const msgs = body.messages ?? [];
+  const results = msgs.filter((m) => m.role === 'tool').map((m) => text(m.content));
+  const act = (name, args) => ({ role: 'assistant', content: null, tool_calls: [{ id: `tabs_${results.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+  if (body.response_format) {
+    // 確認の計画だけに答える（まとめ・見立ては空で返し、echo の側で作れなかった扱いになる）
+    const planning = text(msgs[0]?.content).startsWith('Plan an automatic application change review');
+    const files = planning ? JSON.parse(text(msgs.at(-1).content)).pr.files.map((f) => f.path) : [];
+    return { role: 'assistant', content: JSON.stringify(planning ? { screens: [{ name: '書きかけの画面', screenId: '', sources: files.slice(0, 1), steps: '書きかけたまま別のタブでほかの画面を開く', expected: '書きかけが残る', reason: '試験の例' }], tests: [], skipped: [] } : {}) };
+  }
+  if (!body.tools?.some((x) => x.function?.name === 'finish')) return { role: 'assistant', content: '試験の返事' };
+  const first = /"id":"([^"]+)"[^}]*"first":true/.exec(results[3] ?? '')?.[1] ?? '';
+  const steps = [
+    () => act('read_screen', {}),
+    () => act('act', { action: 'goto', describe: '書きかけの画面を開く', path: '/draft' }),
+    () => act('act', { action: 'fill', describe: '名前を書きかける', role: 'textbox', name: '名前', value: '検証用' }),
+    () => act('tab', { action: 'open', url: '/draft/other' }),
+    () => act('tab', { action: 'use', id: first }),
+  ];
+  if (steps[results.length]) return steps[results.length]();
+  const kept = results[3].includes('ほかの画面の中身') && results.at(-1).includes('未保存: 検証用');
+  return act('finish', kept ? { outcome: 'expected', actual: '別のタブを見て戻っても、書きかけが残っていました', quote: '未保存: 検証用' } : { outcome: 'blocked', actual: `失敗（${results.slice(3).join(' / ').slice(0, 1500)}）`, quote: '' });
+}
 const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => x?.text ?? '').join(' ') : '');
 /** 偽の AI の答え。wait = 答えるまで待つ時間（考えている間の画面を見せる台本だけ） */
 function fakeChat(body, port) {
@@ -241,6 +267,12 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
       if (body.model === 'fixture-limit') {
         return res.writeHead(429, { 'content-type': 'application/json', 'retry-after-ms': '0' }).end(JSON.stringify({ error: { message: 'usage limit reached', type: 'rate_limit_error', code: 'rate_limit_exceeded' } }));
       }
+      if (body.model === 'fixture-tabs') {
+        const response = fakeChat({ model: body.model }, port).body;
+        response.choices[0].message = fakeTabsReview(body);
+        response.choices[0].finish_reason = response.choices[0].message.tool_calls ? 'tool_calls' : 'stop';
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
+      }
       if (body.model === 'fixture-presence') {
         const planning = body.tools?.some((x) => x.function?.name === 'propose_plan');
         if (!planning) {
@@ -302,6 +334,8 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
     if (path === '/unreadable') return send(res, 200, page('読めないボタン', `<div style="background:#fff;padding:16px"><button style="border:0;background:none;color:#fff;padding:8px 16px">-</button></div>`));
     // 変わった画面の例（保存ボタンが右。fixture-shots/after.jpg）。押すと「保存しました」
     if (path === '/settings') return send(res, 200, page('設定', `<p>通知のメール</p><button style="margin-left:196px" onclick="document.getElementById('done').textContent='保存しました'">保存</button><p id="done" role="status"></p>`));
+    if (path === '/draft/other') return send(res, 200, page('足したタブ', '<p>ほかの画面の中身</p>'));
+    if (path === '/draft') return send(res, 200, page('書きかけの画面', `<label>名前<input oninput="document.getElementById('draft').textContent='未保存: '+this.value"></label><p id="draft"></p>`));
     // 別窓で開くプレビュー（#1406）。一覧で押すと別窓が開き、見終えたら閉じて一覧に戻る（テストの closeTab）
     if (path === '/files') return send(res, 200, page('ファイル一覧', `<p>sales.csv</p><button onclick="window.open('/files/preview', '_blank')">プレビュー</button>`));
     if (path === '/files/preview') return send(res, 200, page('sales.csv のプレビュー', '<table><tr><th>店</th><th>売上</th></tr><tr><td>渋谷店</td><td>1200</td></tr></table>'));

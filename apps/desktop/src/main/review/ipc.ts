@@ -6,7 +6,7 @@ import { forgeNetFor } from '../git-net.ts';
 import type { BrowserState } from '../browser/browser-host.ts';
 import type { AiProvider } from '@gnosis-echo/ai';
 import { AutomaticReview, type AutoDeps } from './automatic.ts';
-import { mayChangeData } from './action-policy.ts';
+import { mayChangeData, reviewActionProblem } from './action-policy.ts';
 import { DataGate } from './data-gate.ts';
 import type { ActionTarget } from '../browser/page-driver.ts';
 import type { PageActResult } from '../browser/page-steps.ts';
@@ -17,6 +17,7 @@ import { decideRelated, relatedRows, screensFromImpact, screensFromRun, type Rel
 import { ReviewGuides } from './guide.ts';
 import type { HighlightPage } from '../browser/change-highlights.ts';
 import { generateHypotheses } from './hypotheses.ts';
+import { besideTabs } from './beside-tabs.ts';
 import { boundTabProblem } from './tab-binding.ts';
 import { REVIEW_LANES, ReviewTurns, TurnCancelled } from './turns.ts';
 import { unresolvedReviewCount } from './state.ts';
@@ -84,7 +85,7 @@ type ReviewDeps = {
   flowChanged: () => void;
   preview: { interaction: () => number; open: (path?: string, environment?: ReviewEnvironment) => Promise<void>; openPr: (pr: ReviewMarkPr, environment?: ReviewEnvironment, run?: string) => Promise<void>; page: (environment?: ReviewEnvironment) => Promise<HighlightPage | null>; context: (environment?: ReviewEnvironment) => ImpactContext };
   /** 変更の流れ（#758）: AI のタブを開く・その変更のタブを見せる・一覧が変わったと画面に知らせる */
-  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; changed: () => void; auto: () => ChangeAuto; setAuto: (on: boolean, kind?: ChangeAutoKind) => void; quitting: () => boolean; absent: () => boolean; meter: AiMeter };
+  changes: { openTab: (pr: ReviewPr, run?: string, account?: string) => Promise<string>; tabAccount: (auto: boolean) => string; lookTab: (run: ReviewRun, target: ReviewRun['targets'][number]) => Promise<string | void>; showTab: (url: string, run?: string) => boolean; activateTab: (id: string) => void; beginAutoTab: (id: string) => void; endAutoTab: (id: string) => void; /** 確認のタブと同じブラウザ（同じログイン）に、裏で 1 枚足す・片付ける（人が前に出していたら残す） */ openBeside: (tab: string, url: string) => string | null; endBeside: (id: string) => void; changed: () => void; auto: () => ChangeAuto; setAuto: (on: boolean, kind?: ChangeAutoKind) => void; quitting: () => boolean; absent: () => boolean; meter: AiMeter };
 };
 /** 持ち場がテスト先ごとに替えるもの */
 type StationDeps = Pick<ReviewDeps, 'automatic' | 'epoch' | 'ai' | 'lang' | 'root' | 'baseUrl' | 'open' | 'tabRun' | 'state' | 'tabState' | 'screenshot' | 'changes'>;
@@ -100,7 +101,8 @@ export function registerReviewIpc(deps: ReviewDeps & {
     if (['review:latest', 'review:result', 'review:hypotheses', 'review:hypothesisResult', 'review:end', 'review:trash'].includes(name) && owns(String(args[0]))) throw new Error(t('AI がこの確認を進めています。先に止めてください'));
     return listener(event, ...args);
   });
-  type Binding = { root: string; epoch: number; run: string; target: string; tab: string; account: string; fresh?: number; history: Array<{ action: string; describe: string }> };
+  /** at = AI がいま見ているタブ（ふだんは tab）・extra = この画面の確認のために AI が足したタブ */
+  type Binding = { root: string; epoch: number; run: string; target: string; tab: string; at: string; extra: string[]; account: string; fresh?: number; history: Array<{ action: string; describe: string }> };
   /** 確認が使っているタブ。人の分と、並んで動く AI の確認ごとに 1 つずつ持つ（互いのタブを取り違えない #1701） */
   type Seat = { active: Binding | null; opening: boolean };
   const human: Seat = { active: null, opening: false };
@@ -266,7 +268,7 @@ export function registerReviewIpc(deps: ReviewDeps & {
         if (root !== deps.root() || epoch !== deps.epoch()) throw new Error(t('テスト先が変更されました'));
         const tab = state.tabs.find((x) => x.active)?.id;
         if (!tab) throw new Error(t('対象画面を開けませんでした'));
-        seat.active = { root, epoch, run: id, target: targetId, tab, account: state.account, fresh: state.tabs.find((x) => x.active)?.fresh, history: [] };
+        seat.active = { root, epoch, run: id, target: targetId, tab, at: tab, extra: [], account: state.account, fresh: state.tabs.find((x) => x.active)?.fresh, history: [] };
         return state;
       } finally { seat.opening = false; }
     };
@@ -274,8 +276,8 @@ export function registerReviewIpc(deps: ReviewDeps & {
     const capture = async (seat: Seat, id: string, targetId: string, ready: boolean, auto = false) => {
       const root = deps.root(), epoch = deps.epoch(), binding = seat.active;
       const check = () => {
-        const state = (auto && binding ? deps.tabState(binding.tab) : null) ?? deps.state();
-        if (epoch !== deps.epoch() || root !== deps.root() || seat.active !== binding || !binding || binding.epoch !== epoch || binding.root !== root || binding.run !== id || binding.target !== targetId || !state.tabs.some((x) => (auto || x.active) && x.id === binding.tab && x.account === binding.account && x.fresh === binding.fresh)) {
+        const state = (auto && binding ? deps.tabState(binding.at) : null) ?? deps.state();
+        if (epoch !== deps.epoch() || root !== deps.root() || seat.active !== binding || !binding || binding.epoch !== epoch || binding.root !== root || binding.run !== id || binding.target !== targetId || !state.tabs.some((x) => (auto || x.active) && x.id === (auto ? binding.at : binding.tab) && x.account === binding.account && x.fresh === binding.fresh)) {
           throw new Error(t('対象画面を開き直してから撮影してください'));
         }
         if (state.loading || state.autoLogin || state.passkey || !ready) throw new Error(t('ログイン・データ・画面の準備を確認してください'));
@@ -286,7 +288,7 @@ export function registerReviewIpc(deps: ReviewDeps & {
       const target = targetOf(run, targetId);
       const base = run.settings.after;
       if (!base || new URL(state.url).origin !== new URL(base).origin) throw new Error(t('登録した環境の画面で撮影してください'));
-      const image = await deps.screenshot(auto ? binding?.tab : undefined);
+      const image = await deps.screenshot(auto ? binding?.at : undefined);
       if (!image || check().url !== state.url) throw new Error(t('撮影中に画面が変わりました。もう一度撮影してください'));
       const size = nativeImage.createFromDataURL(image).getSize();
       // Re-read after the asynchronous capture so another saved judgement is never overwritten.
@@ -306,13 +308,21 @@ export function registerReviewIpc(deps: ReviewDeps & {
       // 変更の流れ（#758）が開いた AI のタブ。次の context() でこのタブに縛る（見えているタブではなく）
       let requestedTab: string | undefined;
       // AI の確認は押したときのタブ（#732 の PR 用のタブ）に縛る。人が別のタブを見ていても続け、そのタブが閉じたら止める（#733）
-      const bound = () => {
+      const first = () => {
         const active = seat.active;
         if (!active || active !== autoBinding || active.root !== deps.root() || active.epoch !== deps.epoch()) throw new Error(t('操作するタブが変わりました。自動確認を再開してください'));
         const problem = boundTabProblem(active, deps.tabState(active.tab), readReview(active.root, active.run), deps.baseUrl());
         if (problem) throw new Error(problem);
-        return active.tab;
+        return active;
       };
+      const tabs = besideTabs<Binding>({
+        first, current: () => autoBinding, tabState: deps.tabState,
+        problem: (active, tab, state) => boundTabProblem({ ...active, tab }, state, readReview(active.root, active.run), deps.baseUrl()),
+        refuse: (active, url) => reviewActionProblem({ action: 'goto', describe: '', path: url }, null, readReview(active.root, active.run).settings.after),
+        openBeside: deps.changes.openBeside,
+        close: (id) => { deps.automatic.endPage(id); deps.changes.endBeside(id); },
+      });
+      const bound = tabs.at;
       const review = new AutomaticReview({ ...deps.automatic, gate, endPage: () => { if (planningTab) deps.automatic.endPage(planningTab); }, progress: () => deps.changes.changed(), ended: (id, at) => changes.ended(id, at), context: (baseUrl, account) => {
         autoBinding = null;
         const pinned = requestedTab ? deps.tabState(requestedTab) : null;
@@ -334,6 +344,7 @@ export function registerReviewIpc(deps: ReviewDeps & {
           return needsTurn ? { ...result, needsTurn } : result;
         },
         screenshot: async () => { const tab = bound(); const image = await deps.screenshot(tab); bound(); return image; },
+        tabs,
         open: async (run, target) => {
           // 前の対象で縛ったタブ、まだなら押したときのタブを使う。見えていなくてもよい
           const prior = autoBinding, tabId = prior?.tab ?? planningTab;
@@ -368,7 +379,7 @@ export function registerReviewIpc(deps: ReviewDeps & {
       get busy() { return lanes.some((x) => x.review.busy); },
       owns: (id: string) => lanes.some((x) => x.review.owns(id)),
       /** 動いている確認が使っているタブか（ほかの AI の操作を断るのはこのタブだけ） */
-      holdsTab: (tab: string) => lanes.some((x) => x.review.busy && (x.tab === tab || x.seat.active?.tab === tab)),
+      holdsTab: (tab: string) => lanes.some((x) => x.review.busy && (x.tab === tab || x.seat.active?.tab === tab || x.seat.active?.extra.includes(tab))),
       /** key = 確認の id・縛ったタブの id・始めている最中の PR の URL。無ければ全部止める */
       stop: (key?: string, reason?: string) => {
         for (const x of lanes) if (key === undefined || x.review.owns(key) || (x.review.busy && (x.tab === key || x.starting === key))) x.review.stop(reason);
@@ -430,7 +441,7 @@ export function registerReviewIpc(deps: ReviewDeps & {
       /** 確認のタブで起きた手を、撮る証拠の履歴に入れる。tabId = 手が起きたタブ */
       observe: (seats: Seat[], step: Step, state: BrowserState, tabId?: string) => {
         for (const { active } of seats) {
-          if (active && active.epoch === deps.epoch() && active.root === deps.root() && (tabId ? tabId === active.tab : state.tabs.some((tab) => tab.active && tab.id === active.tab)) && active.history.length < 1000) {
+          if (active && active.epoch === deps.epoch() && active.root === deps.root() && (tabId ? tabId === active.tab || active.extra.includes(tabId) : state.tabs.some((tab) => tab.active && tab.id === active.tab)) && active.history.length < 1000) {
             active.history.push({ action: step.action, describe: step.describe.slice(0, 4000) });
           }
         }

@@ -5693,6 +5693,8 @@ function backgroundStation(): Parameters<typeof registerReviewIpc>[0]['backgroun
       activateTab: () => {},
       beginAutoTab: (id) => tabs.begin(id),
       endAutoTab: (id) => void tabs.close(id),
+      openBeside: (tab, url) => browserHost.reviewTabBeside(tab, url),
+      endBeside: (id) => void browserHost.endAutoReview(id),
       lookTab: human,
       showTab: human,
       changed: () => {
@@ -5991,6 +5993,8 @@ function registerIpc(): void {
       activateTab: (id) => browserHost.activateTab(id),
       beginAutoTab: (id) => browserHost.beginAutoReview(id),
       endAutoTab: (id) => void browserHost.endAutoReview(id),
+      openBeside: (tab, url) => browserHost.reviewTabBeside(tab, url),
+      endBeside: (id) => void browserHost.endAutoReview(id),
       changed: () => {
         mobileWork.changed();
         win?.webContents.send('change:changed');
