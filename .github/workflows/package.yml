@@ -413,7 +413,7 @@ jobs:
       # GitHub の OIDC の札は数分で切れるので、ログインはパッケージの直前に置き、署名のトークンは次の段の頭で 1 回だけ取る
       - name: Azure login (Windows)
         if: matrix.name == 'windows' && needs.plan.outputs.official == 'true' && vars.ECHO_WIN_SIGN_ENDPOINT != ''
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
