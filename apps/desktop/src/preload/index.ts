@@ -857,9 +857,9 @@ const api = {
       ipcRenderer.removeListener('app:window', listener);
     };
   },
-  /** main から本文を切り替える（browser = ブラウザを出す、tests = 人が枠の ⋯ でブラウザを閉じたのでテストの一覧へ） */
-  onBrowserMode: (handler: (mode: 'tests' | 'browser') => void): (() => void) => {
-    const listener = (_e: unknown, mode: 'tests' | 'browser') => handler(mode);
+  /** main から本文を切り替える（browser = ブラウザを出す、tests = 人が枠の ⋯ でブラウザを閉じたのでテストの一覧へ）。tab = 出すタブ（アプリのテスト先でも出す） */
+  onBrowserMode: (handler: (mode: 'tests' | 'browser', tab?: string) => void): (() => void) => {
+    const listener = (_e: unknown, mode: 'tests' | 'browser', tab?: string) => handler(mode, tab);
     ipcRenderer.on('browser:mode', listener);
     return () => {
       ipcRenderer.removeListener('browser:mode', listener);

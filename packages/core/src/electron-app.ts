@@ -55,7 +55,8 @@ export function appKeychainArgs(platform: NodeJS.Platform = process.platform): s
  * 起動したアプリを mac で一番前に出さない部品（electron -r で先に読み込むフックに差し込む。`const { app } = require('electron')` の後に置く）。
  * 窓を透明にしても、アプリそのものは起動のたびに前に来て、人がほかのアプリで打っている文字の入力先を奪う（#1810）。
  * stayBack(true) の間は前に出られないアプリとして動かし（Dock にも出ない）、アプリが自分で出直す頼み（Dock に出す・種類を変える）は
- * 覚えるだけにする。stayBack(false) で覚えた種類に戻す。mac 以外では何もしない
+ * 覚えるだけにする。stayBack(false) で覚えた種類に戻す。mac 以外では何もしない。
+ * 準備（ready）の前に prohibited にすると、窓の描画が始まらず映しも写しも届かない（#1822）ので、それまでは accessory（Dock に出ない種類）にしておく
  */
 export const APP_STAY_BACK = `
   const stayBack = (() => {
@@ -71,7 +72,9 @@ export const APP_STAY_BACK = `
       dock.show = () => { want = 'regular'; return back ? Promise.resolve() : show(); };
       dock.hide = () => { want = 'accessory'; if (!back) hide(); };
     }
-    return (on) => { back = on; try { set(on ? 'prohibited' : want); } catch {} };
+    const fit = () => { try { set(!back ? want : app.isReady() ? 'prohibited' : 'accessory'); } catch {} };
+    app.once('ready', fit);
+    return (on) => { back = on; fit(); };
   })();
 `;
 
