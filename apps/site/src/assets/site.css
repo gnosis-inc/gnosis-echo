@@ -246,7 +246,39 @@ html[data-device='mobile'] .dl-phone { display: flex; }
 .legal table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 14px; display: block; overflow-x: auto; }
 .legal th, .legal td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 
+/* はじめるページ（/start/）。アプリの中（html[data-in-echo]）では、宣伝とダウンロードの帯を畳む */
+.start h2 { font-size: 20px; margin: 0 0 12px; }
+.start section { margin-top: 40px; }
+.start h3 { margin: 0; font-size: 16px; }
+.start p { margin: 0; }
+.start-noapp, .start-later { font-size: 14px; color: var(--muted); }
+.start .start-later { margin-top: 12px; }
+.start-list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.start-row { display: flex; align-items: center; gap: 16px; padding: 16px 20px; }
+.start-row + .start-row { border-top: 1px solid var(--line); }
+.start-what { flex: 1; min-width: 0; }
+.start-what p, .start-card p, .start-own p { font-size: 14px; color: var(--muted); }
+.start-mark { flex: none; width: 24px; height: 24px; border: 2px solid var(--line-strong); border-radius: 50%; display: grid; place-items: center; }
+.start-mark[hidden] { display: none; }
+.start-row.done .start-mark { border-color: var(--accent); background: var(--accent); }
+.start-row.done .start-mark::after { content: ''; width: 5px; height: 10px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.start-state, .start-where { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.start-row .try-btn, .start-own .try-btn { flex: none; min-width: 104px; }
+.start-row.done .try-btn { background: none; border: 1px solid var(--line-strong); color: var(--fg); font-weight: 400; }
+.start-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.start-card { display: flex; flex-direction: column; gap: 6px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); color: var(--fg); text-decoration: none; }
+.start-card:hover { border-color: var(--accent); color: var(--fg); }
+.start-card span { margin-top: auto; color: var(--accent); font-size: 18px; }
+.start-own { display: flex; align-items: center; gap: 20px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.start-own > div { flex: 1; }
+.start .start-own h2 { font-size: 16px; margin: 0; }
+html[data-in-echo] .top-dl, html[data-in-echo] .start-noapp, html[data-in-echo]:has(.start) :is(.top-nav, .search) { display: none; }
+html[data-in-echo]:has(.start) .top-lang { margin-left: auto; }
+@media (max-width: 640px) { .start-cards { grid-template-columns: 1fr; } .start-row, .start-own { flex-wrap: wrap; } .start-what, .start-own > div { flex-basis: 70%; } }
+
 /* 試すページ（/try/） */
+.try-back { margin: 0 0 12px; font-size: 14px; }
+.try-back a { text-decoration: none; }
 .try-lead { margin: 0 0 16px; }
 .try-toc { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .try-toc a { text-decoration: none; }

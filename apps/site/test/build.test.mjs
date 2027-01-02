@@ -247,6 +247,23 @@ test('build: 英語の記事の内部リンクは英語のページを指す', a
   assert.deepEqual(wrong, []);
 });
 
+test('build: はじめるページを日英で書き出し、つなぐもの・試す節・設定の場所が揃う', async () => {
+  const out = await mkdtemp(path.join(os.tmpdir(), 'echo-site-'));
+  await build(out);
+  for (const dir of ['', 'en/']) {
+    const html = await readFile(path.join(out, `${dir}start/index.html`), 'utf8');
+    // アプリへ渡せるのは、設定の欄を開くリンクだけ。アプリが状態を知らせるまでは隠しておく
+    const links = [...html.matchAll(/<a [^>]*href="(gnosis-echo:[^"]*)"[^>]*>/g)];
+    assert.deepEqual(links.map((m) => m[1]), ['repo', 'ai', 'account', 'target'].map((id) => `gnosis-echo://setup/${id}`));
+    for (const [tag] of links) assert.match(tag, / data-start-link.* hidden>/);
+    // 状態が届くまで、空の丸（選択肢に見える）も出さない
+    assert.equal((html.match(/data-start-mark hidden/g) ?? []).length, 3);
+    const tryHtml = await readFile(path.join(out, `${dir}try/index.html`), 'utf8');
+    for (const [, id] of html.matchAll(new RegExp(`href="/${dir}try/#(\\w+)"`, 'g'))) assert.match(tryHtml, new RegExp(`id="${id}"`));
+    assert.match(tryHtml, new RegExp(`href="/${dir}start/"`));
+  }
+});
+
 test('build: 試すページを日英で書き出し、節の # と見本・一覧のファイルが揃う', async () => {
   const out = await mkdtemp(path.join(os.tmpdir(), 'echo-site-'));
   await build(out);

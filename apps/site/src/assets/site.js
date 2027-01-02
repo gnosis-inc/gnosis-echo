@@ -118,7 +118,8 @@
   // 本番の build だけ <html data-ga-id> に測定 ID が入る。無ければ何も読まない・送らない
   const gaId = document.documentElement.dataset.gaId;
   const track = (name, params) => window.gtag?.('event', name, params);
-  if (gaId) {
+  // echo の中では計測を読み込まない（echo が送信を止めるので、コンソールに失敗が並ぶだけになる）
+  if (gaId && !window.__gnosisEcho) {
     window.dataLayer = window.dataLayer || [];
     window.gtag = function gtag() { window.dataLayer.push(arguments); };
     window.gtag('js', new Date());
@@ -264,6 +265,28 @@
       if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       e.preventDefault();
       input.focus();
+    });
+  });
+})();
+
+// ---- はじめるページ（/start/）--------------------------------------------------
+// つないだかどうかは、アプリが echo:setup（{ repo, ai, account } の真偽だけ）で知らせる。届くまではボタンを出さない
+// （ふつうのブラウザ・知らせを送らない古い版では、設定の場所の文字が残る）
+(() => {
+  'use strict';
+  if (window.__gnosisEcho) document.documentElement.dataset.inEcho = '';
+  const root = document.querySelector('[data-start]');
+  if (!root) return;
+  const connect = new Map([...root.querySelectorAll('[data-change]')].map((a) => [a, a.textContent]));
+  window.addEventListener('echo:setup', (e) => {
+    root.querySelectorAll('[data-start-where]').forEach((x) => { x.hidden = true; });
+    root.querySelectorAll('[data-start-link], [data-start-mark]').forEach((x) => { x.hidden = false; });
+    root.querySelectorAll('[data-start-row]').forEach((row) => {
+      const done = e.detail?.[row.dataset.startRow] === true;
+      const link = row.querySelector('[data-start-link]');
+      row.classList.toggle('done', done);
+      row.querySelector('[data-start-done]').hidden = !done;
+      link.textContent = done ? link.dataset.change : connect.get(link);
     });
   });
 })();
