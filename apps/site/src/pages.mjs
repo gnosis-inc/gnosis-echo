@@ -1,6 +1,7 @@
 // ページの枠と各ページの HTML。値はすべて esc() を通してから埋め込む（記事本文の html だけは marked の出力）。
 // 日本語は今の URL のまま、英語は /en/ の下。文言は TEXT に言語ごとに置き、site.lang で選ぶ。
 import { config, github } from '../site.config.mjs';
+import { START_SETUP, START_TEXT, START_TRY } from './start-text.mjs';
 import { TRY_LOGIN, TRY_SECTIONS, TRY_READABLE_TEXT, TRY_TEXT } from './try-text.mjs';
 
 export const LANGS = ['ja', 'en'];
@@ -842,6 +843,47 @@ export function joinedPage(site = {}) {
   return layout({ title: `${t.joinedTitle} — echo`, description: t.joinedLead, active: '', canonical: '/joined/', body, site, noindex: true });
 }
 
+/**
+ * はじめるページ（/start/）。アプリが初回に開く。つなぐものの状態（接続済みか）はアプリが echo:setup で知らせ、
+ * ページからは「設定のどの欄を開くか」のリンクだけを渡す。ブラウザで開いた人には、ダウンロードと設定の場所を見せる
+ */
+export function startPage(site = {}) {
+  const lang = langOf(site);
+  const tt = START_TEXT[lang];
+  const row = (id) => {
+    const s = tt.setup[id];
+    return `<li class="start-row" data-start-row="${id}">
+      <span class="start-mark" aria-hidden="true" data-start-mark hidden></span>
+      <div class="start-what"><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></div>
+      <span class="start-state" data-start-done hidden>${esc(s.done ?? tt.done)}</span>
+      <span class="start-where" data-start-where>${esc(tt.at)}${esc(s.where)}</span>
+      <a class="try-btn" href="gnosis-echo://setup/${id}" data-start-link data-change="${esc(tt.change)}" hidden>${esc(s.connect ?? tt.connect)}</a>
+    </li>`;
+  };
+  const card = (id) => `<a class="start-card" href="${localPath(lang, '/try/')}#${id}"><h3>${esc(tt.try[id].title)}</h3><p>${esc(tt.try[id].body)}</p><span aria-hidden="true">→</span></a>`;
+  const body = `
+<div class="wrap narrow start" data-start>
+  <h1 class="page-title">${esc(tt.title)}</h1>
+  <p class="start-noapp" data-start-noapp>${esc(tt.noApp)} <a href="${localPath(lang, '/')}#download">${esc(tt.download)}</a></p>
+  <section aria-labelledby="start-setup">
+    <h2 id="start-setup">${esc(tt.setupTitle)}</h2>
+    <ul class="start-list">${START_SETUP.map(row).join('')}</ul>
+    <p class="start-later">${esc(tt.later)}</p>
+  </section>
+  <section aria-labelledby="start-try">
+    <h2 id="start-try">${esc(tt.tryTitle)}</h2>
+    <div class="start-cards">${START_TRY.map(card).join('')}</div>
+    <p class="start-later"><a href="${localPath(lang, '/try/')}#login">${esc(tt.tryAll)}</a></p>
+  </section>
+  <section class="start-own" aria-labelledby="start-own">
+    <div><h2 id="start-own">${esc(tt.ownTitle)}</h2><p>${esc(tt.ownBody)}</p></div>
+    <span class="start-where" data-start-where>${esc(tt.at)}${esc(tt.ownWhere)}</span>
+    <a class="try-btn" href="gnosis-echo://setup/target" data-start-link hidden>${esc(tt.own)}</a>
+  </section>
+</div>`;
+  return layout({ title: tt.pageTitle, description: tt.description, active: '', canonical: '/start/', body, site, noindex: true });
+}
+
 /** 試すページの 1 節。見出し・手順・触る部品。最後の節以外は「次へ」で次の節の # へ進む（アプリのチュートリアルが # を見る） */
 function trySection(id, i, inner, site) {
   const tt = TRY_TEXT[langOf(site)];
@@ -911,12 +953,10 @@ export function tryPage(site = {}) {
   };
   const body = `
 <div class="wrap narrow try" data-try>
+  <p class="try-back"><a href="${localPath(lang, '/start/')}">← ${esc(START_TEXT[lang].pageTitle)}</a></p>
   <h1 class="page-title">${esc(tt.title)}</h1>
   <p class="try-lead">${esc(tt.lead)} <span class="muted">${esc(tt.noApp)} <a href="${localPath(lang, '/')}#download">${esc(tt.download)}</a></span></p>
   <p class="try-demo">${esc(tt.demo)}</p>
-  <h2>${esc(tt.choice)}</h2>
-  <p>${esc(tt.optional)}</p>
-  <div class="try-row"><a class="try-btn" href="#form">${esc(tt.start)}</a><a class="try-btn-sub" href="#login">${esc(tt.explore)}</a></div>
   <nav class="try-toc" aria-label="${esc(tt.toc)}">${TRY_SECTIONS.map((id, i) => `<a href="#${id}">${i + 1}. ${esc(s[id].title)}</a>`).join('')}</nav>
   ${TRY_SECTIONS.map((id, i) => trySection(id, i, parts[id], site)).join('\n  ')}
   <p class="try-more"><a href="${localPath(lang, '/try/readable/')}">${esc(TRY_READABLE_TEXT[lang].link)}</a></p>

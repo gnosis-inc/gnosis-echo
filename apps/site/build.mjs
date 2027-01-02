@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import { config } from './site.config.mjs';
 import { approvalPdf } from './src/try-pdf.mjs';
-import { LANGS, SECTIONS, helpArticlePage, helpIndexPage, homePage, joinedPage, legalPage, localPath, notFoundPage, tryPage, tryPopupPage, tryReadablePage } from './src/pages.mjs';
+import { LANGS, SECTIONS, helpArticlePage, helpIndexPage, homePage, joinedPage, legalPage, localPath, notFoundPage, startPage, tryPage, tryPopupPage, tryReadablePage } from './src/pages.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -214,6 +214,7 @@ export async function build(out = path.join(here, 'dist'), { gaId = readGaId(), 
     for (const a of articles) await write(out, `${dir(`/help/${a.slug}/`)}index.html`, helpArticlePage(a, articles, s));
     await write(out, `${dir('/')}404.html`, notFoundPage(s));
     await write(out, `${dir('/joined/')}index.html`, joinedPage(s));
+    await write(out, `${dir('/start/')}index.html`, startPage(s));
     await write(out, `${dir('/try/')}index.html`, tryPage(s));
     await write(out, `${dir('/try/popup/')}index.html`, tryPopupPage(s));
     await write(out, `${dir('/try/readable/')}index.html`, tryReadablePage(s));
