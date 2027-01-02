@@ -2340,6 +2340,16 @@ const appWindows = new AppWindows({
   onFrame: (root, frame) => {
     if (currentProject()?.root === root) win?.webContents.send('app:frame', frame);
   },
+  // ログイン画面など。共通のブラウザに出す（アプリのテスト先は自分のブラウザを持たない。Google などのログインも使い回せる）。
+  // アプリの画面を見ているときだけ前に出し、ほかを見ている間は裏で開く（PC 向けの画面に固定する）
+  openUrl: async (root, url, watching) => {
+    const p = currentProject();
+    const args = commonArgs(p, { url, device: 'pc' });
+    if (!watching || p?.root !== root) return (await browserHost.openTabBehind(args)) !== null;
+    if (!(await browserHost.openTab(args))) return false;
+    win?.webContents.send('browser:mode', 'browser', browserHost.activeTabId);
+    return true;
+  },
 });
 
 /**
@@ -7248,6 +7258,8 @@ function registerIpc(): void {
     const sp = panes.pane(paneOf(pane));
     if (sp && input?.common) {
       await sp.openTab(commonArgs(p, input));
+      // アプリのテスト先では、出すタブを伝えないとアプリの画面のまま
+      if (paneOf(pane) === 'a') win?.webContents.send('browser:mode', 'browser', sp.activeTabId);
       return;
     }
     if (!p || !sp) throw new Error(t('テスト先を開いていません'));
@@ -8414,14 +8426,14 @@ function registerIpc(): void {
       open: async (url) => {
         // 端末は PC に固定する（Google の画面は PC 向けに出す）
         if (!(await browserHost.openTab(commonArgs(currentProject(), { url, device: 'pc' })))) return null;
-        win?.webContents.send('browser:mode', 'browser');
+        win?.webContents.send('browser:mode', 'browser', browserHost.activeTabId);
         return browserHost.activeTabId;
       },
       has: (id) => browserHost.hasTab(id),
       url: (id) => browserHost.tabUrl(id),
       show: (id) => {
         browserHost.activateTab(id);
-        win?.webContents.send('browser:mode', 'browser');
+        win?.webContents.send('browser:mode', 'browser', id);
       },
       close: (id) => browserHost.closeTab(id),
     });

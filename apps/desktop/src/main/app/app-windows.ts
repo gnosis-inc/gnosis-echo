@@ -44,6 +44,8 @@ type AppWindowsDeps = {
   onChange: (root: string, state: AppWindowState) => void;
   /** layer は本体なら null、埋め込みのページならその場所（本体の中の CSS px） */
   onFrame: (root: string, frame: AppFrame) => void;
+  /** アプリが外のブラウザで開こうとしたページ（ログイン画面など）を echo で開く。watching = その画面を本文に映している。開けなければ false */
+  openUrl?: (root: string, url: string, watching: boolean) => Promise<boolean>;
 };
 
 /** 映した画面 1 コマ。窓の本体と、その上に重ねる埋め込みのページで別々に届く */
@@ -283,7 +285,7 @@ export class AppWindows {
       fs.rmSync(path.join(userData, 'DevToolsActivePort'), { force: true });
       const hook = path.join(dir, 'echo-app-hook.cjs');
       fs.writeFileSync(hook, APP_HOOK_SOURCE);
-      link = new AppHookLink();
+      link = new AppHookLink(async (url) => (await this.deps.openUrl?.(root, url, this.running.get(root)?.watching ?? false)) ?? false);
       const hookPort = await link.listen();
       const env = { ...appEnv(home, process.env, this.sessionKey(dir)), GNOSIS_ECHO_APP_HOOK: `${hookPort}:${link.token}` };
       // 残すデータの置き場・つなぐ口は最後に置く（同じ引数が args にあっても、後ろが効く）。

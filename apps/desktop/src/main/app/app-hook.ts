@@ -7,7 +7,10 @@ import { APP_STAY_BACK } from '@gnosis-echo/core';
  * echo の中に映している間、アプリの窓を「見えない・クリックを通す・前に出ない」にして、描画だけは続けさせる
  * （CDP からは窓を出し入れできないので、アプリの中から窓を扱う）。「窓で触る」で元の窓に戻す。
  *
- * echo とは 127.0.0.1 の使い捨てのポートと合言葉でつなぐ。届くのは { shown: boolean } だけ。
+ * echo の中に映している間は、アプリが外のブラウザで開こうとした http(s) のページ（ログイン画面など）も echo に渡す。
+ * 「窓で触る」の間・echo が開けなかったとき・ほかの種類の URL（mailto: など）は、アプリの頼みどおり OS に開かせる
+ *
+ * echo とは 127.0.0.1 の使い捨てのポートと合言葉でつなぐ。echo から届くのは { shown: boolean }・場所の問い合わせ・開いたかの返事だけ。
  * アプリが自分で窓を出し直しても（show・新しい窓）、今の向きに合わせ直す
  */
 export const APP_HOOK_SOURCE = `'use strict';
@@ -18,7 +21,7 @@ export const APP_HOOK_SOURCE = `'use strict';
   process.env.GNOSIS_ECHO_IN_ECHO = '1';
   const [port, token] = spec.split(':');
   if (!port || !token) return;
-  const { app, BrowserWindow } = require('electron');
+  const { app, BrowserWindow, shell } = require('electron');
   const net = require('net');
   let shown = false;
 ${APP_STAY_BACK}
@@ -55,6 +58,24 @@ ${APP_STAY_BACK}
     w.once('ready-to-show', () => fit(w));
   });
   const socket = net.connect(Number(port), '127.0.0.1', () => socket.write(token + '\\n'));
+  // 外のブラウザで開く頼み（echo の返事待ち）。echo が開けなければ元の頼みに戻す
+  const openOutside = shell.openExternal.bind(shell);
+  const opening = new Map();
+  let openSeq = 0;
+  const opened = (id, ok) => {
+    const done = opening.get(id);
+    opening.delete(id);
+    if (done) done(ok);
+  };
+  shell.openExternal = async (url, options) => {
+    const inEcho = !shown && socket.readyState === 'open' && /^https?:/i.test(String(url)) && await new Promise((resolve) => {
+      const id = ++openSeq;
+      opening.set(id, resolve);
+      socket.write(JSON.stringify({ open: String(url), id }) + '\\n');
+    });
+    if (!inEcho) return openOutside(url, options);
+  };
+  socket.on('close', () => { for (const id of [...opening.keys()]) opened(id, false); });
   socket.setEncoding('utf8');
   let rest = '';
   socket.on('data', (chunk) => {
@@ -65,6 +86,10 @@ ${APP_STAY_BACK}
       try { m = JSON.parse(line); } catch { continue; }
       if (m.ask === 'layout') {
         socket.write(JSON.stringify({ id: m.id, layout: layout() }) + '\\n');
+        continue;
+      }
+      if (typeof m.opened === 'boolean') {
+        opened(m.id, m.opened);
         continue;
       }
       if (typeof m.shown !== 'boolean') continue;
@@ -89,6 +114,12 @@ export class AppHookLink {
   private server = net.createServer();
   private peer: net.Socket | null = null;
   private shown = false;
+  private readonly openUrl: (url: string) => Promise<boolean>;
+
+  /** openUrl = アプリが外のブラウザで開こうとしたページを echo で開く。開けなければ false（アプリが OS に開かせる） */
+  constructor(openUrl: (url: string) => Promise<boolean> = async () => false) {
+    this.openUrl = openUrl;
+  }
 
   async listen(): Promise<number> {
     this.server.on('connection', (s) => {
@@ -112,7 +143,11 @@ export class AppHookLink {
           if (rest.length > 1_000_000) return void s.destroy();
           for (const line of lines) {
             try {
-              const m = JSON.parse(line) as { id?: unknown; layout?: unknown };
+              const m = JSON.parse(line) as { id?: unknown; layout?: unknown; open?: unknown };
+              if (typeof m.id === 'number' && typeof m.open === 'string') {
+                void this.open(s, m.id, m.open);
+                continue;
+              }
               if (typeof m.id === 'number') this.asks.get(m.id)?.(m.layout);
               if (typeof m.id === 'number') this.asks.delete(m.id);
             } catch {
@@ -131,6 +166,18 @@ export class AppHookLink {
     });
     await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
     return (this.server.address() as net.AddressInfo).port;
+  }
+
+  /** アプリの頼みは信じすぎない: http(s) だけを開く */
+  private async open(peer: net.Socket, id: number, raw: string): Promise<void> {
+    let opened = false;
+    try {
+      const url = new URL(raw);
+      if (/^https?:$/.test(url.protocol)) opened = await this.openUrl(url.href);
+    } catch {
+      // URL でない・開けなかった: アプリに任せる
+    }
+    if (!peer.destroyed) peer.write(`${JSON.stringify({ opened, id })}\n`);
   }
 
   private asks = new Map<number, (layout: unknown) => void>();

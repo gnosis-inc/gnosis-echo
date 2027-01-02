@@ -92,7 +92,7 @@ import type { ShortcutId } from './lib/shortcuts.js';
 import { asTheme, type ThemeSetting } from './lib/theme';
 import { uiZoomKey } from './lib/ui-zoom';
 import { SECTION_LABEL, SETTINGS_ITEMS, SETTINGS_SECTIONS, SETTINGS_TABS, isBetaTab, searchSettings, tabLabel } from './lib/settings-search.js';
-import { bodyAt, onBrowserSignal, openDetailFrom, shownMode, type BodyMode, type BodyState } from './lib/body-mode.js';
+import { appPageShown, bodyAt, onBrowserSignal, openDetailFrom, shownMode, type BodyMode, type BodyState } from './lib/body-mode.js';
 import type { SettingsItem, SettingsTab } from './lib/settings-search.js';
 import { INBOX_KIND, kindOf } from './lib/inbox-form.js';
 import type { InboxRow } from './lib/inbox-form.js';
@@ -1393,6 +1393,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const openReviewRange = (id?: string) => { setReviewRange({ on: true, id }); switchMode('review'); };
   /** アプリの中のブラウザの状態（main が持つ本体の写し） */
   const [bState, setBState] = useState<BrowserState | null>(null);
+  /** アプリのテスト先で、アプリの代わりに出している共通のブラウザのタブ（null = アプリを出す） */
+  const [appPage, setAppPage] = useState<string | null>(null);
   const [tutorialOn, setTutorialOn] = useState(tutorial);
   /** メニュー・ページのキーから枠への頼みごと（URL 欄へ・ページ内の検索）。ペインごと */
   const [frameCmd, setFrameCmd] = useState<{ a: FrameCommand | null; b: FrameCommand | null }>({ a: null, b: null });
@@ -2221,10 +2223,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   const showingConsult = consultShown !== null && !selected;
   /**
    * いま本文にアプリの中のブラウザ（echo-browser）が見えているか。
-   * アプリが対象のプロジェクトにブラウザの本文は無い（テストの一覧を見せる）。
+   * アプリが対象のプロジェクトは自分のブラウザを持たないので、共通のブラウザのタブを選んだ・アプリがログイン画面を開いたときだけ出す。
    * 下の awaitBox が描くときに読むので、その前で決める（後ろに置くと、実行がログイン画面で止まったときに描けずに真っ白になる）
    */
-  const showingBrowser = mode === 'browser' && !selected && !showingConsult && !project?.appTarget;
+  const appPageOn = Boolean(project?.appTarget) && appPageShown(appPage, bState?.tabs ?? []);
+  const showingBrowser = mode === 'browser' && !selected && !showingConsult && (!project?.appTarget || appPageOn);
   /** 対応待ちの案内と入力欄。実行中パネル（大）と小窓（compact）の両方から同じものを出す。 */
   const awaitBox = (compact: boolean) => (
     <AwaitBox
@@ -3242,7 +3245,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     else if (sideTabRef.current === 'review') leaveSideTab('chat');
   }, [activeReviewTab]);
   /** いま本文にアプリ（Electron のアプリを別窓で開く・閉じる）が見えているか。ブラウザの代わり */
-  const showingApp = mode === 'browser' && !selected && !showingConsult && Boolean(project?.appTarget);
+  const showingApp = mode === 'browser' && !selected && !showingConsult && Boolean(project?.appTarget) && !appPageOn;
   /** 見えているタブ（会話の AI・CLI が操作するのはこれ） */
   const pageTab = bState?.tabs.find((t) => t.active) ?? null;
   // AI が操作しているタブ。決まったタブを指しているとき（PR の確認 #733）はそのタブで、見えているタブとは限らない
@@ -3427,6 +3430,11 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     }
     // URL がまだ無いテスト先は URL を入れる画面だけ、権限を確かめていない対象は確かめる画面だけ（開くと main が断る）。
     // 共通のセッションのタブはテスト先を替えても開いたままなので、隠さないと画面の上に残る
+    // アプリのテスト先で出すのは、もう開いている共通のブラウザのタブだけ（テスト先のブラウザは開かない）
+    if (project.appTarget && showingBrowser) {
+      window.echo.browserVisible(pageVisible);
+      return;
+    }
     if ((!showingBrowser && !showingReview) || !project.baseUrl || projectOriginConfirmed !== true) {
       window.echo.browserVisible(false);
       return;
@@ -3455,7 +3463,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     const offState = window.echo.onBrowserState((s) => setBState(s));
     const offHistory = window.echo.onBrowserHistory((e) => setHistory((h) => [...h, e as HistoryItem]));
     const offPane = window.echo.onBrowserPane((pb) => setPaneB(pb));
-    const offMode = window.echo.onBrowserMode((m) => onBrowserSignal(m, { browser: () => switchMode('browser'), tests: () => showTests(null) }));
+    const offMode = window.echo.onBrowserMode((m, tab) => onBrowserSignal(m, { browser: () => (tab && (setAiShown(null), setAppPage(tab)), switchMode('browser')), tests: () => showTests(null) }));
     const offNotice = window.echo.onBrowserNotice((m) => setLoginNotice(m));
     // ブラウザでログインが保存された: 「認証」のアカウントの行を読み直す（読み直さないと「実行時にログイン」のまま残る）
     const offAccounts = window.echo.onAccountsChanged(() => void window.echo.getSession().then((list) => setAccounts(list as AccountInfo[])).catch(() => undefined));
@@ -3470,6 +3478,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   }, []);
   useEffect(() => {
     setHistory([]);
+    setAppPage(null);
     // ブラウザの状態は空にしない: どのテスト先のブラウザも 1 列に残る（#1346）ので、空にすると左の欄と本文が一瞬消える。
     // 替えた先の状態は main が知らせてくる
     // モードは戻さない
@@ -3821,6 +3830,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     void followTarget(root).then((ok) => {
       // 替えられなかった: 前に出していたタブに戻す（左の欄と本文のテスト先を食い違わせない）
       if (!ok) return before ? window.echo.browserTab(before, pane) : undefined;
+      setAppPage(id);
       switchMode('browser');
       return window.echo.browserTab(id, pane);
     });
@@ -3846,7 +3856,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
     const pending = approvals?.items.length ?? 0;
     return [
       appTarget
-        ? { key: 'app', label: t('アプリ'), on: showingApp, act: () => switchMode('browser'), icon: <><rect x="1.5" y="2.5" width="11" height="9" rx="1.5" /><path d="M1.5 5 H12.5" /></> }
+        ? { key: 'app', label: t('アプリ'), on: showingApp, act: () => (setAppPage(null), switchMode('browser')), icon: <><rect x="1.5" y="2.5" width="11" height="9" rx="1.5" /><path d="M1.5 5 H12.5" /></> }
         : { key: 'browser', label: t('ブラウザ'), on: showingBrowser && !aiShown, act: () => (setAiShown(null), showBrowserByPerson()), icon: <><circle cx="7" cy="7" r="5.5" /><path d="M1.5 7 H12.5 M7 1.5 C4.5 4.5 4.5 9.5 7 12.5 M7 1.5 C9.5 4.5 9.5 9.5 7 12.5" /></> },
       ...(appTarget || !project
         ? []
