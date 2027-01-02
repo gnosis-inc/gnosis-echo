@@ -81,7 +81,7 @@ test('新規登録（パスワード欄が 2 つ・new-password・登録の URL�
 
 test('ユーザー名だけの画面: autocomplete で名乗る欄は強い見立て、名乗らない 1 つの欄は弱い見立て。ユーザー名だけ渡す', async () => {
   await withPage(`<form onsubmit="event.preventDefault()"><input type="email" autocomplete="username webauthn" id="u"><button>次へ</button></form>`, async (page) => {
-    assert.deepEqual(await scan(page), { pw: false, pwHidden: false, signup: false, user: true, userWeak: false, code: false });
+    assert.deepEqual(await scan(page), { pw: false, pwHidden: false, pwEmpty: false, signup: false, user: true, userWeak: false, code: false });
     await page.fill('#u', 'a@example.test');
     await page.click('button');
     assert.deepEqual(await sent(page), [{ kind: 'user', url: `${ORIGIN}/login`, username: 'a@example.test' }]);
@@ -108,7 +108,7 @@ test('ユーザー名だけの画面に隠しのパスワード欄がある（Cl
   await withPage(CLERK, async (page) => {
     // 保存したログインを入れるとき: 隠しの欄にもパスワードを入れて送る（Clerk はメールアドレスとパスワードを一度に受け取る）
     // 隠しの欄だけのパスワード欄はそう印を付け、ユーザー名の欄も見立てる（保存にユーザー名が無ければ、ここで人を待つ）
-    assert.deepEqual(await scan(page), { pw: true, pwHidden: true, signup: false, user: false, userWeak: true, code: false });
+    assert.deepEqual(await scan(page), { pw: true, pwHidden: true, pwEmpty: true, signup: false, user: false, userWeak: true, code: false });
     assert.equal(await fill(page, 'login', { username: 'a@example.test', password: 'pw-1' }), 'ok');
     assert.equal(await press(page, 'login'), 'ok');
     assert.equal(await page.evaluate(() => document.body.dataset.sent), 'a@example.test/pw-1');
@@ -143,7 +143,7 @@ test('入れる: origin が違えば入れない。同じなら入れて送る�
 
 test('2 段階認証のコード: 1 つの欄・1 桁ずつの欄の組。人の送信としては渡さない', async () => {
   await withPage(`<form onsubmit="event.preventDefault()"><input autocomplete="one-time-code" id="c"><button>認証する</button></form>`, async (page) => {
-    assert.deepEqual(await scan(page), { pw: false, pwHidden: false, signup: false, user: false, userWeak: false, code: true });
+    assert.deepEqual(await scan(page), { pw: false, pwHidden: false, pwEmpty: false, signup: false, user: false, userWeak: false, code: true });
     assert.equal(await fill(page, 'code', { code: '123456' }), 'ok');
     assert.equal(await page.inputValue('#c'), '123456');
     await page.click('button');

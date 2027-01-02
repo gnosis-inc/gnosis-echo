@@ -36,6 +36,7 @@ export default {
   'コードの入力待ちをやめる': 'Stop waiting for the code',
   '「{label}」のコードの入力待ち': 'Waiting for the code for "{label}"',
   'ログインできませんでした': "Couldn't log in",
+  'パスワードの保存が消えています。ログインし直してください': 'The saved password is missing. Please log in again',
   '{host} の保存したログイン': 'Saved login for {host}',
   'パスワードを保存しますか': 'Save password?',
   'パスワードを保存': 'Save password',

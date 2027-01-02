@@ -659,7 +659,9 @@ export function BrowserFrame({
           {state?.autoLogin === 'failed' && <i className="sdot ng" />}
           <span>
             {state?.autoLogin === 'failed'
-              ? t('ログインできませんでした')
+              ? state.loginLost
+                ? t('パスワードの保存が消えています。ログインし直してください')
+                : t('ログインできませんでした')
               : loginChoices.length > 0
                 ? t('保存したログイン')
                 : t('{host} の保存したログイン', { host: state?.savedLogin ?? '' })}

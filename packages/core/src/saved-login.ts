@@ -84,6 +84,19 @@ export function readLoginSecrets(storagePath: string, store: LoginSecretStore = 
   return parseSecrets(store.get(keychainName(storagePath)));
 }
 
+/**
+ * 「保存した」の印（ファイル）はあるのに、パスワードの値がどこにも無いか（前の版の値を捨てたあと #1362・別の PC から印だけ写したとき）。
+ * 人が一度ログインすれば保存し直せる。キーチェーンの拒否・ロックで読めないだけのときは false（無いとは言えない）
+ */
+export function loginValueLost(storagePath: string, store: LoginSecretStore = loginKeychain): boolean {
+  if (!readSavedLogin(storagePath)) return false;
+  try {
+    return !secretsBeforeWrite(storagePath, store)?.password;
+  } catch {
+    return false;
+  }
+}
+
 /** 書き直す前に今の値を読む。読めない（拒否・ロック）ときは throw。引き継ぐ鍵や値を空で上書きして失わないため */
 function secretsBeforeWrite(storagePath: string, store: LoginSecretStore): LoginSecrets | null {
   const name = keychainName(storagePath);

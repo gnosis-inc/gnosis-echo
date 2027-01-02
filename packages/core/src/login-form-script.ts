@@ -7,7 +7,7 @@
  *    パスワード欄の無い、ユーザー名だけの画面（ユーザー名 → パスワードの 2 画面に分かれたログイン）ならユーザー名だけ渡す。
  *    パスワード管理ソフト向けの隠しのパスワード欄（aria-hidden の中・tabindex=-1）しか無い画面も、ユーザー名だけの画面と見る。
  *    新規登録・パスワードの変更（パスワード欄が 2 つ・new-password・登録の語）は渡さない。どの欄か分からない値は渡さない
- * 2) window.__echoLoginScan(): いまの画面にある欄 { pw, signup, user, userWeak, code }（値は返さない）
+ * 2) window.__echoLoginScan(): いまの画面にある欄 { pw, pwHidden, pwEmpty, signup, user, userWeak, code }（値は返さない）
  * 3) window.__echoLoginFill(kind, value, origin): ログインの欄に値を入れる（kind = 'login' はユーザー名とパスワード、'user' はユーザー名だけの画面、
  *    'code' は 2 段階認証のコード）。入れる直前に location.origin を確かめる。'ok' / 'wait'（欄が無効の間）/ 'none' / 'origin' / 'mismatch'
  * 4) window.__echoLoginPress(kind): その欄のフォームを送る（送信のボタン → フォームの送信 → Enter）。'ok' / 'wait' / 'none'
@@ -98,7 +98,7 @@ export const LOGIN_FORM_JS = `(() => {
     // pwHidden = 見つけたパスワード欄はパスワード管理ソフト向けの隠しの欄（ユーザー名だけの画面。Clerk のメールアドレスの画面）
     const pwHidden = Boolean(pw && isHiddenPw(pw));
     const u = pw && !pwHidden ? null : userOnly();
-    return { pw: Boolean(pw), pwHidden, signup: pw ? signupOf(pw, null) : false, user: Boolean(u && u.strong), userWeak: Boolean(u && !u.strong), code: Boolean(codeTarget()) };
+    return { pw: Boolean(pw), pwHidden, pwEmpty: Boolean(pw && !pw.value), signup: pw ? signupOf(pw, null) : false, user: Boolean(u && u.strong), userWeak: Boolean(u && !u.strong), code: Boolean(codeTarget()) };
   };
 
   const setValue = (el, v) => {
