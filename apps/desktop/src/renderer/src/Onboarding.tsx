@@ -146,7 +146,7 @@ function TermsStep({ index, total, askTelemetry, onNext }: { index: number; tota
 }
 
 /**
- * GitHub・GitLab をここでつないでおく（任意。設定 → GitHub・GitLab と同じ行・同じ置き場）。gh・glab でログイン済みなら最初から接続済みと出る。
+ * GitHub・GitLab をここでつないでおく（任意。設定 → GitHub・GitLab と同じ行・同じ置き場）。gh・glab でログイン済みなら「gh のログインを使う」が出る（選ぶまで使わない）。
  * 規約に同意する前にトークンを保存しないよう、2 つのチェックが入るまでは押せない
  */
 function RepoConnections({ disabled }: { disabled: boolean }) {

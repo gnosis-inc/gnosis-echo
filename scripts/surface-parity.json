@@ -424,6 +424,7 @@
     "setConnection": { "cli": "connect set" },
     "testConnection": { "cli": "connect test" },
     "removeConnection": { "cli": "connect rm" },
+    "useCliLogin": { "screen": "この PC の gh・glab のログインを echo に使わせてよいと、本人が決める" },
     "secretsStatus": { "cli": "secret status" },
     "secretsSet": { "cli": "secret set" },
     "secretsPages": { "cli": "secret allow" },

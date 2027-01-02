@@ -7,6 +7,7 @@
  * - トークンは **OS キーチェーン**（secrets と同じ基盤）。資産ファイル・設定ファイルには書かない
  * - GitHub は保存トークンが無くても、この PC の `gh` CLI のログインに自動で乗る
  *   （多くの開発機では追加設定ゼロで private が読める）。GitLab も `glab` CLI のログインに乗る（glab.ts）
+ * - アプリに新しく入れた人では、本人が「使う」を選ぶまで gh・glab のログインに乗らない（service-cli.ts の cliLoginAllowed）
  * - git の clone/pull 自体は常にこの PC の git 設定（SSH 鍵 / credential helper）が
  *   最優先。トークンはそれで届かない場合の補助
  */
@@ -16,8 +17,8 @@ import { promisify } from 'node:util';
 import { githubClientId, isGithubLoginToken } from './github-oauth';
 import { googleAccessToken, googleLogin, googleOAuthConfig } from './google-oauth';
 import { deleteInternalSecret, KeychainValueBroken, resolveInternalSecret, setInternalSecret } from './secrets';
-import { glabHosts } from './glab';
-import { findServiceCli } from './service-cli';
+import { findGlabHosts, glabHosts } from './glab';
+import { cliLoginAllowed, findServiceCli } from './service-cli';
 
 const execFileP = promisify(execFile);
 
@@ -69,7 +70,7 @@ export async function connectionToken(service: ConnectionService): Promise<{
 } | null> {
   const stored = resolveInternalSecret(CONNECTION_SECRET_NAMES[service]);
   if (stored) return { token: stored.value, via: stored.source === 'keyring' ? 'keychain' : 'env' };
-  if (service === 'github') {
+  if (service === 'github' && cliLoginAllowed('github')) {
     const gh = await ghCliToken();
     if (gh) return { token: gh, via: 'gh-cli' };
   }
@@ -81,6 +82,8 @@ export type ConnectionStatus = {
   connected: boolean;
   /** glab-cli は、保存したトークンが無く glab のログインで届く GitLab（トークンはホストごとに glab.ts が読む） */
   via: 'keychain' | 'gh-cli' | 'glab-cli' | 'env' | null;
+  /** この PC の gh・glab でログイン済みだが、まだ使うと選んでいない */
+  cliLogin?: 'gh' | 'glab';
   /** キーチェーンに項目はあるが読めない（保存し直すか消す） */
   broken?: boolean;
   /** 未接続時に人が次に何をすればいいか。 */
@@ -123,9 +126,18 @@ export async function connectionStatus(service: ConnectionService): Promise<Conn
     throw e;
   }
   const glab = service === 'gitlab' && !tok && (await glabHosts(undefined, GLAB_STATUS_WAIT_MS)).length > 0;
+  const connected = tok !== null || login !== null || glab;
+  const unused = async (): Promise<'gh' | 'glab' | null> => {
+    if (connected) return null;
+    if (service === 'github' && !cliLoginAllowed('github')) return (await ghCliToken()) ? 'gh' : null;
+    if (service === 'gitlab' && !cliLoginAllowed('gitlab')) return (await findGlabHosts(undefined, GLAB_STATUS_WAIT_MS)).length > 0 ? 'glab' : null;
+    return null;
+  };
+  const cliLogin = await unused();
   return {
     service,
-    connected: tok !== null || login !== null || glab,
+    connected,
+    ...(cliLogin ? { cliLogin } : {}),
     via: tok?.via ?? (login ? 'keychain' : glab ? 'glab-cli' : null),
     hint: hints()[service],
     ...google(tok !== null),

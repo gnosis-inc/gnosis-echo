@@ -233,6 +233,7 @@
     "googleSignOut": {"how":"ask","args":"","ja":"Google のアカウントとのつながりを外す","en":"Disconnect the Google account"},
     "githubSignIn": {"how":"other","args":"","ja":"GitHub でログインする（入れるコードが 設定 → GitHub・GitLab の画面に出るので、人がそこで押す）","en":"Sign in with GitHub (the code to enter is shown under Settings → GitHub & GitLab, so a person does it there)","use":"setConnection"},
     "githubSignInCancel": {"how":"do","args":"","ja":"GitHub のログインをやめる","en":"Cancel the GitHub sign-in"},
+    "useCliLogin": {"how":"ask","args":"service: 'github' | 'gitlab', on: boolean","ja":"この PC の gh・glab のログインを echo が使うかを変える","en":"Change whether echo uses the gh or glab sign-in on this PC"},
     "setConnection": {"how":"ask","args":"service: string, value: string","ja":"外部サービスの接続の鍵を登録する","en":"Register the key of an external service","secret":1},
     "secretsSet": {"how":"ask","args":"name: string, value: string, pages?: string[]","ja":"シークレットの値を登録する","en":"Register a secret value","secret":1},
     "secretsPages": {"how":"ask","args":"name: string, pages: string[]","ja":"シークレットを送ってよいサイトを変える","en":"Change which sites may receive a secret"},
