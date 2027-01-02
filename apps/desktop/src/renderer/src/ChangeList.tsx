@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChangeState, ReviewChangeView } from '../../main/review/changes';
 import type { ReviewCandidate } from '../../main/review/types';
 import { ipcErrorMessage } from './lib/attachments';
-import { ago, filterRows, freshChanges, listRows, splitTitle, type MergeFilter } from './lib/change-list';
+import { ago, filterRows, freshChanges, isBundle, listRows, splitTitle, type MergeFilter } from './lib/change-list';
 import { t } from './lib/i18n';
 
 /** 確認が終わって、まだ開いていない変更の id（行を開いて戻っても残るように、画面の外に持つ） */
@@ -30,7 +30,8 @@ export function ChangeList({ selected, range, approvals, onSelect: select, onAdd
   onSelect: (id: string) => void;
   /** AI のタブへ移った（止めて自分で触る） */
   onOpened: () => void;
-  onError: (message: string) => void;
+  /** null は、出ている知らせを消す */
+  onError: (message: string | null) => void;
   /** 設定の「自動で確かめる」を開く */
   onTriggers: () => void;
 }) {
@@ -106,6 +107,13 @@ export function ChangeList({ selected, range, approvals, onSelect: select, onAdd
   const counts = STATE_GROUPS.map((g) => ({ ...g, n: matched.filter((r) => g.states.includes(stateOf(r))).length })).filter((g) => g.n > 0 || groups.has(g.key));
   const toggleGroup = (key: string) => setGroups((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const filtered = query.trim() !== '' || groups.size > 0;
+  /** まとめて見るために選んだ行（key）。絞り込みを替えても残す */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const pick = (key: string) => setPicked((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; });
+  // 古い順に渡す（同じファイルの差分を、変わった順につなぐ）。一覧から消えた行は数えない
+  const chosen = all.filter((r) => picked.has(r.key)).reverse();
+  // 前に失敗した知らせは、やり直すときに消す（開けた後も残ると、また失敗したように見える）
+  const bundle = () => act('bundle', async () => { onError(null); const id = await window.echo.changeBundle(chosen.map((r) => r.key)); setPicked(new Set()); onSelect(id); });
   /** まだ行にしていない PR / MR を変更の行にする（AI は流さない）。作った行の id */
   const addPr = (url: string) => window.echo.changeAdd(url);
   const rowView = (row: (typeof all)[number]) => {
@@ -115,19 +123,22 @@ export function ChangeList({ selected, range, approvals, onSelect: select, onAdd
     const split = splitTitle(c?.title ?? pr!.title);
     // PR / MR の行は label が番号（#12・!12）
     const number = pr ? `${pr.url.includes('/-/merge_requests/') ? '!' : '#'}${pr.number}` : split.number ?? (c && /^[#!]\d+$/.test(c.label) ? c.label : null);
-    const sha = c && !pr ? c.head.slice(0, 7) : null;
+    const bundled = isBundle(c?.url);
+    const sha = c && !pr && !bundled ? c.head.slice(0, 7) : null;
     const screens = c?.summary ? c.summary.ai + c.summary.human : 0;
     const needsReview = !live && c?.summary?.needsReview || 0;
     const current = c ? c.current : true;
     const id = c?.id ?? row.key;
     return (
       <li key={row.key} className={`chs-row ${state} ${current ? '' : 'elsewhere'} ${c && selected === c.id ? 'on' : ''}`}>
+        {!c?.superseded && <input type="checkbox" className="chs-check" aria-label={t('{title} を選ぶ', { title: split.title })} checked={picked.has(row.key)} disabled={!current} onChange={() => pick(row.key)} />}
         <span className={needsReview ? "chs-icon attention" : "chs-icon"} title={stateLabel(state)}><StateIcon state={state} /></span>
         <div className="chs-body">
           <button type="button" className="chs-rowtitle" title={c?.title ?? pr!.title} disabled={busy === id} aria-current={c && selected === c.id ? 'page' : undefined} onClick={() => c ? onSelect(c.id) : void act(id, async () => onSelect(await addPr(pr!.url)))}>{split.title}</button>
           <div className="chs-meta">
             {number && <span>{number}</span>}
             {pr && <span className={`chs-pr ${pr.draft && pr.state === 'open' ? 'draft' : pr.state}`}>{pr.state === 'merged' ? t('マージ済み → {branch}', { branch: pr.target }) : pr.draft ? t('下書き → {branch}', { branch: pr.target }) : t('オープン → {branch}', { branch: pr.target })}</span>}
+            {bundled && <span title={c!.members?.map((m) => `${m.label} ${m.title}`).join('\n')}>{t('{n} 件の変更', { n: c!.members?.length ?? 0 })}</span>}
             {sha && <code>{sha}</code>}
             {c?.batch && <span title={c.batch.join(', ')}>{t('{n} 件まとめて確認', { n: c.batch.length })}</span>}
             {c?.branch && !pr && <span className="chs-branch">{c.branch}</span>}
@@ -197,6 +208,14 @@ export function ChangeList({ selected, range, approvals, onSelect: select, onAdd
             ))}
           {filtered && <><span className="chs-spacer" /><button type="button" className="chs-clear" onClick={() => { setQuery(''); setGroups(new Set()); }}>{t('絞り込みを外す')}</button></>}
         </div>
+        {chosen.length > 0 && (
+          <div className="chs-pick" role="group" aria-label={t('選んだ変更')}>
+            <span aria-live="polite">{t('{n} 件を選択中', { n: chosen.length })}</span>
+            <span className="chs-spacer" />
+            <button type="button" className="chs-clear" onClick={() => setPicked(new Set())}>{t('選択を外す')}</button>
+            <button type="button" className="chs-primary" disabled={chosen.length < 2 || busy !== null} onClick={() => void bundle()}>{busy === 'bundle' ? t('まとめています…') : t('まとめて見る')}</button>
+          </div>
+        )}
         {rows.length > 100 && (
           <div className="chs-pages">
             <span aria-live="polite">{t('変更 {shown} / {total} 件を表示', { shown: Math.min(limit, rows.length), total: rows.length })}</span>

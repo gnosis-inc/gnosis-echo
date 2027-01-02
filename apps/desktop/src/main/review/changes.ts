@@ -6,10 +6,10 @@ import { t } from '../i18n.ts';
 import { parseReviewPr } from './github.ts';
 import { reviewLabel } from './state.ts';
 import { writeLocalFile } from './store.ts';
-import type { ReviewPr, ReviewRun } from './types.ts';
+import type { ReviewMember, ReviewPr, ReviewRun } from './types.ts';
 
 /**
- * 変更（開発中の自動起動 #758）の置き場: `_local/changes/<id>.json`。コミット（echo-change:<sha>）か PR / MR 1 つにつき 1 件。
+ * 変更（開発中の自動起動 #758）の置き場: `_local/changes/<id>.json`。コミット（echo-change:<sha>）か PR / MR 1 つ、または選んでまとめたもの（echo-set:…）につき 1 件。
  * 流し始めると PR 確認と同じ AI の確認（_local/reviews/）を持ち、状態はその確認から読む（ここには写さない）。
  * `_local` はブランチ（worktree）をまたいで同じ場所なので、どのブランチで作った変更かを root に持つ。
  */
@@ -54,6 +54,8 @@ export type ReviewChange = {
   pending?: { at: string; auto: boolean; account?: string; tries?: number };
   /** 溜まった変更をまとめて 1 回で確かめたときの、その全部の名前（自分も含む。同じ run を指す） */
   batch?: string[];
+  /** 人が選んでまとめた変更（url が echo-set:…）の中身 */
+  members?: ReviewMember[];
 };
 /** skipped = 確かめる前に新しい版に替わった（前の版だけ）。queued = ほかの AI・テストが終わるのを待っている（終わったら自動で始まる） */
 export type ChangeState = 'idle' | 'skipped' | 'queued' | 'planning' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
@@ -104,12 +106,14 @@ export function validateChange(input: unknown): ReviewChange {
   if (c.tokens !== undefined && !(Number.isSafeInteger(c.tokens) && c.tokens >= 0)) invalid();
   if (c.pending !== undefined && (!c.pending || !date(c.pending.at) || typeof c.pending.auto !== 'boolean' || (c.pending.account !== undefined && !text(c.pending.account, 200)) || (c.pending.tries !== undefined && !Number.isSafeInteger(c.pending.tries)))) invalid();
   if (c.batch !== undefined && (!Array.isArray(c.batch) || c.batch.length > 50 || !c.batch.every((x) => text(x, 40) && x))) invalid();
+  if (c.members !== undefined && (!parsed.set || !Array.isArray(c.members) || c.members.length !== parsed.set.length || !c.members.every((m, i) => m && m.url === parsed.set![i] && text(m.label, 40) && text(m.title, 1000)))) invalid();
   return {
     id: c.id, at: c.at, url: c.url, head: c.head, label: c.label, title: c.title, branch: c.branch, root: c.root, baseUrl: c.baseUrl, trigger: c.trigger,
     ...(c.run ? { run: c.run } : {}), ...(c.error ? { error: c.error } : {}), ...(c.superseded ? { superseded: { head: c.superseded.head, at: c.superseded.at } } : {}),
     ...(c.seen?.length ? { seen: [...new Set(c.seen)] } : {}), ...(c.away ? { away: c.away } : {}), ...(c.unread ? { unread: true as const } : {}),
     ...(c.pending ? { pending: { at: c.pending.at, auto: c.pending.auto, ...(c.pending.account ? { account: c.pending.account } : {}), ...(c.pending.tries ? { tries: c.pending.tries } : {}) } } : {}),
     ...(c.batch?.length ? { batch: [...c.batch] } : {}), ...(c.tokens ? { tokens: c.tokens } : {}),
+    ...(c.members ? { members: c.members.map(({ url, label, title }) => ({ url, label, title })) } : {}),
   };
 }
 export function readChange(root: string, id: string): ReviewChange {
@@ -143,7 +147,7 @@ export function findChange(root: string, url: string): ReviewChange | undefined 
   return listChanges(root).find((c) => c.url === url && !c.superseded);
 }
 export function newChange(pr: ReviewPr, root: string, baseUrl: string, trigger: ChangeTrigger): ReviewChange {
-  return { id: randomUUID(), at: new Date().toISOString(), url: pr.url, head: pr.head, label: reviewLabel(pr), title: pr.title.slice(0, 1000), branch: pr.change?.branch ?? '', root, baseUrl, trigger };
+  return { id: randomUUID(), at: new Date().toISOString(), url: pr.url, head: pr.head, label: reviewLabel(pr), title: pr.title.slice(0, 1000), branch: pr.change?.branch ?? '', root, baseUrl, trigger, ...(pr.members ? { members: pr.members } : {}) };
 }
 
 /** 自動で AI の確認を始める合図。merge = PR / MR が取り込まれたとき、commit = 手元でコミットしたとき（どちらも既定は切） */

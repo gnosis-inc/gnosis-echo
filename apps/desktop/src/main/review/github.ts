@@ -5,13 +5,34 @@ import type { ReviewPr } from './types.ts';
 export const CHANGE_SCHEME = 'echo-change:';
 /** 比較範囲まるごと 1 つの変更の参照（echo-range:<from の sha>..<to の sha>）。範囲の中の PR を 1 つの PR のように確かめる */
 export const RANGE_SCHEME = 'echo-range:';
-export const isReviewChange = (url: string): boolean => url.startsWith(CHANGE_SCHEME) || url.startsWith(RANGE_SCHEME);
+/** 選んだ変更をまとめた 1 つの変更の参照（echo-set:<変更の参照>,<変更の参照>…。それぞれ URL エンコードする）。離れたコミット・マージ前の PR 同士もまとめられる */
+export const SET_SCHEME = 'echo-set:';
+/** まとめられる数と、参照の長さ（保存の上限と同じ） */
+export const SET_MAX = 20;
+const SET_URL_MAX = 2000;
+export const isReviewChange = (url: string): boolean => url.startsWith(CHANGE_SCHEME) || url.startsWith(RANGE_SCHEME) || url.startsWith(SET_SCHEME);
 export const rangeChangeUrl = (from: string, to: string): string => `${RANGE_SCHEME}${from}..${to}`;
 export const changeUrl = (sha: string): string => `${CHANGE_SCHEME}${sha}`;
 
+/** 変更の参照をまとめる。まとめたものの中身は開いて入れ、同じものは 1 つにする */
+export function setChangeUrl(refs: readonly string[]): string {
+  const members = [...new Set(refs.flatMap((ref) => { const pr = parseReviewPr(ref); return pr.set ?? [pr.url]; }))];
+  if (members.length < 2) throw new Error(t('まとめる変更を 2 件以上選んでください'));
+  const url = `${SET_SCHEME}${members.map(encodeURIComponent).join(',')}`;
+  if (members.length > SET_MAX || url.length > SET_URL_MAX) throw new Error(t('一度にまとめられる変更は {n} 件までです', { n: SET_MAX }));
+  return url;
+}
+
 /** PR / MR の URL か、コミット由来の変更の参照（echo-change:<40 桁の sha>。repo は空・number は 0・sha が付く） */
-export function parseReviewPr(input: string): { repo: string; number: number; url: string; sha?: string; range?: { from: string; to: string } } {
+export function parseReviewPr(input: string): { repo: string; number: number; url: string; sha?: string; range?: { from: string; to: string }; set?: string[] } {
   const u = new URL(input.trim());
+  if (u.protocol === SET_SCHEME) {
+    let refs: string[];
+    try { refs = input.trim().length <= SET_URL_MAX && !u.search && !u.hash && !u.host ? u.pathname.split(',').map(decodeURIComponent) : []; } catch { refs = []; }
+    // 版（sha）は持たない。中の PR / MR が進めば、次に読んだときの版も変わる
+    const url = setChangeUrl(refs);
+    return { repo: '', number: 0, url, set: url.slice(SET_SCHEME.length).split(',').map(decodeURIComponent) };
+  }
   if (u.protocol === RANGE_SCHEME) {
     const m = /^([a-f0-9]{40})\.\.([a-f0-9]{40})$/.exec(u.pathname);
     if (!m || u.search || u.hash || u.host) throw new Error(t('GitHub の PR または GitLab の MR URL を入力してください'));

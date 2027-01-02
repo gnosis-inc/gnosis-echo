@@ -592,6 +592,13 @@ export default {
   "前の版 {n}": "Earlier versions {n}",
   "前の版（いまは {sha}）": "Earlier version (now {sha})",
   "まとめて確認: {labels}": "Checked together: {labels}",
+  "{title} を選ぶ": "Select {title}",
+  "選んだ変更": "Selected changes",
+  "{n} 件を選択中": "{n} selected",
+  "選択を外す": "Clear Selection",
+  "まとめて見る": "View Together",
+  "まとめています…": "Grouping…",
+  "まとめた変更": "Grouped changes",
   "{n} 件まとめて確認": "{n} checked together",
   "確認していません": "Not checked",
 };

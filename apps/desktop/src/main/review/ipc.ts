@@ -23,7 +23,8 @@ import { REVIEW_LANES, ReviewTurns, TurnCancelled } from './turns.ts';
 import { unresolvedReviewCount } from './state.ts';
 import { fetchChangeSource, fetchReviewSource, listRecentChanges, listReviewCandidates } from './source.ts';
 import { t } from '../i18n.ts';
-import { changeUrl, isReviewChange, parseReviewPr, rangeChangeUrl } from './github.ts';
+import { listChanges } from './changes.ts';
+import { changeUrl, isReviewChange, parseReviewPr, rangeChangeUrl, SET_SCHEME, setChangeUrl } from './github.ts';
 import { summarizeChange } from './summary.ts';
 import { assessChange } from './assess.ts';
 import { ApprovalBoard } from './approval-board.ts';
@@ -496,10 +497,20 @@ export function registerReviewIpc(deps: ReviewDeps & {
       return { items };
     } catch (e) { return { items: [], error: e instanceof Error ? e.message : String(e) }; }
   });
+  // 一覧で選んだ変更を 1 つの変更にまとめて（AI は流さない）その id を返す。同じ中身をもうまとめてあれば、それを使う
+  handle('change:bundle', async (_e, urls: string[]) => {
+    if (!Array.isArray(urls) || urls.length > 200 || !urls.every((x) => typeof x === 'string')) throw new Error(t('まとめる変更を 2 件以上選んでください'));
+    const key = (url: string) => [...(parseReviewPr(url).set ?? [])].sort().join('\n');
+    const url = setChangeUrl(urls);
+    const same = listChanges(deps.root()).find((c) => c.url.startsWith(SET_SCHEME) && key(c.url) === key(url));
+    return same?.id ?? (await changes.start(url, 'ui', { flow: false, keepOthers: true, background: true })).change.id;
+  });
   // 一覧の PR / MR の行を押した: 変更の行にして（AI は流さない）その id を返す
   handle('change:add', async (_e, url: string) => {
     const parsed = parseReviewPr(url).url;
-    if (isReviewChange(parsed)) throw new Error(t('PR / MR の URL を渡してください'));
+    // まとめた変更の中の 1 件など、もう行があるもの（前の版も）はそれを開く
+    const row = listChanges(deps.root()).find((c) => c.url === parsed);
+    if (row && isReviewChange(parsed)) return row.id;
     const { change } = await changes.start(parsed, 'ui', { flow: false, keepOthers: true, background: true });
     return change.id;
   });

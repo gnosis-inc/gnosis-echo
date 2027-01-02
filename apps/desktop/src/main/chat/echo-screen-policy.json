@@ -67,6 +67,7 @@
     "approvalJob": {"how":"do","args":"id: number","ja":"承認待ちのジョブを見る","en":"Read a job waiting for approval"},
     "approvalOpen": {"how":"do","args":"id: number, which: 'plan' | 'job' | 'pipeline'","ja":"承認待ちの計画・ジョブを開く","en":"Open the plan or job waiting for approval"},
     "changeAdd": {"how":"ask","args":"url: string","ja":"変更を一覧に足す","en":"Add a change to the list"},
+    "changeBundle": {"how":"ask","args":"urls: string[]","ja":"選んだ変更を 1 つにまとめて一覧に足す","en":"Group selected changes into one and add it to the list"},
     "changeStart": {"how":"ask","args":"ref?: string","ja":"変更の確認を始める（変更のコードがこの PC で動くことがあります）","en":"Start checking a change (its code may run on this PC)"},
     "changeOpen": {"how":"do","args":"id: string","ja":"変更を開く","en":"Open a change"},
     "changeFromRange": {"how":"do","args":"rangeId: string, sha?: string","ja":"期間の変更から変更を作る","en":"Make a change from a change range"},

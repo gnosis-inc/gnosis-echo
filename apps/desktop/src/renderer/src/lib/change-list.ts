@@ -60,7 +60,7 @@ export function listRows<C extends ChangeLike, P extends PrLike>(changes: readon
 
 /** 一覧の絞り込み: マージ前（既定）・マージ済み・すべて */
 export type MergeFilter = 'open' | 'merged' | 'all';
-type RowLike = { change?: { title: string; head: string; branch?: string; label?: string }; pr?: { number: number; title: string; state?: string; source?: string; target?: string; author?: string } };
+type RowLike = { change?: { title: string; head: string; url?: string; branch?: string; label?: string; members?: Array<{ url: string; label: string; title: string }> }; pr?: { url?: string; number: number; title: string; state?: string; source?: string; target?: string; author?: string } };
 
 /**
  * マージ済みの行か。PR / MR は状態で、コミットの行は題がマージのコミットの形（「Merge pull request #12 …」「Merge branch 'x' into 'y'」
@@ -81,10 +81,13 @@ export function freshChanges<C extends { id: string; at: string; unread?: boolea
   return changes.filter((c) => ids.has(c.id)).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
 }
 
+/** 人が選んでまとめた変更か */
+export const isBundle = (url: string | undefined): boolean => url?.startsWith('echo-set:') ?? false;
+
 /** 探す言葉に当てる文字（題・番号・sha・ブランチ・作った人）。小文字にそろえる */
 function rowText(row: RowLike): string {
   const c = row.change, p = row.pr;
-  return [c?.title, c?.head, c?.branch, c?.label, p?.title, p ? `#${p.number}` : '', p ? `!${p.number}` : '', p?.source, p?.target, p?.author].filter(Boolean).join('\n').toLowerCase();
+  return [c?.title, c?.head, c?.branch, c?.label, ...(c?.members ?? []).flatMap((m) => [m.label, m.title]), p?.title, p ? `#${p.number}` : '', p ? `!${p.number}` : '', p?.source, p?.target, p?.author].filter(Boolean).join('\n').toLowerCase();
 }
 
 /**
@@ -92,11 +95,14 @@ function rowText(row: RowLike): string {
  */
 export function filterRows<R extends RowLike>(rows: readonly R[], opts: { query: string; merge: MergeFilter; states?: ReadonlySet<string>; stateOf?: (row: R) => string }): R[] {
   const words = opts.query.toLowerCase().split(/\s+/).filter(Boolean);
+  // まとめた変更は、中の 1 件が一覧に持つ行の文字（番号など）でも見つける
+  const texts = new Map(words.length ? rows.map((row) => [row.change?.url ?? row.pr?.url, rowText(row)] as const) : []);
   return rows.filter((row) => {
-    if (opts.merge !== 'all' && isMerged(row) !== (opts.merge === 'merged')) return false;
+    // まとめた変更はマージ前とマージ済みが混ざるので、どちらでも出す
+    if (opts.merge !== 'all' && !isBundle(row.change?.url) && isMerged(row) !== (opts.merge === 'merged')) return false;
     if (opts.states?.size && opts.stateOf && !opts.states.has(opts.stateOf(row))) return false;
     if (!words.length) return true;
-    const text = rowText(row);
+    const text = [rowText(row), ...(row.change?.members ?? []).map((m) => texts.get(m.url) ?? '')].join('\n');
     return words.every((w) => text.includes(w));
   });
 }

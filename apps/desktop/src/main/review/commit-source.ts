@@ -44,9 +44,10 @@ const rev = async (root: string, ref: string): Promise<string | null> => {
  *
  * 取り込み先（base）はリモートの既定のブランチなど。コミットがそのブランチの上にあるなら親と比べる。PR / MR を取り込んだマージコミットも親と比べる。
  * 共通祖先からそのコミットまでの差分を、PR と同じ上限（ファイル 3000・差分 1 ファイル 1 万字・全体 10 万字）で付ける。
+ * own = そのコミット自身の差分だけ（親と比べる。まとめて見るとき、選んでいない前のコミットを混ぜない）。
  * url は echo-change:<sha>（PR / MR の URL と同じ所に渡せる。repo は空・number は 0）
  */
-export async function readCommitReview(root: string, refInput: unknown): Promise<ReviewPr> {
+export async function readCommitReview(root: string, refInput: unknown, own = false): Promise<ReviewPr> {
   const ref = validateRangeRef(refInput);
   const sha = await rev(root, ref);
   if (!sha) throw new Error(t('版「{ref}」が見つかりません', { ref }));
@@ -67,7 +68,7 @@ export async function readCommitReview(root: string, refInput: unknown): Promise
   const number = parseChangeReference(provider, (subject ?? '').trim(), body ?? '');
   // PR / MR を取り込んだマージコミットは、その PR / MR の分だけを見る。既定でないブランチ（develop など）では、既定のブランチとの差に
   // ほかの PR / MR が何十件も溜まっていて、「!12 の確認」に関係のない画面が並ぶ（#1683）
-  if (number && parent && await rev(root, `${sha}^2`)) { ancestor = parent; base = parent; }
+  if (own || (number && parent && await rev(root, `${sha}^2`))) { ancestor = parent ?? EMPTY_TREE; base = ancestor; }
   const files = parseNameStatus(await git(root, ['diff', '--name-status', '-M', '-z', ancestor, sha]));
   if (files.length) attachPatches(files, await git(root, ['diff', '-M', '--no-color', ancestor, sha]));
   const head = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'], [128])).trim();
