@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   addLoginUsername,
+  loginValueLost,
   waitsForHumanUser,
   commonLoginPath,
   commonLoginsDir,
@@ -301,4 +302,20 @@ test('ユーザー名の無い保存は、見えるパスワード欄かコー�
   // ユーザー名がある・パスワードが無い: 今までどおり（待たない）
   assert.equal(waitsForHumanUser({ ...none, user: true }, { username: 'a', password: 'pw' }), false);
   assert.equal(waitsForHumanUser(null, {}), false);
+});
+
+test('「保存した」の印だけ残ってパスワードの値が無いときだけ、値が消えたと見る。ログインし直せば保存し直せる', () => {
+  const sp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'echo-lost-')), 'admin.json');
+  const store = memoryStore();
+  const cred = { origin: 'https://app.example.test', loginUrl: 'https://app.example.test/', username: 'a@example.test', password: 'pw-1' };
+  assert.equal(loginValueLost(sp, store), false, '保存していないものは、消えたとは言わない');
+  saveLogin(sp, cred, store);
+  assert.equal(loginValueLost(sp, store), false);
+  store.m.clear();
+  assert.equal(loginValueLost(sp, store), true);
+  const denied = { ...store, strict: () => { throw new Error('denied'); } };
+  assert.equal(loginValueLost(sp, denied), false, '読めないだけのときは、消えたとは言わない');
+  assert.equal(saveLogin(sp, cred, store), true, '同じ組でも、値が無ければ保存し直す');
+  assert.equal(loginValueLost(sp, store), false);
+  assert.equal(readLoginSecrets(sp, store)?.username, 'a@example.test');
 });

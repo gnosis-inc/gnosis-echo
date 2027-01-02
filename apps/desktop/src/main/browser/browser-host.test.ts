@@ -144,3 +144,30 @@ test('Cookie とキャッシュを消して再読み込み: このホストに�
   await host.clearSiteAndReload();
   assert.deepEqual(calls, []);
 });
+
+test('保存したパスワードの値が消えていたら、ログイン画面で何も入れず、わけを状態に出す', async () => {
+  const core = require('@gnosis-echo/core');
+  core.useMemoryKeyring();
+  const sp = path.join(dir, 'admin.json');
+  const site = 'https://app.example.test';
+  core.saveLogin(sp, { origin: site, loginUrl: `${site}/`, username: 'a@example.test', password: 'pw-1' });
+  core.useMemoryKeyring(); // 空の置き場に替える（印のファイルだけが残る）
+  const { host, a } = setup();
+  const ran: string[] = [];
+  Object.assign(a.view, {
+    webContents: {
+      isDestroyed: () => false, isLoading: () => false, getURL: () => `${site}/`,
+      executeJavaScriptInIsolatedWorld: async (_w: number, [{ code }]: Array<{ code: string }>) => {
+        ran.push(code);
+        return { pw: true, pwHidden: true, pwEmpty: true, signup: false, user: false, userWeak: true, code: false };
+      },
+    },
+  });
+  host.deps = { win: () => ({}), log: () => {} };
+  host.args = { projectRoot: dir, projectKey: 'project', account: 'admin', device: 'pc', baseUrl: site, storagePath: sp };
+  const lost: unknown[] = [];
+  host.emit = () => { lost.push([host.autoLogin, host.loginLost]); };
+  await host.maybeAutoLogin();
+  assert.deepEqual(lost.at(-1), ['failed', true]);
+  assert.equal(ran.some((c) => c.includes('__echoLoginFill')), false);
+});

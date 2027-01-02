@@ -32,8 +32,8 @@ const BOUNCED_MS = 5_000;
 /** メールのコードを待つ上限（この間は流れを時間切れにしない） */
 const MAIL_WAIT_MS = 120_000;
 
-/** pwHidden = パスワード欄はあるが、パスワード管理ソフト向けの隠しの欄だけ（ユーザー名だけの画面） */
-export type LoginScan = { pw: boolean; pwHidden?: boolean; signup: boolean; user: boolean; userWeak: boolean; code: boolean };
+/** pwHidden = パスワード欄はあるが、パスワード管理ソフト向けの隠しの欄だけ（ユーザー名だけの画面）。pwEmpty = そのパスワード欄が空か（値は読まない） */
+export type LoginScan = { pw: boolean; pwHidden?: boolean; pwEmpty?: boolean; signup: boolean; user: boolean; userWeak: boolean; code: boolean };
 /** handed = その origin のページのコードの欄から先は人に渡した。why = メールのコードを入れられなかったわけ */
 /**
  * back-to-login = コードだけ入れる流れ（パスワードを持たない）が、ID とパスワードの画面に戻された（切れたセッションのコードの画面・コードが通らなかった）。
@@ -114,7 +114,8 @@ async function press(wc: () => LoginPage | null, kind: FillKind, cancelled: () =
 }
 
 export async function runLoginFlow<R extends string>(wc: () => LoginPage | null, flow: LoginFlow<R>, cancelled: () => boolean): Promise<AutofillResult> {
-  const did = { user: false, pw: false, code: false, mail: false };
+  // pwHidden = パスワードを入れたのは隠しの欄だけ（見える欄にはまだ入れていない）
+  const did = { user: false, pw: false, pwHidden: false, code: false, mail: false };
   let pwAt = 0;
   let mailAt = 0;
   let idleUntil = Date.now() + IDLE_MS;
@@ -150,7 +151,9 @@ export async function runLoginFlow<R extends string>(wc: () => LoginPage | null,
       continue;
     }
     if (scan.pw && !scan.signup) {
-      if (did.pw) {
+      // 隠しの欄に入れたパスワードを受け取らず、改めてパスワードの画面を出すサイトがある: 空の見える欄が出たら、そこに 1 回だけ入れる
+      const again = did.pwHidden && !scan.pwHidden && scan.pwEmpty === true;
+      if (did.pw && !again) {
         // 送ったのにまたパスワードの画面: 弾かれた（パスワードが違う・時間切れ）
         if (Date.now() - pwAt > BOUNCED_MS) return { kind: 'failed', reason: t('パスワードを送ってもログイン画面のままです（保存したパスワードが古いかもしれません）') };
       } else if (page === flow.origin && flow.fill.password) {
@@ -159,6 +162,7 @@ export async function runLoginFlow<R extends string>(wc: () => LoginPage | null,
           await sleep(BEFORE_PRESS_MS);
           await press(wc, 'login', cancelled);
           did.pw = true;
+          did.pwHidden = !again && scan.pwHidden === true;
           pwAt = Date.now();
           acted();
           await sleep(AFTER_PRESS_MS);

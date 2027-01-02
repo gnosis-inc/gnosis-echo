@@ -155,6 +155,26 @@ test('ユーザー名を持たずに、隠しのパスワード欄のあるユ�
   }
 });
 
+test('隠しの欄に入れたパスワードを受け取らず、改めてパスワードの画面を出すサイトでも入れる。違うパスワードは見える欄に 1 回だけ送る', async () => {
+  const before = PAGES['/login'];
+  PAGES['/login'] = `<form method="get" action="/password"><input type="text" name="u" autocomplete="email"><div aria-hidden="true" style="position:absolute;opacity:0"><input type="password" name="p" tabindex="-1"></div><button>続ける</button></form>`;
+  try {
+    await withSite(async (_page, wc, seen) => {
+      const r = await runLoginFlow(() => wc, flow(loginFillOf({ username: 'a@example.test', password: 'pw-1' }, parseTotp(SEED))), () => false);
+      assert.deepEqual(r, { kind: 'done' });
+      assert.equal(screen.now, '/home');
+      assert.equal(seen.filter((x) => x.startsWith('/check')).length, 1);
+    });
+    await withSite(async (_page, wc, seen) => {
+      const r = await runLoginFlow(() => wc, flow(loginFillOf({ username: 'a@example.test', password: 'old' }, parseTotp(SEED))), () => false);
+      assert.equal(r.kind, 'failed');
+      assert.equal(seen.filter((x) => x.startsWith('/check')).length, 1);
+    });
+  } finally {
+    PAGES['/login'] = before;
+  }
+});
+
 test('origin が違うページには入れない', async () => {
   await withSite(async (page, wc) => {
     const r = await runLoginFlow(() => wc, { ...flow(loginFillOf({ username: 'a@example.test', password: 'pw-1' })), origin: 'https://other.example.test' }, () => false);

@@ -74,6 +74,7 @@ import {
   forgetFreshStash,
   dropSavedLogin,
   readLoginSecrets,
+  loginValueLost,
   setMailCodeLink,
   mailCodeLinkFor,
   loginFillOf,
@@ -261,6 +262,8 @@ export type BrowserState = {
   conditions: Conditions;
   /** 保存したログインで自動ログインしている・コードの欄を人に渡して入力を待っている・できなかった */
   autoLogin: 'running' | 'handed' | 'failed' | null;
+  /** autoLogin が failed のとき: 保存したパスワードの値が無い（人が一度ログインすれば保存し直す） */
+  loginLost?: boolean;
   /**
    * メールのコード（#845）。offer = コードの入力待ちで、受信口に任せられる（host・user はそのサイトとログイン ID）。
    * waiting / typed / done = 受信口から待っている・入れた・ログインできた。handed = 入れられなかった（why）
@@ -709,6 +712,8 @@ export class BrowserHost {
   /** 保存したログインを入れている最中（その間の手は echo のもの） */
   private autoRunning = false;
   private autoLogin: 'running' | 'handed' | 'failed' | null = null;
+  /** failed のわけが「保存したパスワードの値が無い」か（loginValueLost） */
+  private loginLost = false;
   /**
    * コードの欄を人に渡したタブとサイト（autoLogin が handed の間だけ）。mark = 渡したときのそのページのログインの印、
    * seen = 渡したあとそのコードの欄をページで見たか。
@@ -905,6 +910,7 @@ export class BrowserHost {
       verify: this.verifyKind,
       conditions: this.conditions,
       autoLogin: this.autoLogin,
+      ...(this.autoLogin === 'failed' && this.loginLost ? { loginLost: true } : {}),
       mailCode: this.mailCodeAt && this.mailCodeAt.tab === tab ? mailCodeView(this.mailCodeAt) : null,
       savedLogin: this.savedLoginOffer && this.savedLoginOffer.tab === tab ? hostOf(this.savedLoginOffer.origin) : null,
       ...(this.loginOffer?.tab === tab && (this.autoLogin === null || this.autoLogin === 'failed') ? { loginChoices: this.loginOffer.refs.map((r) => r.account) } : {}),
@@ -4467,6 +4473,7 @@ export class BrowserHost {
     if (!secrets?.password) {
       // 確認で拒否された・キーチェーンから消えた。黙って止まると自動ログインが効いているように見える
       this.autoLogin = 'failed';
+      this.loginLost = loginValueLost(sp);
       this.deps.log(t('自動でログインできませんでした: 保存した値を読めません。ログインし直してください'));
       this.emit();
       return;
@@ -4572,6 +4579,7 @@ export class BrowserHost {
    */
   private mayAutoLoginNow(stamp = true): boolean {
     if (this.autoRunning) return false;
+    this.loginLost = false;
     const now = Date.now();
     if (stamp) this.autoTriedAt = now;
     // 弾かれたと数えるのは、echo が入れたログインが通った直後に戻されたときだけ（開き直しで残っていた切れた Cookie は数えない）
@@ -4918,6 +4926,7 @@ export class BrowserHost {
     if (!secrets?.password) {
       const reason = t('保存した値を読めません。ログインし直してください');
       this.autoLogin = 'failed';
+      this.loginLost = loginValueLost(sp);
       this.deps.log(t('保存したログインを入れられませんでした: {reason}', { reason }));
       this.emit();
       return { kind: 'failed', reason };
@@ -4959,6 +4968,7 @@ export class BrowserHost {
     const startedAt = Date.now();
     this.autoRunning = true;
     this.autoLogin = 'running';
+    this.loginLost = false;
     this.settleSeq++;
     // 人が途中まで送っていたものは捨てる（入れた値で上書きされる）。コードだけ入れるとき（パスワードを入れない）は残し、
     // 通ったあとに人が打った ID・パスワードを保存できるようにする
