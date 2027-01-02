@@ -7,7 +7,8 @@ import { mobileBlob, openMobile, sealMobile } from "./mobile-link.ts";
  * ログイン待ち・実行の終わり）を、見回りのたびに数え直して箱の calls/ と揃える。スマホは answers/<id>.json に答えを置き、
  * PC は「今も待っている id」で「期限の内」で「種類に合う」答えだけを、今ある受け口（index.ts が渡す answer）へ流す。
  * 受けた答えも捨てた答えも消す。片付いた呼び出しは PC が消す。知らせ（notice）は一度置いたら置き直さない（スマホが見たら消す）。
- * 新しい待ちの仕組みは作らない。electron に依存しない。設計: Notion「段 1 の設計」の 4 章「呼び出しの形」
+ * つないだ端末ごとに 1 つ動かし（#1820）、答えを受けた印（answered）だけを全部の端末で共有する。先に読んだ 1 つだけを受け、ほかの端末
+ * からは呼び出しを片付ける。新しい待ちの仕組みは作らない。electron に依存しない。設計: Notion「段 1 の設計」の 4 章「呼び出しの形」
  */
 
 /** change・failed・approval は段 2（#1440）: 変更の判断待ち・落ちたテスト・CI の手動承認。中身を作るのは mobile-work.ts */
@@ -122,13 +123,17 @@ export class MobileCalls {
   private placed = new Map<string, { hash: string; generation: string }>();
   /** 一度置いた知らせ（スマホが消しても置き直さない） */
   private noticed = new Set<string>();
-  /** 答えを流した呼び出し（受け口が片付けるまで、数え直しに残っていても置き直さない） */
-  private answered = new Set<string>();
   /** 箱の今の中身を一度読んだか（PC を起動し直したら、前に置いた呼び出しを片付ける） */
   private known = false;
   private lastSig = "";
   /** 最後に answers/ を見た時刻 */
   private answersAt = 0;
+  /** 答えを流した呼び出し（受け口が片付けるまで、数え直しに残っていても置き直さない）。全部の端末で同じものを渡す */
+  private readonly answered: Set<string>;
+
+  constructor(answered: Set<string> = new Set()) {
+    this.answered = answered;
+  }
 
   /**
    * 箱を見に行く要るか: まだ箱を読んでいない・呼び出しが変わった・答えを待っている。答えを待つのは、出てから 10 分は毎回
@@ -136,6 +141,8 @@ export class MobileCalls {
    */
   due(sources: MobileCallSource[], now: number): boolean {
     if (!this.known || this.sig(sources) !== this.lastSig) return true;
+    // ほかの端末で答えた呼び出しが、この端末に残っている
+    if ([...this.placed.keys()].some((id) => this.answered.has(id))) return true;
     const waiting = sources.filter((s) => s.answer && !this.answered.has(s.call.id));
     if (waiting.length === 0) return false;
     return waiting.some((s) => now - s.call.at < FRESH_MS) || now - this.answersAt >= 30_000;
@@ -145,18 +152,11 @@ export class MobileCalls {
     return sources.map((s) => `${s.call.id}:${hashOf(s.call)}`).join(",");
   }
 
-  /** つなぎ直した・外した（前の箱の覚えを捨てる） */
-  reset(): void {
-    this.placed.clear();
-    this.noticed.clear();
-    this.answered.clear();
-    this.known = false;
-    this.lastSig = "";
-    this.answersAt = 0;
-  }
-
-  /** clock = 今の時刻（期限は、通信を待ったあと受け口へ渡す直前にもう一度確かめる） */
-  async sync(client: SyncClient, box: string, key: Buffer, sources: MobileCallSource[], clock: () => number): Promise<void> {
+  /**
+   * clock = 今の時刻、latest = 待っているものの数え直し。期限と「今も待っているか」は、通信を待ったあと受け口へ渡す直前にもう一度
+   * 確かめる（待つ間に、ほかの端末か PC の画面で片付くことがある）
+   */
+  async sync(client: SyncClient, box: string, key: Buffer, sources: MobileCallSource[], clock: () => number, latest: () => MobileCallSource[]): Promise<void> {
     const now = clock();
     for (const id of [...this.answered]) if (!sources.some((s) => s.call.id === id)) this.answered.delete(id);
     const want = new Map(sources.filter((s) => !this.answered.has(s.call.id)).map((s) => [s.call.id, s]));
@@ -179,14 +179,15 @@ export class MobileCalls {
         const got = s?.answer && (s.call.until === undefined || now <= s.call.until) ? await client.get(item.name) : null;
         const fits = got ? fitAnswer(s!.call, openMobile(key, item.name, got.data)) : null;
         await client.del(item.name, got?.generation ?? item.generation);
-        // 期限は、読む・消す通信を待ったあと、受け口へ渡す直前の時刻で確かめる
-        const a = fits && (s!.call.until === undefined || clock() <= s!.call.until) && (s!.accept?.(fits) ?? true) ? fits : null;
-        if (a && s?.answer) {
+        // ここから answered に入れるまで待ちを挟まない（2 台がほぼ同時に答えても、受けるのは 1 つ）
+        const live = fits && !this.answered.has(id) ? latest().find((x) => x.call.id === id) : undefined;
+        const a = fits && live?.answer && (live.call.until === undefined || clock() <= live.call.until) && (live.accept?.(fits) ?? true) ? fits : null;
+        if (a && live?.answer) {
           // 受け口は待たない（会話の答えは AI の返事まで続く）。答えた呼び出しは箱から片付ける
           this.answered.add(id);
           want.delete(id);
           try {
-            await s.answer(a);
+            await live.answer(a);
           } catch {
             // 受け口が断った（もう待っていない等）。PC の画面で答えられる
           }
@@ -195,6 +196,7 @@ export class MobileCalls {
     }
     for (const s of want.values()) {
       const { id } = s.call;
+      if (this.answered.has(id)) continue; // 置いている間に、ほかの端末で答えた
       if (s.call.kind === "notice" && this.noticed.has(id)) continue;
       const hash = hashOf(s.call);
       const cur = this.placed.get(id);
@@ -210,7 +212,7 @@ export class MobileCalls {
       if (s.call.kind === "notice") this.noticed.add(id);
     }
     for (const [id, p] of [...this.placed]) {
-      if (want.has(id)) continue;
+      if (want.has(id) && !this.answered.has(id)) continue;
       const name = mobileBlob(box, `calls/${id}.json`);
       if ((await client.del(name, p.generation)) === "conflict") {
         const cur = await client.get(name);

@@ -15,8 +15,8 @@ import type { BillingView } from '../main/app/billing';
 import type { AppFrame, AppWindowState } from '../main/app/app-windows';
 import type { MirrorInput } from '../main/app/app-mirror';
 import type { SyncStatus } from '../main/app/account-sync';
-import type { MobileStatus } from '../main/app/mobile-link';
-export type { MobileStatus };
+import type { MobileDevice, MobileStatus } from '../main/app/mobile-link';
+export type { MobileDevice, MobileStatus };
 import type { VaultAction } from '../main/app/vault';
 import type { CiHostStatus } from '../main/ci/ci-host';
 export type { CiHostStatus };
@@ -306,10 +306,10 @@ const api = {
   // スマホとつなぐ（#1439）: 様子・つなぐ（QR）・来たスマホを認める・外す・認証アプリの鍵を送るの入/切。状態は onMobileChanged で届く
   mobileStatus: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:status'),
   mobileStart: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:start'),
-  mobileConfirm: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:confirm'),
-  mobileRemove: (): Promise<MobileStatus> => ipcRenderer.invoke('mobile:remove'),
-  mobileSetTotp: (on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setTotp', on),
-  mobileSetApprove: (on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setApprove', on),
+  mobileConfirm: (id: string): Promise<MobileStatus> => ipcRenderer.invoke('mobile:confirm', id),
+  mobileRemove: (id: string): Promise<MobileStatus> => ipcRenderer.invoke('mobile:remove', id),
+  mobileSetTotp: (id: string, on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setTotp', id, on),
+  mobileSetApprove: (id: string, on: boolean): Promise<MobileStatus> => ipcRenderer.invoke('mobile:setApprove', id, on),
   onMobileChanged: (handler: (status: MobileStatus) => void): (() => void) => {
     const listener = (_e: unknown, status: MobileStatus) => handler(status);
     ipcRenderer.on('mobile:changed', listener);

@@ -82,8 +82,9 @@ export class MobileWork {
   private readonly summaryTries = new Map<string, number>();
   private list: { root: string; at: number; items: Approval[] } | null = null;
   private loading = false;
-  private readonly asked = new Map<string, Asked>();
-  /** 答えを受けた承認（一覧に遅れて残っていても、もう一度は聞かない） */
+  /** 箱 → 承認 → 問い（署名する文字列に箱が入るので、端末ごとに別の問いを出す） */
+  private readonly asked = new Map<string, Map<string, Asked>>();
+  /** 答えを受けた承認（一覧に遅れて残っていても、もう一度は聞かない）。どの端末で受けても、ほかの端末からも外す */
   private readonly done = new Set<string>();
   private readonly dismissed = new Set<string>();
   /** 直しを頼めなかった回数（id を替えて、もう一度聞く） */
@@ -218,16 +219,18 @@ export class MobileWork {
       ).finally(() => (this.loading = false));
     }
     const live = new Set<string>();
+    const asked = this.asked.get(box) ?? new Map<string, Asked>();
+    this.asked.set(box, asked);
     const out = (this.list?.items ?? []).flatMap((item): MobileCallSource[] => {
       const plan = approvalPlan(item);
-      const key = JSON.stringify([root, box, item.id, plan]);
+      const key = JSON.stringify([root, item.id, plan]);
       if (this.done.has(key)) return [];
       live.add(key);
-      let q = this.asked.get(key);
+      let q = asked.get(key);
       if (!q || now > q.until) {
         const challenge = crypto.randomBytes(32).toString("base64url");
         q = { id: mobileCallId("a", item.id, challenge), challenge, plan, at: q?.at ?? now, until: now + APPROVAL_MS };
-        this.asked.set(key, q);
+        asked.set(key, q);
       }
       const { id, challenge, at, until } = q;
       return [{
@@ -235,7 +238,7 @@ export class MobileWork {
         accept: (a) => (!item.needsAllowDestroy || a.allowDestroy === true) && !this.done.has(key) && verifyApproval(approver, approvalText({ box, id, challenge, plan, allowDestroy: a.allowDestroy === true }), a.sig ?? ""),
         answer: (a: MobileAnswer) => {
           this.done.add(key);
-          this.asked.delete(key);
+          asked.delete(key);
           const where = `${item.env} (${item.ref})`;
           void this.approve(root, item.id, plan, a.allowDestroy === true).then(
             () => this.notify("a", id, t("CI の承認を通しました"), where),
@@ -250,7 +253,7 @@ export class MobileWork {
         },
       }];
     });
-    for (const key of this.asked.keys()) if (!live.has(key)) this.asked.delete(key);
+    for (const key of asked.keys()) if (!live.has(key)) asked.delete(key);
     return out;
   }
 

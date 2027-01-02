@@ -52,6 +52,11 @@ export const HOME = {
 
 const AT = '2026-11-04T08:15:00.000Z';
 const PROJECT = { path: '/tmp/echo-demo/demo', name: 'デモのサービス', baseUrl: 'https://example.com' };
+/** つないだスマホ 2 台: CI の承認を受ける iPhone と、通信に失敗している iPad */
+const PHONES = [
+  { id: 'iphone', state: 'linked', phone: { name: 'iPhone', at: Date.parse(AT) }, totp: true, totpCount: 12, approver: true, approve: true },
+  { id: 'ipad', state: 'linked', phone: { name: 'iPad', at: Date.parse(AT) }, totp: false, totpCount: 0, approver: true, error: '同期のサーバーに接続できませんでした' },
+];
 const NO_RECIPE = { saved: false, auto: false, user: false, totp: false };
 const ACCOUNTS = [
   { id: 'default', label: '既定（アカウント未指定）', implicit: true, saved: false, autoLogin: NO_RECIPE, passkeys: [] },
@@ -625,6 +630,38 @@ export const SCENES = [
   } },
   // VPN（#1141）: この PC に取り込んだ接続（読めないものも 1 つ）・取り込む欄。確かめた結果は押してから出す。狭い設定でも撮る。
   // 開いているテスト先が customer-vpn を使っている（#1502: 一覧の「使用中」と、ほかの行の「このテスト先で使う」）
+  // 設定の「スマホ」: 何台でも並び、1 台ずつ入/切・外す（#1820）。足している途中・つないでいない・足せなかったとき
+  ...[['none', { devices: [] }], ['two', { devices: PHONES }], ['two', { devices: PHONES }, 640], ['found', { devices: [...PHONES, { id: 'new', state: 'found', phone: { name: 'Pixel 9', at: Date.parse(AT) }, totp: true }] }],
+    ['full', { devices: PHONES, error: 'つなげる数の上限（CI の鍵と合わせて 20 個）です。使っていないスマホか CI の鍵を外すと、つなげます' }],
+  ].map(([name, mobileStatus, width]) => ({ name: `settings-phone-${name}${width ? `-${width}` : ''}`, width, echo: { ...TARGET, mobileStatus }, run: async (page) => {
+    await page.locator('.trail-account').click();
+    await page.locator('.settings-nav-item').filter({ hasText: /^(スマホ|Phone)$/ }).click();
+    if (process.argv.includes('--renderer')) return;
+    await page.locator('[data-setting="mobile.link"], .set-row .primary').first().waitFor();
+    const n = await page.locator('.mobile-device').count();
+    if (n !== (name === 'none' ? 0 : 2)) throw new Error(`つないだ端末が ${n} 台出ています`);
+    if (name !== 'two') return;
+    // 入/切・外すは、押した端末だけに効く。1 台の返事を待つ間も、ほかの端末は操作できる
+    await page.evaluate((status) => {
+      const original = window.echo;
+      window.phoneCalls = [];
+      window.echo = new Proxy(original, { get: (target, key) => (/^mobile(SetTotp|SetApprove|Remove)$/.test(String(key)) ? async (...args) => {
+        window.phoneCalls.push([key, ...args]);
+        if (key === 'mobileRemove') await new Promise((r) => (window.phoneRelease = r));
+        return status;
+      } : target[key]) });
+    }, mobileStatus);
+    const iphone = page.getByRole('group', { name: 'iPhone' });
+    await iphone.getByRole('button').click();
+    await iphone.getByRole('checkbox').first().and(page.locator(':disabled')).waitFor();
+    const ipad = page.getByRole('group', { name: 'iPad' });
+    await ipad.getByRole('checkbox').first().click();
+    await ipad.getByRole('checkbox').nth(1).click();
+    await page.evaluate(() => window.phoneRelease());
+    await iphone.getByRole('checkbox').first().and(page.locator(':enabled')).waitFor();
+    const calls = JSON.stringify(await page.evaluate(() => window.phoneCalls));
+    if (calls !== '[["mobileRemove","iphone"],["mobileSetTotp","ipad",true],["mobileSetApprove","ipad",true]]') throw new Error(`押した端末と違います: ${calls}`);
+  } })),
   ...[undefined, 640].map((width) => ({ name: width ? `settings-vpn-${width}` : 'settings-vpn', width, echo: { ...TARGET, getConfig: { ...TARGET.getConfig, net: 'customer-vpn' }, vpnList: VPNS, vpnCheck: { ok: true } }, run: async (page) => {
     await page.locator('.trail-account').click();
     await page.locator('.settings-nav-item').filter({ hasText: /^VPN$/ }).click();

@@ -553,6 +553,7 @@ export default {
   "ワークスペースで echo の AI を使えなくなりました。設定 → AI の接続 で接続を追加してください。": "echo AI is no longer available in this workspace. Add a connection in Settings → AI Connections.",
   "OK": "OK",
   // スマホとつなぐ（#1439）
+  "つなげる数の上限（CI の鍵と合わせて {n} 個）です。使っていないスマホか CI の鍵を外すと、つなげます": "You've reached the limit ({n}, including CI keys). Remove a phone or CI key you don't use to connect another",
   "このサーバーはスマホに対応していません": "This server does not support the phone app",
   "この PC では鍵を暗号化して保存できないため、スマホとつなげません": "This PC can't store keys encrypted, so it can't connect to a phone",
   "スマホ（{pc}）": "Phone ({pc})",

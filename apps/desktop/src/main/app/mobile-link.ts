@@ -2,9 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { KeyCrypt } from "@gnosis-echo/ai";
-import { VAULT_MOBILE_PREFIX } from "@gnosis-echo/protocol";
+import { MAX_VAULT_TOKENS, VAULT_MOBILE_PREFIX } from "@gnosis-echo/protocol";
 import { t } from "../i18n.ts";
-import type { SyncClient } from "./account-sync.ts";
+import { SyncServerError, type SyncClient } from "./account-sync.ts";
 import { MobileCalls, type MobileCallSource } from "./mobile-calls.ts";
 
 /**
@@ -25,8 +25,12 @@ import { MobileCalls, type MobileCallSource } from "./mobile-calls.ts";
  *   mobile/<箱>/approver.json CI の承認の公開鍵（スマホが書く。#1440）
  *   mobile/<受付>/grant.json 本当の箱のトークン・箱・鍵（ECDH で包む）
  *
+ * 何台でもつなげる（#1820）。箱・トークン・鍵・設定・エラーは端末ごとに分け、見回りも端末ごとに進める（1 台の期限切れ・失敗・外すは
+ * ほかの端末に及ばない）。共有するのは「この呼び出しにはもう答えた」の印だけ（mobile-calls.ts）。つなぐ途中の QR は同時に 1 つ。
+ *
  * つないだアカウントとサーバーを覚え、ほかのアカウント・サーバーでは触らない（外したつもりで別のアカウントの箱を消さない）。
- * 外すと、トークンを消してから箱の中身を消し、サーバーで消せてから手元を消す。手元は userData/mobile/link.json（0600）、
+ * 外すと、トークンを消してから箱の中身を消し、サーバーで消せてから手元を消す。手元は userData/mobile/link.json（0600。{ v: 2, devices }。
+ * 前の版の 1 台だけの形も読む）、
  * 鍵は OS の鍵（safeStorage）で暗号化して置く。設計: Notion「段 1 の設計｜スマホの箱・つなぎ方・呼び出しと答え」
  */
 
@@ -34,11 +38,15 @@ import { MobileCalls, type MobileCallSource } from "./mobile-calls.ts";
 export const MOBILE_LINK_SCHEME = "gnosis-echo-mobile:1:";
 /** QR を出しておく時間・認めてからスマホが受け取るまでの時間 */
 export const MOBILE_PENDING_MS = 10 * 60_000;
+/** 見回りが、遅い端末を待つのはここまで（残りは続けさせたまま、ほかの端末の次の見回りへ進む） */
+const TICK_WAIT_MS = 10_000;
 const GRANT_INFO = Buffer.from("gnosis-echo-mobile-grant");
 
-export type MobileStatus = {
-  /** none = つないでいない / pending = QR を出してスマホを待つ / found = スマホが来た（人が認めるのを待つ） / linked = つないでいる */
-  state: "none" | "pending" | "found" | "linked";
+/** つないだ（つなぐ途中の）端末 1 台 */
+export type MobileDevice = {
+  id: string;
+  /** pending = QR を出してスマホを待つ / found = スマホが来た（人が認めるのを待つ） / linked = つないでいる */
+  state: "pending" | "found" | "linked";
   /** pending のとき QR に入れる文字 */
   link?: string;
   expiresAt?: number;
@@ -58,6 +66,9 @@ export type MobileStatus = {
   error?: string;
 };
 
+/** error = QR を出せなかった理由（端末ごとの失敗は devices の error） */
+export type MobileStatus = { devices: MobileDevice[]; error?: string };
+
 /** スマホへ送る認証アプリの鍵 1 件。totp は otpauth の URI か鍵の文字列（スマホが読む） */
 export type MobileTotp = { id: string; site: string; user?: string; totp: string };
 
@@ -74,6 +85,8 @@ export type MobileLinkDeps = {
   /** いま人を待っているもの（呼び出し。mobile-calls.ts）。無ければ呼び出しを置かない */
   calls?: (ctx: MobileCallContext) => MobileCallSource[];
   now?: () => number;
+  /** 見回りが遅い端末を待つ長さ（テストで短くする） */
+  tickWaitMs?: number;
   onChange?: (s: MobileStatus) => void;
 };
 
@@ -84,6 +97,7 @@ export type MobileCallContext = { box: string; approver?: string };
 type Box = { box: string; key: string; tokenId: string };
 
 type Local = {
+  id: string;
   user: string;
   server: string;
   state: "pending" | "found" | "linked";
@@ -169,13 +183,26 @@ export function mobileLinkText(o: { server: string; token: string; box: string; 
   return MOBILE_LINK_SCHEME + Buffer.from(JSON.stringify(body)).toString("base64url");
 }
 
+/** 端末ごとの、保存しない覚え */
+type Live = {
+  calls: MobileCalls;
+  /** スマホが外したかを最後に確かめた時刻（呼び出しの見回りは 3 秒ごと、こちらは 30 秒ごと） */
+  phoneCheckedAt: number;
+  error?: string;
+  ticking?: Promise<void>;
+};
+
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export class MobileLink {
   private readonly deps: MobileLinkDeps;
+  /** QR を出せなかった理由 */
   private error: string | undefined;
-  private busy: Promise<unknown> = Promise.resolve();
-  private readonly calls = new MobileCalls();
-  /** スマホが外したかを最後に確かめた時刻（呼び出しの見回りは 3 秒ごと、こちらは 30 秒ごと） */
-  private phoneCheckedAt = 0;
+  /** 端末の id（QR を出す操作は "start"）→ 順番待ち */
+  private readonly busy = new Map<string, Promise<unknown>>();
+  private readonly live = new Map<string, Live>();
+  /** 答えを受けた呼び出し（全部の端末で共有する） */
+  private readonly answered = new Set<string>();
   private lastEmitted = "";
 
   constructor(deps: MobileLinkDeps) {
@@ -186,25 +213,54 @@ export class MobileLink {
     return path.join(this.deps.dir, "mobile", "link.json");
   }
 
-  private load(): Local | null {
+  private load(): Local[] {
     try {
-      const l = JSON.parse(fs.readFileSync(this.file, "utf8")) as Local;
-      return l && typeof l.user === "string" && typeof l.server === "string" && (l.main || l.pairing) ? l : null;
+      const raw = JSON.parse(fs.readFileSync(this.file, "utf8")) as { v?: unknown; devices?: unknown } & Partial<Local>;
+      const list = (raw.v === 2 ? (Array.isArray(raw.devices) ? raw.devices : []) : [raw]) as Partial<Local>[];
+      return list.flatMap((l): Local[] => {
+        const box = l?.main ?? l?.pairing;
+        if (!l || typeof l.user !== "string" || typeof l.server !== "string" || !box) return [];
+        // 前の版の 1 台には id が無い。次に保存するまで、読むたびに同じ id にする
+        return [{ ...(l as Local), id: l.id ?? crypto.createHash("sha256").update(box.box).digest("base64url").slice(0, 16) }];
+      });
     } catch {
-      return null;
+      return [];
     }
   }
 
-  private save(l: Local | null): void {
-    if (!l?.main) this.calls.reset();
-    if (!l) {
+  private find(id: string): Local | undefined {
+    return this.load().find((l) => l.id === id);
+  }
+
+  private write(devices: Local[]): void {
+    if (devices.length === 0) {
       fs.rmSync(this.file, { force: true });
       return;
     }
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(l), { encoding: "utf8", mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify({ v: 2, devices }), { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmp, this.file);
+  }
+
+  /** この端末だけを置き換える（読んでから書くまで待ちを挟まないので、ほかの端末の変更を消さない） */
+  private save(l: Local): void {
+    const all = this.load();
+    const i = all.findIndex((x) => x.id === l.id);
+    if (i < 0) all.push(l);
+    else all[i] = l;
+    this.write(all);
+  }
+
+  private forget(id: string): void {
+    this.write(this.load().filter((l) => l.id !== id));
+    this.live.delete(id);
+  }
+
+  private liveOf(id: string): Live {
+    let v = this.live.get(id);
+    if (!v) this.live.set(id, (v = { calls: new MobileCalls(this.answered), phoneCheckedAt: 0 }));
+    return v;
   }
 
   private now(): number {
@@ -229,10 +285,18 @@ export class MobileLink {
     return k;
   }
 
-  /** 操作を 1 つずつ（見回りと人の操作が重ならないように） */
-  private serial<T>(f: () => Promise<T>): Promise<T> {
-    const run = this.busy.then(f, f);
-    this.busy = run.catch(() => {});
+  /** 同じ端末への操作を 1 つずつ（見回りと人の操作が重ならないように）。ほかの端末は待たせない */
+  private serial<T>(id: string, f: () => Promise<T>): Promise<T> {
+    const before = this.busy.get(id) ?? Promise.resolve();
+    const run = before.then(f, f);
+    const settled = run.then(
+      () => {},
+      () => {},
+    );
+    this.busy.set(id, settled);
+    void settled.then(() => {
+      if (this.busy.get(id) === settled) this.busy.delete(id);
+    });
     return run;
   }
 
@@ -247,11 +311,14 @@ export class MobileLink {
   }
 
   status(): MobileStatus {
-    const l = this.load();
-    const err = this.error ? { error: this.error } : {};
-    if (!l) return { state: "none", totp: true, ...err };
+    return { devices: this.load().map((l) => this.view(l)), ...(this.error ? { error: this.error } : {}) };
+  }
+
+  private view(l: Local): MobileDevice {
     const link = l.state === "pending" ? this.unseal(l.pairing?.link)?.toString("utf8") : undefined;
+    const error = this.live.get(l.id)?.error;
     return {
+      id: l.id,
       state: l.state,
       ...(link ? { link, expiresAt: l.pairing!.until } : {}),
       ...(l.phone ? { phone: l.phone } : {}),
@@ -259,15 +326,15 @@ export class MobileLink {
       totp: l.totp,
       ...(l.state === "linked" && l.totpCount !== undefined ? { totpCount: l.totpCount } : {}),
       ...(l.state === "linked" && l.approver ? { approver: true as const, ...(l.approver.on ? { approve: true as const } : {}), ...(l.approver.changed ? { approverChanged: true as const } : {}) } : {}),
-      ...err,
+      ...(error ? { error } : {}),
     };
   }
 
   /** 次に見回る間隔（ms）。つないでいなければ null */
   interval(): number | null {
-    const l = this.load();
-    if (!l) return null;
-    return l.state === "linked" && !l.pairing && !this.deps.calls ? 30_000 : 3_000;
+    const all = this.load();
+    if (all.length === 0) return null;
+    return all.every((l) => l.state === "linked" && !l.pairing) && !this.deps.calls ? 30_000 : 3_000;
   }
 
   /** つないだアカウント・サーバーの口。別のアカウントでサインインしている・サーバーが替わったら throw（そのままでは触らない） */
@@ -278,14 +345,18 @@ export class MobileLink {
     return client;
   }
 
-  /** 人の操作。失敗は状態の error に出して返す */
-  private act(f: () => Promise<void>): Promise<MobileStatus> {
-    return this.serial(async () => {
+  /** 端末 1 台への人の操作。失敗はその端末の error に出して返す */
+  private act(id: string, f: (l: Local) => Promise<void>): Promise<MobileStatus> {
+    return this.serial(id, async () => {
+      const l = this.find(id);
+      if (!l) return this.emit();
+      const live = this.liveOf(id);
       this.error = undefined;
+      delete live.error;
       try {
-        await f();
+        await f(l);
       } catch (e) {
-        this.error = e instanceof Error ? e.message : String(e);
+        live.error = reason(e);
       }
       return this.emit();
     });
@@ -296,28 +367,47 @@ export class MobileLink {
     const box = crypto.randomBytes(16).toString("base64url");
     const key = crypto.randomBytes(32);
     const sealed = this.seal(key);
-    const token = await client.createVaultToken(box, label, "mobile");
+    const token = await client.createVaultToken(box, label, "mobile").catch(async (e: unknown) => {
+      // 403 はプランなどでも返る。数を見て、上限のときだけその理由にする
+      const full = e instanceof SyncServerError && e.status === 403 && ((await client.countVaultTokens().catch(() => null)) ?? 0) >= MAX_VAULT_TOKENS;
+      throw full ? new Error(t("つなげる数の上限（CI の鍵と合わせて {n} 個）です。使っていないスマホか CI の鍵を外すと、つなげます", { n: MAX_VAULT_TOKENS })) : e;
+    });
     return { box: { box, key: sealed, tokenId: token.id }, key, token: token.token };
   }
 
-  /** 新しくつなぐ（前のつながりがあれば先に外す）。受付の箱とトークンを作って QR を出す */
+  /** 端末を足す（つないだ端末はそのまま。つなぐ途中のものがあれば先にやめる）。受付の箱とトークンを作って QR を出す */
   start(): Promise<MobileStatus> {
-    return this.act(async () => {
-      const prev = this.load();
-      if (prev) {
-        await this.dropAll(await this.clientFor(prev), prev);
-        this.save(null);
+    return this.serial("start", async () => {
+      this.error = undefined;
+      try {
+        for (const { id } of this.load().filter((l) => l.state !== "linked")) {
+          await this.serial(id, async () => {
+            const l = this.find(id);
+            if (l && l.state !== "linked") await this.drop(await this.clientFor(l), l);
+          });
+        }
+        await this.open();
+      } catch (e) {
+        this.error = reason(e);
       }
-      const user = this.deps.user();
-      if (!user) throw new Error(t("スマホとつなぐには echo アカウントにサインインしてください"));
-      const client = await this.deps.client();
-      const pc = this.deps.pcName().slice(0, 100) || "PC";
-      const ecdh = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
-      const jwk = ecdh.publicKey.export({ format: "jwk" });
-      const pub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]);
-      const priv = this.seal(ecdh.privateKey.export({ format: "der", type: "pkcs8" }));
-      const made = await this.newBox(client, t("スマホ（{pc}）", { pc }));
-      const l: Local = { user, server: client.serverUrl, state: "pending", pairing: { ...made.box, ecdh: priv, until: this.now() + MOBILE_PENDING_MS }, totp: true };
+      return this.emit();
+    });
+  }
+
+  private async open(): Promise<void> {
+    const user = this.deps.user();
+    if (!user) throw new Error(t("スマホとつなぐには echo アカウントにサインインしてください"));
+    const client = await this.deps.client();
+    const pc = this.deps.pcName().slice(0, 100) || "PC";
+    const ecdh = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const jwk = ecdh.publicKey.export({ format: "jwk" });
+    const pub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]);
+    const priv = this.seal(ecdh.privateKey.export({ format: "der", type: "pkcs8" }));
+    const made = await this.newBox(client, t("スマホ（{pc}）", { pc }));
+    const id = crypto.randomBytes(12).toString("base64url");
+    const l: Local = { id, user, server: client.serverUrl, state: "pending", pairing: { ...made.box, ecdh: priv, until: this.now() + MOBILE_PENDING_MS }, totp: true };
+    // 置き終えるまで、この端末の見回りを待たせる
+    await this.serial(id, async () => {
       this.save(l);
       try {
         l.pairing!.link = this.seal(Buffer.from(mobileLinkText({ server: client.serverUrl, token: made.token, box: made.box.box, key: made.key, pub, pc })));
@@ -325,23 +415,21 @@ export class MobileLink {
         const name = mobileBlob(made.box.box, "pc.json");
         await client.put(name, sealMobile(made.key, name, { v: 1, name: pc }), "0");
       } catch (e) {
-        await this.dropBox(client, made.box);
-        this.save(null);
+        await this.drop(client, l);
         throw e;
       }
     });
   }
 
   /** 来たスマホを「このスマホ」と認める。本当の箱を作り、スマホの公開鍵で包んで渡す */
-  confirm(): Promise<MobileStatus> {
-    return this.act(async () => {
-      const l = this.load();
-      if (!l || l.state !== "found" || !l.pairing?.phonePub) return;
+  confirm(id: string): Promise<MobileStatus> {
+    return this.act(id, async (l) => {
+      if (l.state !== "found" || !l.pairing?.phonePub) return;
       const client = await this.clientFor(l);
       if (this.now() > l.pairing.until) {
-        await this.dropAll(client, l);
-        this.save(null);
-        throw new Error(t("つなぐ時間が過ぎました。QR を出し直してください"));
+        await this.drop(client, l);
+        this.error = t("つなぐ時間が過ぎました。QR を出し直してください");
+        return;
       }
       const privDer = this.unseal(l.pairing.ecdh);
       if (!privDer) throw new Error(t("スマホの箱の鍵を読めません。外してつなぎ直してください"));
@@ -360,7 +448,7 @@ export class MobileLink {
       }
       l.main = made.box;
       l.state = "linked";
-      // スマホが受け取るまでの期限（受け取らなければ全部消す）
+      // スマホが受け取るまでの期限（受け取らなければ、この端末の分を全部消す）
       l.pairing.until = this.now() + MOBILE_PENDING_MS;
       delete l.pairing.link;
       this.save(l);
@@ -369,22 +457,15 @@ export class MobileLink {
   }
 
   /**
-   * 外す・やめる・断る（トークンと箱を消す）。サーバーで消せてから手元を消す（手元だけ消すと、スマホがトークンで箱を読めるまま
-   * 外す手立てが無くなる）。消せなければ error に出し、もう一度押せば続きから
+   * 外す・やめる・断る（その端末のトークンと箱を消す）。サーバーで消せてから手元を消す（手元だけ消すと、スマホがトークンで箱を
+   * 読めるまま外す手立てが無くなる）。消せなければ error に出し、もう一度押せば続きから
    */
-  remove(): Promise<MobileStatus> {
-    return this.act(async () => {
-      const l = this.load();
-      if (!l) return;
-      await this.dropAll(await this.clientFor(l), l);
-      this.save(null);
-    });
+  remove(id: string): Promise<MobileStatus> {
+    return this.act(id, async (l) => this.drop(await this.clientFor(l), l));
   }
 
-  setTotp(on: boolean): Promise<MobileStatus> {
-    return this.act(async () => {
-      const l = this.load();
-      if (!l) return;
+  setTotp(id: string, on: boolean): Promise<MobileStatus> {
+    return this.act(id, async (l) => {
       l.totp = on;
       delete l.totpHash;
       this.save(l);
@@ -393,10 +474,9 @@ export class MobileLink {
   }
 
   /** CI の承認をスマホで受ける / やめる。受けるのは、いまスマホが置いている鍵だけ */
-  setApprove(on: boolean): Promise<MobileStatus> {
-    return this.act(async () => {
-      const l = this.load();
-      if (!l?.approver || l.state !== "linked") return;
+  setApprove(id: string, on: boolean): Promise<MobileStatus> {
+    return this.act(id, async (l) => {
+      if (!l.approver || l.state !== "linked") return;
       l.approver = { pub: l.approver.pub, on };
       this.save(l);
     });
@@ -415,56 +495,73 @@ export class MobileLink {
     this.save(l);
   }
 
-  /** 見回り: 期限・スマホが来たか・受け取ったか・スマホが外したか・認証アプリの鍵が変わったか */
-  tick(): Promise<MobileStatus> {
-    return this.serial(async () => {
-      const l = this.load();
-      if (!l) return this.status();
-      try {
-        const client = await this.clientFor(l);
-        const p = l.pairing;
-        if (p && this.now() > p.until) {
-          // 期限切れ: 来ていない・認めていない・受け取っていない。全部やめる
-          await this.dropAll(client, l);
-          this.save(null);
-        } else if (l.state === "pending" && p) {
-          const name = mobileBlob(p.box, "phone.json");
-          const got = await client.get(name);
-          const phone = got ? (openMobile(this.keyOf(p), name, got.data) as { name?: unknown; pub?: unknown } | null) : null;
-          const pub = rawPub(phone?.pub);
-          if (phone && pub) {
-            l.state = "found";
-            l.phone = { name: typeof phone.name === "string" ? phone.name.slice(0, 100) : "", at: this.now() };
-            p.phonePub = pub.toString("base64url");
-            delete p.link;
-            this.save(l);
-          }
-        } else if (l.state === "linked" && l.main) {
-          if (p && !(await client.get(mobileBlob(p.box, "grant.json")))) {
-            // スマホが受け取った: 受付の箱とトークンを消す（QR の写しではもう何も読めない）
-            await this.dropBox(client, p);
-            delete l.pairing;
-            this.save(l);
-          }
-          const checkPhone = !l.pairing && this.now() - this.phoneCheckedAt >= 30_000;
-          if (checkPhone) this.phoneCheckedAt = this.now();
-          if (checkPhone && !(await client.get(mobileBlob(l.main.box, "phone.json")))) {
-            // スマホの側で外した
-            await this.dropAll(client, l);
-            this.save(null);
-          } else {
-            await this.push(client, l);
-            if (checkPhone) await this.readApprover(client, l);
-            const sources = this.deps.calls?.({ box: l.main.box, ...(l.approver?.on ? { approver: l.approver.pub } : {}) }) ?? [];
-            if (this.deps.calls && this.calls.due(sources, this.now())) await this.calls.sync(client, l.main.box, this.keyOf(l.main), sources, () => this.now());
-          }
-        }
-        this.error = undefined;
-      } catch (e) {
-        this.error = e instanceof Error ? e.message : String(e);
-      }
-      return this.emit();
+  /** 見回り: 端末ごとに並べて進める。前の見回りが終わっていない端末は飛ばし、遅い端末を待つのは TICK_WAIT_MS まで */
+  async tick(): Promise<MobileStatus> {
+    const runs = this.load().map(({ id }) => {
+      const live = this.liveOf(id);
+      live.ticking ??= this.serial(id, () => this.tickOne(id)).finally(() => delete live.ticking);
+      return live.ticking;
     });
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.all(runs), new Promise<void>((r) => (timer = setTimeout(r, this.deps.tickWaitMs ?? TICK_WAIT_MS)))]);
+    clearTimeout(timer);
+    return this.emit();
+  }
+
+  /** 端末 1 台の見回り: 期限・スマホが来たか・受け取ったか・スマホが外したか・認証アプリの鍵が変わったか・呼び出し */
+  private async tickOne(id: string): Promise<void> {
+    const l = this.find(id);
+    if (!l) return;
+    const live = this.liveOf(id);
+    try {
+      const client = await this.clientFor(l);
+      const p = l.pairing;
+      if (p && this.now() > p.until) {
+        // 期限切れ: 来ていない・認めていない・受け取っていない。この端末の分を全部やめる
+        await this.drop(client, l);
+      } else if (l.state === "pending" && p) {
+        const name = mobileBlob(p.box, "phone.json");
+        const got = await client.get(name);
+        const phone = got ? (openMobile(this.keyOf(p), name, got.data) as { name?: unknown; pub?: unknown } | null) : null;
+        const pub = rawPub(phone?.pub);
+        if (phone && pub) {
+          l.state = "found";
+          l.phone = { name: typeof phone.name === "string" ? phone.name.slice(0, 100) : "", at: this.now() };
+          p.phonePub = pub.toString("base64url");
+          delete p.link;
+          this.save(l);
+        }
+      } else if (l.state === "linked" && l.main) {
+        if (p && !(await client.get(mobileBlob(p.box, "grant.json")))) {
+          // スマホが受け取った: 受付の箱とトークンを消す（QR の写しではもう何も読めない）
+          await this.dropBox(client, p);
+          delete l.pairing;
+          this.save(l);
+        }
+        const checkPhone = !l.pairing && this.now() - live.phoneCheckedAt >= 30_000;
+        if (checkPhone) live.phoneCheckedAt = this.now();
+        if (checkPhone && !(await client.get(mobileBlob(l.main.box, "phone.json")))) {
+          // スマホの側で外した
+          await this.drop(client, l);
+        } else {
+          await this.push(client, l);
+          if (checkPhone) await this.readApprover(client, l);
+          await this.syncCalls(client, l, l.main, live.calls);
+        }
+      }
+      delete live.error;
+    } catch (e) {
+      live.error = reason(e);
+    }
+    this.emit();
+  }
+
+  private async syncCalls(client: SyncClient, l: Local, main: Box, calls: MobileCalls): Promise<void> {
+    const read = this.deps.calls;
+    if (!read) return;
+    const sources = () => read({ box: main.box, ...(l.approver?.on ? { approver: l.approver.pub } : {}) });
+    const now = sources();
+    if (calls.due(now, this.now())) await calls.sync(client, main.box, this.keyOf(main), now, () => this.now(), sources);
   }
 
   /** 認証アプリの鍵を本当の箱に置き直す（変わったときだけ）。切ってあれば消す */
@@ -492,8 +589,10 @@ export class MobileLink {
     for (const item of await client.list(`${VAULT_MOBILE_PREFIX}${b.box}`)) await client.del(item.name, item.generation);
   }
 
-  private async dropAll(client: SyncClient, l: Local): Promise<void> {
+  /** この端末の箱とトークンを全部消し、消せたら手元からも外す */
+  private async drop(client: SyncClient, l: Local): Promise<void> {
     if (l.pairing) await this.dropBox(client, l.pairing);
     if (l.main) await this.dropBox(client, l.main);
+    this.forget(l.id);
   }
 }
