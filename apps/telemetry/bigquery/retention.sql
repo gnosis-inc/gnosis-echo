@@ -1,10 +1,11 @@
--- 続けて使っているか: 初めて起動した週ごとに、その n 週後にもう一度起動した台数と割合。
+-- 続けて使っているか: 初めて使った週ごとに、その n 週後にも使った台数と割合。
+-- 使った = app_used（0.2.10 から）。前の版の分は app_opened で見るので、開いたままの週は抜ける
 -- 表は 365 日で消え、ここでは 180 日しか見ないので、それより前から使っている台は「初めて」が後ろにずれる
 WITH opened AS (
-  SELECT install_id, DATE_TRUNC(DATE(occurred_at), WEEK(MONDAY)) AS week
+  SELECT install_id, DATE_TRUNC(DATE(occurred_at, 'Asia/Tokyo'), WEEK(MONDAY)) AS week
   FROM `gnosis-echo-prod.telemetry.events`
   WHERE received_at >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 180 DAY)
-    AND name = 'app_opened'
+    AND name IN ('app_used', 'app_opened')
   GROUP BY install_id, week
 ),
 first_seen AS (

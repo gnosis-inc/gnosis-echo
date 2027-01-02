@@ -81,12 +81,16 @@ test('保存できなければ 503（アプリが送り直す）', async () => {
   assert.equal(await post([event('app_opened', {})]), 503);
 });
 
-test('6イベントも未回答・不同意・停止後には送信しない', async () => {
+test('どのイベントも未回答・不同意・停止後には送信しない', async () => {
   const { createTelemetry, createBatchTransport, resolveConsent, TELEMETRY_CONSENT_VERSION } = await import('@gnosis-echo/core/dist/telemetry.js');
   const samples = [
     ['browser_opened', {}], ['browser_tab_opened', { how: 'new' }], ['browser_navigated', {}],
     ['chat_created', {}], ['chat_message_sent', { duration: '<10s', attachments: false }],
     ['cli_command', { command: 'help', sub: 'none' }],
+    ['app_used', {}], ['run_started', { mode: 'all', tests: '2-5', by: 'background' }],
+    ['run_finished', { result: 'cancelled', tests: '2-5', failed: '0', duration: '<10s', by: 'resume' }],
+    ['ai_job_started', { kind: 'build' }], ['ai_job_finished', { kind: 'fix', outcome: 'cancelled' }],
+    ['browser_opened', { by: 'auto' }],
   ];
   for (const settings of [undefined, { optedIn: false, consentVersion: TELEMETRY_CONSENT_VERSION }]) {
     const { post, saved } = make();

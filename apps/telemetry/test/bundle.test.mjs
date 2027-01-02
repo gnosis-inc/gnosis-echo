@@ -13,9 +13,15 @@ const samples = [
   ['browser_navigated', {}], ['chat_created', {}],
   ['chat_message_sent', { duration: '<10s', attachments: false }],
   ['cli_command', { command: 'help', sub: 'none' }],
+  // #1743 で足した分。上の browser_opened（by なし）は、前の版のアプリから届く形
+  ['app_used', {}], ['run_started', { mode: 'all', tests: '2-5', by: 'background' }],
+  ['run_finished', { result: 'cancelled', tests: '2-5', failed: '0', duration: '<10s', by: 'resume' }],
+  ['ai_job_started', { kind: 'build' }], ['ai_job_finished', { kind: 'fix', outcome: 'cancelled' }],
+  ['browser_opened', { by: 'auto' }],
+  ['run_started', { mode: 'one', tests: '1' }], ['ai_generate', { outcome: 'ok' }],
 ];
 
-test('公開バンドルは6イベントを保存し、本文・URL・任意の引数を捨てる', { timeout: 30_000 }, async (t) => {
+test('公開バンドルは前の版と今の版のイベントを保存し、本文・URL・任意の引数を捨てる', { timeout: 30_000 }, async (t) => {
   const temp = mkdtempSync(path.join(tmpdir(), 'echo-intake-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const bundle = path.join(temp, 'index.cjs');

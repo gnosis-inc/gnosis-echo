@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { app, net } from 'electron';
+import { BrowserWindow, app, net, powerMonitor } from 'electron';
 import {
   TELEMETRY_CONSENT_VERSION,
   TELEMETRY_URL,
@@ -20,6 +20,7 @@ import {
   type TelemetrySettings,
   type TelemetryTransport,
 } from '@gnosis-echo/core';
+import { UsedDay } from './usage.ts';
 
 // ---- テレメトリ（同意制）の desktop 側 ----
 // 判定・イベント定義・検証は core。ここは設定の読み書きと IPC 向けの状態だけを持つ。
@@ -27,6 +28,10 @@ import {
 // 手元の受け口 apps/telemetry/scripts/local-intake.mjs に向けるときは ECHO_TELEMETRY_URL）。
 
 const FLUSH_MS = 60_000;
+/** 使った日を見る間隔 */
+const USED_CHECK_MS = 60_000;
+/** この秒数より長く PC に触っていなければ、窓が前に出ていても使っていない（開いたまま席を外した日を数えない） */
+const USED_IDLE_SEC = 5 * 60;
 
 function makeTransport(): TelemetryTransport {
   const url = process.env.ECHO_TELEMETRY_URL || (app.isPackaged ? TELEMETRY_URL : null);
@@ -92,6 +97,18 @@ export function initTelemetry(s: Store): void {
 
 export function track<N extends TelemetryEventName>(name: N, props: TelemetryEventProps<N>): void {
   client?.track(name, props);
+}
+
+const usedDay = new UsedDay({
+  enabled: () => client?.consent().effective === 'enabled',
+  active: () => BrowserWindow.getFocusedWindow() !== null && powerMonitor.getSystemIdleTime() < USED_IDLE_SEC,
+  track,
+});
+
+/** 使った日を付け始める。窓が前に来たときと、開いたまま日をまたいだときのために一定の間隔で見る */
+export function watchUsedDay(): void {
+  app.on('browser-window-focus', () => usedDay.check());
+  setInterval(() => usedDay.check(), USED_CHECK_MS).unref();
 }
 
 export type TelemetryView = {
@@ -160,5 +177,7 @@ export function setTelemetryOptIn(optedIn: boolean, via: 'onboarding' | 'setting
   }
   // オプトアウトの記録は送らない（送らないと言った人の操作を送るのは筋が違う）
   if (optedIn) track('telemetry_consent_changed', { optedIn, via });
+  // 同意したその場で使っている日を付ける（最初の起動の app_opened は同意の前なので届かない）
+  usedDay.check();
   return telemetryView();
 }

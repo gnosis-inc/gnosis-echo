@@ -14,6 +14,7 @@ import {
   resolveConsent,
   toCountBucket,
   toDurationBucket,
+  usageDay,
   validateEvent,
 } from '../dist/index.js';
 
@@ -69,6 +70,18 @@ test('検証: 許可リスト外・余分なキー・列挙外の値は落ちる
   assert.equal(validateEvent('project_opened', { how: 'https://staging.example.app/' }, common).ok, false);
   assert.equal(validateEvent('app_opened', {}, { ...common, hostname: 'my-mac' }).ok, false);
   assert.equal(validateEvent('app_opened', {}, { ...common, installId: 'taro@example.com' }).ok, false);
+});
+
+test('検証: 前の版のアプリが送る形（by なし）も受け取り、使った日は日本時間で区切る', () => {
+  assert.equal(validateEvent('run_started', { mode: 'all', tests: '2-5', by: 'schedule' }, common).ok, true);
+  assert.equal(validateEvent('run_started', { mode: 'all', tests: '2-5', by: '毎朝の確認' }, common).ok, false);
+  assert.equal(validateEvent('browser_opened', {}, common).ok, true);
+  assert.equal(validateEvent('browser_opened', { by: 'auto' }, common).ok, true);
+  assert.equal(validateEvent('ai_generate', { outcome: 'ok' }, common).ok, true);
+  assert.equal(validateEvent('ai_job_finished', { kind: 'build', outcome: 'held' }, common).ok, true);
+  assert.equal(validateEvent('record_started', { from: 'root' }, common).ok, false);
+  assert.equal(usageDay(new Date('2026-12-30T14:59:59Z')), '2026-12-30');
+  assert.equal(usageDay(new Date('2026-12-30T15:00:00Z')), '2026-12-31');
 });
 
 test('保険: URL・パス・メール・ドメインらしい文字列を検知する', () => {
