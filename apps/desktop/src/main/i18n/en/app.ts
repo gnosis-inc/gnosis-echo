@@ -110,6 +110,8 @@ export default {
   "実行記録を閉じられませんでした: {error}": "Could not close the run history: {error}",
   "実行記録を始められませんでした: {error}": "Could not start the run history: {error}",
   "証拠の記録を更新できませんでした: {error}": "Could not update the evidence record: {error}",
+  "結果を送る準備ができませんでした: {error}": "Could not prepare the results to be sent: {error}",
+  "結果を保存先へ送れませんでした: {error}": "Could not send results to the store: {error}",
   "過去の実行記録の取り込みに失敗しました: {error}": "Failed to import past run history: {error}",
   "ランナーが中止に応答しないため強制終了します": "The runner did not respond to cancel, so it is being force-quit",
   "ログイン用ブラウザを開けません: {error}": "Cannot open the login browser: {error}",

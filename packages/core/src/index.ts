@@ -110,6 +110,7 @@ export * from './project-files';
 export * from './file-tags';
 export * from './result-store';
 export * from './result-config';
+export * from './result-send';
 export * from './project-secrets';
 export * from './inbox';
 export * from './echo-mail-grant';

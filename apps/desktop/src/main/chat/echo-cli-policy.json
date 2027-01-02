@@ -12,7 +12,7 @@
     "changes": ["list", "stop", "takeover", "rm", "auto", "track", "seen"],
     "accounts": ["list", "add", "update", "rm", "forget", "logout"],
     "inbox": ["list", "add", "rm", "try", "probe", "workspaces", "check", "address", "status", "disconnect"],
-    "results": ["status", "set", "disconnect", "clear"],
+    "results": ["status", "set", "send", "disconnect", "clear"],
     "files": ["list", "keep", "rename", "rm", "track", "pull"],
     "ref": ["list", "sync", "search", "show", "save"],
     "connect": ["status", "test", "rm"],

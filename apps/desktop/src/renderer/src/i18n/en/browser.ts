@@ -272,6 +272,8 @@ export default {
   'この PC では未接続': 'Not connected on this PC',
   '保存先が変わりました': 'The store has changed',
   '接続済み': 'Connected',
+  '未送信': 'Not sent',
+  '送り直す': 'Send again',
   'バケット': 'Bucket',
   'リージョン': 'Region',
   'エンドポイント': 'Endpoint',

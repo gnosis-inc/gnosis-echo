@@ -91,7 +91,7 @@ export type VpnListItem =
   | { name: string; error: string };
 
 /** 設定 → 結果の保存先。where は場所を 1 行にしたもの。鍵は入らない */
-export type ResultsView = ResultsStatus & { place?: ResultPlace; where?: string; signedIn: boolean; workspaces: Array<{ id: string; name: string }> };
+export type ResultsView = ResultsStatus & { /** まだ送れていない数と、最後に送れなかった理由 */ unsent: { count: number; error?: string }; place?: ResultPlace; where?: string; signedIn: boolean; workspaces: Array<{ id: string; name: string }> };
 
 const api = {
   reviewChecklist: (url: string, environment?: ReviewEnvironment): Promise<ReviewChecklist> => ipcRenderer.invoke('review:checklist', url, environment),
@@ -1071,6 +1071,8 @@ const api = {
   resultsStatus: (): Promise<ResultsView> => ipcRenderer.invoke('results:status'),
   resultsConnect: (place: unknown, key: unknown, photos: boolean): Promise<ResultsView> => ipcRenderer.invoke('results:connect', place, key, photos),
   resultsPhotos: (on: boolean): Promise<ResultsView> => ipcRenderer.invoke('results:photos', on),
+  /** 送れずに残った結果を送り直す */
+  resultsSend: (): Promise<ResultsView> => ipcRenderer.invoke('results:send'),
   resultsDisconnect: (): Promise<ResultsView> => ipcRenderer.invoke('results:disconnect'),
   resultsClear: (): Promise<ResultsView> => ipcRenderer.invoke('results:clear'),
   inboxesList: () => ipcRenderer.invoke('inboxes:list'),

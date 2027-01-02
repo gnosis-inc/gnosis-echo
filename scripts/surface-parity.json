@@ -431,6 +431,7 @@
     "resultsStatus": { "cli": "results status" },
     "resultsConnect": { "cli": "results connect" },
     "resultsPhotos": { "screen": "本人のサインイン・同意・資格情報の入力（人がする）" },
+    "resultsSend": { "cli": "results send" },
     "resultsDisconnect": { "cli": "results disconnect" },
     "resultsClear": { "cli": "results clear" },
     "inboxesList": { "cli": "inbox list" },

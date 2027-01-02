@@ -89,6 +89,8 @@ import {
   appsSharingUserData,
   appUserDataDir,
   RecordStore,
+  sendResults,
+  unsentResults,
   projectKeyOf,
   recordStats,
   RunTrigger,
@@ -2684,12 +2686,26 @@ async function cmdResults(project: Project, positional: string[], flags: Record<
     await connectResults(project, now.place, resultKeyFrom(now.place.kind, raw));
   } else if (action === 'disconnect') disconnectResults(project);
   else if (action === 'clear') clearResultPlace(project);
-  else if (action !== 'status') fail(t('{cmd} はありません（{list}）', { cmd: `results ${action}`, list: 'status / set / connect / disconnect / clear' }));
+  else if (action !== 'status' && action !== 'send') fail(t('{cmd} はありません（{list}）', { cmd: `results ${action}`, list: 'status / set / connect / send / disconnect / clear' }));
   const s = resultsStatus(project);
-  if (flagBool(flags, 'json')) return json(s);
+  const store = RecordStore.open(appUserDataDir());
+  let unsent: ReturnType<typeof unsentResults>;
+  try {
+    if (action === 'send') {
+      if (s.place?.kind === 'echo') fail(t('echo の公式の保存先へは、サインインした echo のアプリが送ります'));
+      if (s.state !== 'ready') fail(t('結果の保存先につないでいません（gnosis-echo results）'));
+      await sendResults(project, store);
+    }
+    unsent = unsentResults(project, store);
+  } finally {
+    store.close();
+  }
+  if (action === 'send' && unsent.count) process.exitCode = 1;
+  if (flagBool(flags, 'json')) return json({ ...s, unsent });
   if (!s.place) return out(t('結果の保存先は決まっていません'));
   const state = s.state === 'ready' ? t('接続済み') : s.state === 'moved' ? t('保存先が変わりました（人が results connect でつなぎ直す）') : t('この PC では未接続（人が results connect でつなぐ）');
   out(`${resultPlaceText(s.place)}  ${state}${s.photos ? '' : `  ${t('写真は送らない')}`}`);
+  if (unsent.count) out(`${t('未送信 {n} 件', { n: unsent.count })}${unsent.error ? `  ${unsent.error}` : ''}`);
 }
 
 /** files [list|add|keep|rename|rm|track|pull|store] */

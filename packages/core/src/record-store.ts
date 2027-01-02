@@ -25,10 +25,11 @@ import {
 import type { RunManifest, CaseResult } from './schema';
 import { parseRunItemKey, runItemKey } from './device';
 import { FAILURE_REASONS, classifyFailure, needsCounts } from './failure-reasons';
+import { ResultPlace } from './result-store';
 
 export const RECORD_DB_FILE = 'records.sqlite';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /** 判定の表（verdicts、版 3〜4）の check に付けた印。表はもう読み書きしない（2026-11-09 検証表をやめた） */
 const LEGACY_CHECK_PREFIX = 'checks/';
@@ -100,6 +101,17 @@ CREATE TABLE IF NOT EXISTS verdicts (
 );
 CREATE INDEX IF NOT EXISTS verdicts_project_check ON verdicts(project, check_id, at);
 CREATE INDEX IF NOT EXISTS verdicts_project_change ON verdicts(project, change_id, at);
+CREATE TABLE IF NOT EXISTS result_sends (
+  run TEXT PRIMARY KEY REFERENCES runs(id),
+  project TEXT NOT NULL,
+  place TEXT NOT NULL,
+  payload TEXT,
+  queued_at TEXT NOT NULL,
+  claim TEXT,
+  sent_at TEXT,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS result_sends_project ON result_sends(project, sent_at);
 `;
 
 type RunRow = {
@@ -239,6 +251,22 @@ function evidenceFromRow(r: EvidenceRow): Evidence {
   });
 }
 
+/** 同じ場所なら同じ文になる（書いた順や知らない項目の違いは落ちる） */
+const placeKey = (place: ResultPlace): string => JSON.stringify(ResultPlace.parse(place));
+
+/** 送る番を取ったプロセスがまだ送っているか。落ちたプロセスの番・長すぎる番（pid の使い回し）は取り直せる */
+const CLAIM_MS = 30 * 60_000;
+function claimAlive(claim: string, now: number): boolean {
+  const [pid, at] = claim.split(':').map(Number);
+  if (!pid || !at || now - at > CLAIM_MS) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 export type RunWithRecords = Run & { records: Array<Record & { evidence: Evidence[] }> };
 
 /** 旧 runs/ から取り込むときの入力（manifest と、読めた result.json）。 */
@@ -253,7 +281,7 @@ export class RecordStore {
   constructor(readonly file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    this.db.exec('PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     this.db.exec(DDL);
     const v = this.db.prepare('SELECT value FROM meta WHERE key = ?').get('schema') as { value: string } | undefined;
     // 2: 記録に端末（device）を足した。前の DB には列を足すだけ（前の記録は PC）
@@ -266,6 +294,7 @@ export class RecordStore {
     if (!columns.some((c) => c.name === 'reason')) this.db.exec('ALTER TABLE records ADD COLUMN reason TEXT');
     // 6: 節の前提を見た数（needs、JSON）を足した（#986）。前の行は空のまま
     if (!columns.some((c) => c.name === 'needs')) this.db.exec('ALTER TABLE records ADD COLUMN needs TEXT');
+    // 7: 結果の保存先へ送る控え（result_sends）を足した（#574）。表は DDL の IF NOT EXISTS で作られる
     if (v && Number(v.value) < 4) this.db.exec(`UPDATE verdicts SET check_id = '${LEGACY_CHECK_PREFIX}' || check_id WHERE check_id NOT LIKE '${LEGACY_CHECK_PREFIX}%'`);
     this.db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('schema', String(SCHEMA_VERSION));
   }
@@ -409,6 +438,10 @@ export class RecordStore {
         .prepare('SELECT * FROM runs WHERE project = ? ORDER BY started_at DESC, run_id DESC LIMIT ?')
         .all(project, limit) as RunRow[]
     ).map(runFromRow);
+    return this.withRecords(runs);
+  }
+
+  private withRecords(runs: Run[]): RunWithRecords[] {
     if (runs.length === 0) return [];
     const recStmt = this.db.prepare('SELECT * FROM records WHERE run = ? ORDER BY started_at ASC');
     const evStmt = this.db.prepare('SELECT * FROM evidence WHERE record = ? ORDER BY created_at ASC');
@@ -419,6 +452,45 @@ export class RecordStore {
         evidence: (evStmt.all(r.id) as EvidenceRow[]).map(evidenceFromRow),
       })),
     }));
+  }
+
+  /** 実行 1 件を、記録の鍵（uuid）で。記録と証拠つき */
+  getRun(id: string): RunWithRecords | null {
+    const row = this.db.prepare('SELECT * FROM runs WHERE id = ?').get(id) as RunRow | undefined;
+    return row ? this.withRecords([runFromRow(row)])[0]! : null;
+  }
+
+  // ---- 結果の保存先へ送る控え（result-send.ts） ----
+
+  /** 送る分として控える。place は実行が終わったときの保存先、payload は伏せ字の済んだ中身 */
+  queueSend(s: { run: string; project: string; place: ResultPlace; payload: string }): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO result_sends (run, project, place, payload, queued_at) VALUES (?, ?, ?, ?, ?)')
+      .run(s.run, s.project, placeKey(s.place), s.payload, new Date().toISOString());
+  }
+
+  /** その保存先へまだ送れていない分（古い順）。別の保存先のときに控えた分は入らない */
+  unsent(project: string, place: ResultPlace): Array<{ run: string; error?: string }> {
+    const rows = this.db
+      .prepare('SELECT run, error FROM result_sends WHERE project = ? AND place = ? AND sent_at IS NULL ORDER BY queued_at, rowid')
+      .all(project, placeKey(place)) as Array<{ run: string; error: string | null }>;
+    return rows.map((r) => ({ run: r.run, ...(r.error ? { error: r.error } : {}) }));
+  }
+
+  sendPayload(run: string): string | null {
+    return (this.db.prepare('SELECT payload FROM result_sends WHERE run = ?').get(run) as { payload: string | null } | undefined)?.payload ?? null;
+  }
+
+  /** この実行を送る番を取る。ほかのプロセス（アプリと CLI）が送っている最中・もう送ったなら false */
+  claimSend(run: string, now = Date.now()): boolean {
+    const row = this.db.prepare('SELECT claim FROM result_sends WHERE run = ? AND sent_at IS NULL').get(run) as { claim: string | null } | undefined;
+    if (!row || (row.claim && claimAlive(row.claim, now))) return false;
+    return Number(this.db.prepare('UPDATE result_sends SET claim = ? WHERE run = ? AND sent_at IS NULL AND claim IS ?').run(`${process.pid}:${now}`, run, row.claim).changes) === 1;
+  }
+
+  /** 番を返す。送り終えたら中身は捨てる */
+  endSend(run: string, r: { sent?: boolean; error?: string }): void {
+    this.db.prepare('UPDATE result_sends SET claim = NULL, sent_at = ?, error = ?, payload = CASE WHEN ? THEN NULL ELSE payload END WHERE run = ?').run(r.sent ? new Date().toISOString() : null, r.error ?? null, r.sent ? 1 : 0, run);
   }
 
   /** プロジェクトの記録を新しい順に（表・最新結果の導出用）。 */

@@ -18,7 +18,10 @@ import {
   loadOrCreateIdentity,
   migrateLegacyRuns,
   projectKeyOf,
+  queueResults,
   recordStats,
+  sendResults,
+  unsentResults,
   type LatestCaseStatus,
   type RunStats,
   type RecordStatus,
@@ -34,6 +37,8 @@ export class SqliteRunRecorder implements RunRecorder {
   constructor(
     private readonly userDataDir: string,
     private readonly log: (message: string) => void = () => {},
+    /** 結果の保存先へ送る分を控えた */
+    private readonly onQueued: (ws: Project) => void = () => {},
   ) {}
 
   /** DB は最初に要るときに開く（app の ready 前に new しても安全なように）。 */
@@ -65,6 +70,7 @@ export class SqliteRunRecorder implements RunRecorder {
       });
       const store = this.store;
       const log = this.log;
+      const queued = this.onQueued;
       return {
         record(c) {
           try {
@@ -105,6 +111,11 @@ export class SqliteRunRecorder implements RunRecorder {
           } catch (e) {
             log(t('実行記録を閉じられませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
           }
+          try {
+            if (queueResults(ws, store, run.id)) queued(ws);
+          } catch (e) {
+            log(t('結果を送る準備ができませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
+          }
         },
       };
     } catch (e) {
@@ -142,6 +153,15 @@ export class SqliteRunRecorder implements RunRecorder {
   /** テストの一覧の上に出す、期間の成功率と落ちた理由（#985）。古い記録の理由は証拠から読む */
   stats(ws: Project, days?: number): RunStats {
     return recordStats(this.store, projectKeyOf(ws.root), { ...(days ? { days } : {}), readResult: (runId, caseId) => ws.readCaseResult(runId, caseId) });
+  }
+
+  /** 控えた分を結果の保存先へ送る（core の result-send） */
+  sendResults(ws: Project, o: Parameters<typeof sendResults>[2]): ReturnType<typeof sendResults> {
+    return sendResults(ws, this.store, o);
+  }
+
+  unsentResults(ws: Project): ReturnType<typeof unsentResults> {
+    return unsentResults(ws, this.store);
   }
 
   /** 画面の実行履歴（新しい順。誰が・どこで・どの定義で つき）。 */
