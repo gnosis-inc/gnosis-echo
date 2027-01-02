@@ -90,6 +90,8 @@ export class BrowserPanes {
       onStep: (step, host, tabId) => { this.deps.observeStep?.(step, host, tabId); this.onStep(sp, step); },
       mirrorStep: (step) => this.onStep(sp, step),
       onKey: this.deps.onKey,
+      onPageLink: this.deps.onPageLink,
+      onPageReady: this.deps.onPageReady,
       onDevTools: this.deps.onDevTools,
       sharedLogins: this.deps.sharedLogins,
       loginsFor: this.deps.loginsFor,

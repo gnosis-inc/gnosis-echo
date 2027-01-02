@@ -44,7 +44,7 @@ export type OnboardingState = {
   surveySent?: boolean;
   /** 推奨設定（PC を見て決めた値）を入れた。画面では聞かず、規約に同意したときに黙って入れる */
   setupDoneAt?: string;
-  /** 試すページ（gnosis-echo.com/try/）をテスト先「gnosis-echo」として作って開いた。初回起動の後に 1 回だけ */
+  /** はじめるページ（gnosis-echo.com/start/）をテスト先「gnosis-echo」として作って開いた。初回起動の後に 1 回だけ */
   tryOpenedAt?: string;
   /** チュートリアル（試すページを開いている間の帯と印）を最後まで進めたか飛ばした。新しく入れた人だけに出す */
   tutorialEndedAt?: string;
@@ -89,11 +89,14 @@ export function acceptTerms(userDataDir: string, via: 'app' | 'cli', now = new D
 }
 
 /**
- * echo の機能を一通り触る試すページ（apps/site の /try/）。初回起動の後、最初のタブとして開く。
+ * echo の機能を一通り触る試すページ（apps/site の /try/）。はじめるページから進む。
  * 自社のページなので、オリジンは規約に同意したときに確認済みにする（テスト先にしても聞かない）
  */
 export const TRY_PAGE_ORIGIN = 'https://gnosis-echo.com';
 export const tryPageUrl = (lang: 'ja' | 'en'): string => `${TRY_PAGE_ORIGIN}${lang === 'en' ? '/en' : ''}/try/`;
+
+/** はじめるページ（apps/site の /start/）。つなぐもの → 触ってみる（試すページ）→ 自分のサービス、の順に案内する。初回起動の後に開く */
+export const startPageUrl = (lang: 'ja' | 'en'): string => `${TRY_PAGE_ORIGIN}${lang === 'en' ? '/en' : ''}/start/`;
 
 /** 初回起動で次に見せる画面。null ならいつもの起動。 */
 export type OnboardingStep = 'terms' | 'telemetry';

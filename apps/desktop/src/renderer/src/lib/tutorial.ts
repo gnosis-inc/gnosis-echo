@@ -8,6 +8,9 @@ export type TrySection = (typeof TRY_SECTIONS)[number];
 
 const TRY_ORIGIN = 'https://gnosis-echo.com';
 
+/** echo のサイトのページか。「新しいテスト先」の URL の初めの値にしない（案内のページから押したときに、案内のページ自体が入らないように） */
+export const isEchoSite = (url: string | null | undefined): boolean => (url ?? '').startsWith(`${TRY_ORIGIN}/`);
+
 /** 試すページの何番目の節か（0 から）。試すページでなければ null。# が無ければフォームの節、別窓のページは「別窓」の節 */
 export function trySectionOf(url: string | null | undefined): number | null {
   let u: URL;

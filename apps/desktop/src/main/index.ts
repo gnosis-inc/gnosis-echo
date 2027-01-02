@@ -38,7 +38,7 @@ import { BrowserWindow, ClipboardItem, Menu, MenuItem, app, clipboard, dialog, i
 import type { MenuItemConstructorOptions } from 'electron';
 import {
   currentLang as coreLang,
-  tryPageUrl,
+  startPageUrl,
   FAILURE_CATEGORY_LABEL,
   Account,
   DEFAULT_ACCOUNT,
@@ -79,6 +79,7 @@ import {
   ProjectConfig,
   Reference,
   allConnectionStatuses,
+  type ConnectionStatus,
   clearConnectionToken,
   fetchDriveFile,
   fetchRemoteDoc,
@@ -396,6 +397,7 @@ import { withAvatarData } from './app/avatars';
 import type { IssueFields, SurveyAnswers, SurveyPayload } from '@gnosis-echo/core';
 import { AUTH_SCHEME, AuthService, type AuthConfig } from './app/auth';
 import { AppLinkInbox, parseAppLink } from './app/app-link';
+import { isSetupPage, linkFromPage, setupScript } from './app/setup-page';
 import { WorkspaceService } from './app/workspaces';
 import { BillingService } from './app/billing';
 import { AccountSync, NAME_MAX, SYNCED_SETTINGS, SyncClient } from './app/account-sync';
@@ -787,8 +789,26 @@ async function removeAuthenticatorNow(id: unknown, confirm: Confirm = confirmAut
 }
 
 // ---- AI の接続。設定の画面と CLI の app ai が同じものを使う（キーの値は外に返さない）----
+/**
+ * 開いているはじめるページ（gnosis-echo.com/start/）に、つないであるかを知らせ直す（setup-page.ts）。無ければ何もしない。
+ * repos: 読んだばかりの接続の一覧があれば使う（gh・glab に聞き直さない）
+ */
+function tellSetupPages(repos?: ConnectionStatus[]): void {
+  const pages = () => webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && isSetupPage(wc.getURL()));
+  if (pages().length === 0) return;
+  void (async () => {
+    const list = repos ?? (await allConnectionStatuses().catch(() => []));
+    const script = setupScript({
+      repo: list.some((c) => (c.service === 'github' || c.service === 'gitlab') && c.connected),
+      ai: (readSettings().aiConnections ?? []).length > 0,
+      account: auth.status().signedIn,
+    });
+    for (const wc of pages()) void wc.executeJavaScript(script).catch(() => undefined);
+  })();
+}
 /** 接続を足した・直した・消した。会話の入力欄の「使う AI」が読み直す（設定を開く前から出ている欄にも出す） */
 function aiConnectionsChanged(): void {
+  tellSetupPages();
   win?.webContents.send('ai:connectionsChanged');
 }
 /** 会話の入力欄で選べるモデル（接続ごと）。提供元に聞いた一覧を、接続の中身が同じ間は覚えておく */
@@ -2737,12 +2757,12 @@ function resumeInterruptedRun(): void {
 }
 
 /**
- * 試すページ（gnosis-echo.com/try/）のテスト先「gnosis-echo」。アプリのデータの targets/ に置き、無ければ作る。
+ * はじめるページ（gnosis-echo.com/start/）のテスト先「gnosis-echo」。そこから試すページ（/try/）へ進む。アプリのデータの targets/ に置き、無ければ作る。
  * echo の機能を一通り触るチュートリアルは、このテスト先の中で進む（テストに・通信などテスト先の道具が全部使える）
  */
 function tryTargetDir(): string {
   const dir = path.join(app.getPath('userData'), 'targets', 'gnosis-echo');
-  if (!isProjectDir(dir)) initProject(dir, { name: 'gnosis-echo', baseUrl: tryPageUrl(currentLang()) });
+  if (!isProjectDir(dir)) initProject(dir, { name: 'gnosis-echo', baseUrl: startPageUrl(currentLang()) });
   return dir;
 }
 
@@ -3234,6 +3254,16 @@ const panes = new BrowserPanes({
     sendMenuAction({ type: 'side-devtools' });
     if (at) devtools.inspect(at.x, at.y);
     else devtools.sync();
+  },
+  // はじめるページ（gnosis-echo.com/start/）のボタンと、接続の状態
+  onPageLink: (pageUrl, target, ai) => {
+    const link = linkFromPage(pageUrl, target);
+    // AI が自分のタブで押しても、人の画面に設定を出さない
+    if (link && !ai) appLinks.push(link);
+    return link !== null;
+  },
+  onPageReady: (wc) => {
+    if (isSetupPage(wc.getURL())) tellSetupPages();
   },
   // ページに焦点があるときの ⌘F・⌘1〜9・隣のタブ（アプリのショートカットと重なるのでメニューにしていないもの）
   onKey: (key, host) => {
@@ -7797,16 +7827,22 @@ function registerIpc(): void {
   );
 
   // ---- 接続（private なサービスへの認証）----
+  /** 接続の一覧。変えたあとにも読み直すので、開いているはじめるページにもここで知らせる */
+  const connectionStatuses = async () => {
+    const list = await allConnectionStatuses();
+    tellSetupPages(list);
+    return list;
+  };
   // トークンは OS キーチェーン。renderer には状態と結果の文字列だけを返し、値は渡さない。
-  ipcMain.handle('connections:status', () => allConnectionStatuses());
+  ipcMain.handle('connections:status', () => connectionStatuses());
   ipcMain.handle('connections:set', (_e, service: ConnectionService, value: string) => {
     setConnectionToken(service, String(value ?? '').trim());
-    return allConnectionStatuses();
+    return connectionStatuses();
   });
   ipcMain.handle('connections:test', (_e, service: ConnectionService) => testConnection(service));
   ipcMain.handle('connections:rm', (_e, service: ConnectionService) => {
     clearConnectionToken(service);
-    return allConnectionStatuses();
+    return connectionStatuses();
   });
 
   ipcMain.handle('connections:googleSignIn', async () => {
@@ -7817,7 +7853,7 @@ function registerIpc(): void {
       win.show();
       win.focus();
     }
-    return allConnectionStatuses();
+    return connectionStatuses();
   });
   // コードは画面に出し、入れるページは既定のブラウザで開く
   ipcMain.handle('connections:githubSignIn', async (e) => {
@@ -7833,14 +7869,14 @@ function registerIpc(): void {
       win.show();
       win.focus();
     }
-    return allConnectionStatuses();
+    return connectionStatuses();
   });
   ipcMain.handle('connections:githubCancel', () => cancelGithubSignIn());
   ipcMain.handle('connections:googleCancel', () => cancelGoogleSignIn());
   ipcMain.handle('connections:googleSignOut', async () => {
     const { revoked } = await signOutGoogleDrive();
     if (!revoked) throw new Error(t('この PC からはログアウトしましたが、Google 側の取り消しに失敗しました。Google アカウントの設定から echo のアクセスを外してください'));
-    return allConnectionStatuses();
+    return connectionStatuses();
   });
 
   // ---- プロジェクト設定: シークレットの登録状況 ----
@@ -8806,6 +8842,7 @@ const auth = new AuthService({
   fetch: (url, init) => net.fetch(url, init),
   onChange: (status) => {
     win?.webContents.send('auth:changed', status);
+    tellSetupPages();
     // サインイン・サインアウトしたら共有を始める・止める。echo の AI も読み直す（サインアウトなら外す）
     if (!status.pending) {
       void forgetIfOwnerSignedOut(status.accounts.map((a) => a.id)).finally(() => void accountSync?.sync());
