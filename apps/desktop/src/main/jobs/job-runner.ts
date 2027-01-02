@@ -8,6 +8,8 @@ import { t } from '../i18n.ts';
  * - 同時に設計中（ブラウザを開いている）にできるのは concurrency 件まで。相談中は席を使わない
  * - exclusive（共有の状態を変える）仕事は、他が何も走っていない時に 1 件だけ走る。その間は他を始めない
  * - 相談の答えが来た仕事は、席が空くのを待ってから続きを走らせる（順番待ちより先）
+ * - 同時に組み立てる仕事は、同じログインとデータを使う。影響し合って止まったかもしれない仕事は、人に相談する前に
+ *   1 件だけで試し直せる（alone）。ログインは、同じアカウントを待つ仕事がまとめて 1 回だけ頼む
  * - 仕事 1 件の中身（生成・試し走り・直す・保存）は design に委ねる。ここは順番と状態だけを持つ
  * - 仕事は払い出したテスト先（置き場 dir と root）を覚えていて、別のテスト先に切り替えても裏で続く。
  *   席の上限・順番は全部のテスト先で共通（ブラウザの数を抑えるため）
@@ -31,6 +33,11 @@ export type JobContext = {
    * saved=false は利用者がやめた。別のログイン中・実行中で頼めなければ投げる（仕事は作れなかったになる）
    */
   login: (accountId: string, reason: string) => Promise<{ saved: boolean }>;
+  /**
+   * 同じテスト先のほかの仕事と同時に組み立てていたら、ほかが席を空けるのを待ち、そこから先は 1 件だけで続ける（true）。
+   * 重なっていなければ、またはもう 1 件だけで続けているなら、何もせず false。止められたら JobStopped を投げる
+   */
+  alone: () => Promise<boolean>;
   /** 止める依頼が来ているか。段の区切りで見て、true なら JobStopped を投げる */
   stopped: () => boolean;
   /** 止める依頼が来ていれば JobStopped を投げる（stopped() の省略形） */
@@ -86,7 +93,14 @@ type Runtime = {
   pending: Map<string, (a: { choice: string; note?: string }) => void>;
   /** 止める依頼で呼ぶもの（onStop で登録） */
   stopHooks: Set<() => void>;
+  /** 同じテスト先のほかの仕事と、同時に組み立てていたことがある */
+  overlapped: boolean;
+  /** ここから先は 1 件だけで続ける（job.exclusive と違い、できたテストには残さない） */
+  alone: boolean;
 };
+
+/** 頼んでいるログイン。同じアカウントを待つ仕事が相乗りする。waiters が空になったらやめさせる */
+type LoginAsk = { result: Promise<{ saved: boolean }>; waiters: Set<string>; started: boolean };
 
 type SlotWaiter = { job: Job; resolve: () => void };
 
@@ -100,6 +114,8 @@ export class JobRunner {
   private homes = new Map<string, Home>();
   /** 相談の答えが来て、席を待っている仕事（順番待ちより先に席を渡す） */
   private slotWaiters: SlotWaiter[] = [];
+  /** 頼んでいるログイン（テスト先とアカウントごと） */
+  private logins = new Map<string, LoginAsk>();
 
   private readonly deps: JobRunnerDeps;
 
@@ -304,28 +320,71 @@ export class JobRunner {
     const active = () => [...this.jobs.values()].filter((j) => j.status === 'designing');
     for (;;) {
       const running = active();
-      if (running.some((j) => j.exclusive)) return;
+      if (running.some((j) => this.runsAlone(j))) return;
       if (running.length >= this.deps.concurrency) return;
       // 相談の答えが来て席を待っている仕事を先に
-      const wi = this.slotWaiters.findIndex((w) => !w.job.exclusive || running.length === 0);
+      const wi = this.slotWaiters.findIndex((w) => !this.runsAlone(w.job) || running.length === 0);
       if (wi >= 0) {
         const [w] = this.slotWaiters.splice(wi, 1);
         w.job.status = 'designing';
+        this.markOverlap(w.job, running);
         this.persist(w.job);
         w.resolve();
         continue;
       }
+      // 1 件だけで続けたい仕事が待っている間は、新しい仕事を始めない（始めると、いつまでも順番が来ない）
+      if (this.slotWaiters.length > 0) return;
       if (!this.deps.canStart()) return;
-      const queued = this.list().filter((j) => j.status === 'queued');
+      const queued = this.list().filter((j) => j.status === 'queued' && !this.runtimes.has(j.id));
       const next = queued.find((j) => !j.exclusive || running.length === 0);
       if (!next) return;
+      this.markOverlap(next, running);
       this.start(next);
     }
   }
 
+  private runsAlone(job: Job): boolean {
+    return job.exclusive || this.runtimes.get(job.id)?.alone === true;
+  }
+
+  /** 同じテスト先で同時に組み立てることになった仕事どうしに印を付ける（start の前に呼ぶので、始める仕事の runtime はここで作る） */
+  private markOverlap(job: Job, running: Job[]): void {
+    const dir = this.homes.get(job.id)?.dir;
+    for (const other of running) {
+      if (this.homes.get(other.id)?.dir !== dir) continue;
+      this.runtimeOf(job.id).overlapped = true;
+      this.runtimeOf(other.id).overlapped = true;
+    }
+  }
+
+  private runtimeOf(id: string): Runtime {
+    let rt = this.runtimes.get(id);
+    if (!rt) this.runtimes.set(id, (rt = { stop: false, waitingLogin: false, pending: new Map(), stopHooks: new Set(), overlapped: false, alone: false }));
+    return rt;
+  }
+
+  /** ログインを頼む。同じアカウントをもう頼んでいれば相乗りし、別のアカウントなら前の分が終わってから頼む */
+  private askLogin(key: string, jobId: string, ask: () => Promise<{ saved: boolean }>): LoginAsk {
+    const now = this.logins.get(key);
+    if (now) {
+      now.waiters.add(jobId);
+      return now;
+    }
+    const before = [...this.logins.values()].map((x) => x.result);
+    const entry: LoginAsk = { result: Promise.resolve({ saved: false }), waiters: new Set([jobId]), started: false };
+    const begin = async () => {
+      // 順番を待つ間に、待っていた仕事が全部止められた
+      if (entry.waiters.size === 0) return { saved: false };
+      entry.started = true;
+      return ask();
+    };
+    this.logins.set(key, entry);
+    entry.result = (before.length > 0 ? Promise.allSettled(before).then(begin) : begin()).finally(() => this.logins.delete(key));
+    return entry;
+  }
+
   private start(job: Job): void {
-    const rt: Runtime = { stop: false, waitingLogin: false, pending: new Map(), stopHooks: new Set() };
-    this.runtimes.set(job.id, rt);
+    const rt = this.runtimeOf(job.id);
     job.status = 'designing';
     job.stage = t('始めています…');
     this.persist(job);
@@ -394,14 +453,56 @@ export class JobRunner {
         // 待ちにしてから知らせる（知らせを受けた側が待ちと読めるように）
         rt.waitingLogin = true;
         this.persist(job);
+        const asked = this.askLogin(JSON.stringify([root, accountId]), job.id, async () => login(accountId, reason, root));
+        let leave = () => undefined as void;
+        const stoppedHere = new Promise<{ saved: boolean }>((resolve) => {
+          leave = () => {
+            asked.waiters.delete(job.id);
+            resolve({ saved: false });
+            // ほかに待っている仕事が無ければ、ログインの待ちもやめさせる
+            if (asked.waiters.size === 0 && asked.started) this.deps.cancelLogin?.();
+          };
+        });
+        rt.stopHooks.add(leave);
         try {
-          return await login(accountId, reason, root);
+          return await Promise.race([asked.result, stoppedHere]);
         } finally {
+          rt.stopHooks.delete(leave);
           rt.waitingLogin = false;
           // 待ちが終わったことを知らせる（左の欄の印を戻す）
           this.emitAll();
           checkStop();
         }
+      },
+      alone: async () => {
+        checkStop();
+        if (!rt.overlapped || this.runsAlone(job)) return false;
+        rt.alone = true;
+        if (![...this.jobs.values()].some((j) => j.id !== job.id && j.status === 'designing')) return true;
+        // 席を返して待つ。ブラウザは開いたまま（アプリを閉じたら、順番待ちとして控えの続きから）
+        job.status = 'queued';
+        job.stage = '';
+        job.now = undefined;
+        job.log.push(t('ほかの組み立てと影響し合ったかもしれないので、ほかが終わるのを待って 1 件だけで続けます'));
+        this.persist(job);
+        await new Promise<void>((resolve) => {
+          const waiter: SlotWaiter = {
+            job,
+            resolve: () => {
+              rt.stopHooks.delete(giveUp);
+              resolve();
+            },
+          };
+          const giveUp = () => {
+            this.slotWaiters = this.slotWaiters.filter((w) => w !== waiter);
+            resolve();
+          };
+          rt.stopHooks.add(giveUp);
+          this.slotWaiters.push(waiter);
+          this.pump();
+        });
+        checkStop();
+        return true;
       },
       consult: async (c) => {
         checkStop();
@@ -473,11 +574,10 @@ export class JobRunner {
     if (!job) throw new Error(t('この仕事は見つかりません'));
     if (!isActive(job.status)) return;
     const rt = this.runtimes.get(job.id);
-    if (job.status === 'queued' || !rt) {
+    if (!rt) {
       this.finish(job, 'stopped');
     } else {
       rt.stop = true;
-      if (rt.waitingLogin) this.deps.cancelLogin?.();
       for (const fn of rt.stopHooks) {
         try {
           fn();
@@ -507,11 +607,11 @@ export class JobRunner {
     for (const j of this.forChat(chatId)) if (isActive(j.status)) this.stop(j.id);
   }
 
-  /** 作れなかった・止めた仕事をもう一度順番待ちに入れる（最初から組み立て直す）。 */
+  /** 作れなかった・止めた・保留にした仕事をもう一度順番待ちに入れる（最初から組み立て直す）。 */
   retry(jobId: string): void {
     const job = this.jobs.get(jobId);
     if (!job) throw new Error(t('この仕事は見つかりません'));
-    if (job.status !== 'failed' && job.status !== 'stopped') throw new Error(t('作れなかった・止めた仕事だけやり直せます'));
+    if (job.status !== 'failed' && job.status !== 'stopped' && job.status !== 'held') throw new Error(t('作れなかった・止めた・保留にした仕事だけやり直せます'));
     if (job.kind === 'fix') throw new Error(t('直す仕事は、実行結果の「AI にテストを直させる」からやり直してください'));
     job.status = 'queued';
     job.stage = '';
@@ -538,7 +638,8 @@ export class JobRunner {
   removeChat(chatId: string): void {
     const dir = this.deps.dir();
     const jobs = this.forChat(chatId);
-    if (jobs.some((j) => j.status === 'designing')) throw new Error(t('設計中の仕事があります。止めてから消してください'));
+    // 1 件だけで続けるのを待っている仕事も、ブラウザと続きを持っている（runtime のある順番待ち）
+    if (jobs.some((j) => j.status === 'designing' || (j.status === 'queued' && this.runtimes.has(j.id)))) throw new Error(t('設計中の仕事があります。止めてから消してください'));
     const touched = new Set<string>(dir ? [dir] : []);
     for (const j of jobs) {
       const home = this.homes.get(j.id)?.dir ?? dir;

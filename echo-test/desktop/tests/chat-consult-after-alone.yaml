@@ -1,0 +1,156 @@
+id: chat-consult-after-alone
+title: まとめて作ったテストが行き詰まったら、1 件だけで試し直してから相談し、保留にしてもやり直せる
+purpose: 同時に組み立てた 2 件がどちらも行き詰まったとき、すぐに相談を並べず 1
+  件だけで試し直す。それでも止まった相談を保留にした後、その項目をやり直せる（#1830）
+features:
+  - 会話
+nodes:
+  - id: open
+    after: []
+    steps:
+      - action: click
+        describe: 規約に同意する
+        role: checkbox
+        name: 利用規約とプライバシーポリシーに同意します
+      - action: click
+        describe: 権限の宣誓にチェックする
+        role: checkbox
+        name: 検証するのは、自分が管理しているか、検証する権限を持っているサービスだけです
+      - action: click
+        describe: 同意して始める
+        role: button
+        name: 同意して始める
+      - action: click
+        describe: 探す欄を開く
+        role: button
+        name: テスト・操作・設定を探す
+      - action: fill
+        describe: AI の接続を探す
+        role: textbox
+        name: テスト・操作・設定を探す
+        value: AI の接続
+      - action: press
+        describe: 候補を開く
+        key: Enter
+  - id: add
+    after:
+      - open
+    steps:
+      - action: click
+        describe: 接続を追加する
+        role: button
+        name: ＋ 接続を追加
+      - action: click
+        describe: OpenAI 互換 API のカードを選ぶ
+        role: radio
+        name: OpenAI 互換 API
+      - action: fill
+        describe: 試験用の API キーを入れる
+        role: textbox
+        name: API キー
+        value: fixture-key
+      - action: fill
+        describe: 手元の試験サイトをエンドポイントにする
+        role: textbox
+        name: エンドポイント
+        value: http://127.0.0.1:4390/v1
+      - action: fill
+        describe: モデルを入れる
+        role: textbox
+        name: モデル
+        value: fixture-stuck
+      - action: click
+        describe: 接続を保存する
+        selector: button.primary:text-is("保存")
+      - action: press
+        describe: 設定を閉じる
+        key: Escape
+  - id: ask
+    after:
+      - add
+    steps:
+      - action: click
+        describe: 右下のペットを押して会話の窓を開く
+        page: about:blank#echo-pet
+        selector: "[data-pet]"
+      - action: fill
+        describe: 2 つのテストをまとめて頼む
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        value: 取り込みと上書きのテストを計画して
+      - action: press
+        describe: 送る
+        page: about:blank#echo-chat
+        selector: textarea.chat-text
+        key: Enter
+  - id: start
+    after:
+      - ask
+    steps:
+      - action: click
+        describe: 試験の仕事を始める
+        page: about:blank#echo-chat
+        role: button
+        name: 2 件をまとめて作り始める
+  - id: consulted
+    after:
+      - start
+    check:
+      confirms: 会話
+      steps:
+        - action: expectCount
+          describe: 2 件とも、1 件だけで試し直した後の相談になっている
+          timeoutMs: 120000
+          page: about:blank#echo-chat
+          selector: .chat-card.consult.ask b:text-is("1 件だけでも止まりました")
+          count: 2
+        - action: expectHidden
+          describe: 試し直す前の行き詰まりでは相談していない
+          page: about:blank#echo-chat
+          selector: .chat-card.consult b:text-is("すぐに止まりました")
+      causedBy: start
+  - id: hold
+    after:
+      - consulted
+    steps:
+      - action: click
+        describe: 取り込みの試験の相談を保留にする
+        page: about:blank#echo-chat
+        selector: .chat-card.consult.ask:has-text("取り込みの試験") button:text-is("保留にする")
+  - id: held
+    after:
+      - hold
+    check:
+      confirms: 会話
+      steps:
+        - action: expectVisible
+          describe: 保留にした項目に「やり直す」が出る
+          timeoutMs: 30000
+          page: about:blank#echo-chat
+          selector: .chat-prog.held button:text-is("やり直す")
+      causedBy: hold
+  - id: retry
+    after:
+      - held
+    steps:
+      - action: click
+        describe: 保留にした項目をやり直す
+        page: about:blank#echo-chat
+        selector: .chat-prog.held button:text-is("やり直す")
+  - id: retried
+    after:
+      - retry
+    check:
+      confirms: 会話
+      steps:
+        - action: expectHidden
+          describe: 保留の項目が無くなる
+          page: about:blank#echo-chat
+          selector: .chat-prog.held
+        - action: expectCount
+          describe: やり直した項目がもう一度組み立てられ、また返事を待っている
+          timeoutMs: 60000
+          page: about:blank#echo-chat
+          selector: .chat-prog.consulting
+          count: 2
+      causedBy: retry

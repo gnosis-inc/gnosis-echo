@@ -4,13 +4,15 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Project, listTestGraphs } from '@gnosis-echo/core';
+import { Project, emptyModelLocal, listTestGraphs, loadModel } from '@gnosis-echo/core';
 import type { AgentToolCall, AgentTurnRequest, AiProvider } from '@gnosis-echo/ai';
 import { newJob } from './job-store.ts';
+import { HOLD_CHOICE } from './job-types.ts';
 import type { JobContext } from './job-runner.ts';
 import type { AgentJobDeps } from './agent-job.ts';
 
@@ -82,7 +84,7 @@ function run(project: Project, script: (memoName: string) => AgentToolCall[][]) 
     maps: { load: nope, addScreen: nope, markBroken: nope, explore: nope },
     live: new LiveConsults(1),
   } as unknown as AgentJobDeps;
-  const ctx: JobContext = { stage: () => {}, save: () => {}, consult: nope, login: nope, stopped: () => false, checkStop: () => {}, root: project.root };
+  const ctx: JobContext = { stage: () => {}, save: () => {}, consult: nope, login: nope, alone: async () => false, stopped: () => false, checkStop: () => {}, root: project.root };
   return { seen, done: runAgentJob(job, ctx, deps, { userMessages: ['メモを足せるか確かめたい'], attachments: [], steering: () => [] }) as Promise<{ status: string; testId?: string; note?: string }> };
 }
 
@@ -119,4 +121,88 @@ test('Electron のアプリ: 人が起動を確かめていなければ、裏の
     ExploreSession.appAllowed = allowed;
     await assert.rejects(ExploreSession.start(memo(`no-${Boolean(allowed)}`), {}), /起動を確かめていません/);
   }
+});
+
+/** ログインの要る小さなサイト。signedIn を外から倒すと、途中でログインが切れたことになる */
+async function webJob(script: AgentToolCall[][], onTurn: (n: number, site: { signedIn: boolean }) => void, alone: () => Promise<boolean>, signedIn = true) {
+  const site = { signedIn };
+  const server = http.createServer((_req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    // 文字が少ないページは「まだ描いている途中」と見て長く待つので、本文を足す
+    res.end(`<p>${'試しのサイトの説明。'.repeat(30)}</p>` + (site.signedIn ? '<h1>一覧</h1><button>足す</button>' : '<h1>ログイン</h1><form><input type="email" aria-label="メール"><input type="password" aria-label="パスワード"><button>ログイン</button></form>'));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const root = fs.mkdtempSync(path.join(dir, 'web-'));
+  fs.writeFileSync(path.join(root, 'project.yaml'), `name: web\nbaseUrl: http://127.0.0.1:${(server.address() as { port: number }).port}\n`);
+  const project = new Project(root);
+  const job = newJob({ chatId: 'c', chatTitle: '会話', item: { no: '1', title: '足せる', request: '足せる' }, accountId: 'default' });
+  const replies: string[] = [];
+  const consults: string[] = [];
+  const logins: string[] = [];
+  let n = 0;
+  const ai: AiProvider = {
+    label: '偽物', model: 'fake', structured: async () => ({ refused: true }),
+    turn: async (req) => {
+      replies.push(JSON.stringify(req.messages.at(-1)));
+      const calls = script[n++];
+      if (!calls) throw new Error(`台本が尽きました: ${replies.at(-1)?.slice(0, 2000)}`);
+      onTurn(n, site);
+      return { text: '', calls, raw: { calls }, usage: { input: 1, output: 1 }, stop: 'tool' };
+    },
+  };
+  const deps = {
+    ai, project, dir: path.join(dir, 'jobs'),
+    session: () => ({ accountId: 'default' }), account: () => ({ label: '既定' }),
+    maps: { load: () => ({ model: loadModel(project).model, local: emptyModelLocal('default'), problems: [] }), addScreen: () => { throw new Error('足さない'); }, markBroken: () => {}, explore: async () => '' },
+    live: new LiveConsults({ max: 1, idleMs: 60_000, emitFrame: () => {}, changed: () => {} }),
+  } as unknown as AgentJobDeps;
+  const ctx: JobContext = {
+    stage: () => {}, save: () => {}, stopped: () => false, checkStop: () => {}, root, alone,
+    login: async () => { logins.push('default'); site.signedIn = true; return { saved: true }; },
+    consult: async (c) => {
+      consults.push(c.title);
+      job.consultations.push({ ...c, id: String(consults.length), askedAt: new Date().toISOString() });
+      // ブラウザを預け終えてから返事が来る
+      await new Promise((r) => setTimeout(r, 50));
+      return { choice: HOLD_CHOICE };
+    },
+  };
+  try {
+    const out = (await runAgentJob(job, ctx, deps, { userMessages: [], attachments: [], steering: () => [] })) as { status: string };
+    return { out, replies, consults, logins };
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+const reload = { action: 'reload', describe: '開き直す' };
+
+test('途中でログインが切れても相談にせず、ログインを頼んで開き直して続ける（2 度目は相談する）', { timeout: 120_000 }, async () => {
+  const r = await webJob(
+    [
+      [call('act', { steps: [reload] })],
+      [call('ask_human', { title: 'ログイン', question: 'ログインし直していただけますか。', kind: 'missing' })],
+      [call('act', { steps: [reload] })],
+      [call('ask_human', { title: '2 度目', question: 'またログイン画面です。', kind: 'missing' })],
+    ],
+    (n, site) => { if (n === 1 || n === 3) site.signedIn = false; },
+    async () => false,
+  );
+  assert.deepEqual(r.logins, ['default']);
+  assert.match(r.replies[2], /まだ利用者には相談していません/);
+  assert.match(r.replies[2], /足す/, 'ログインした後の画面を AI に返す');
+  assert.deepEqual(r.consults, ['2 度目']);
+  assert.equal(r.out.status, 'held');
+});
+
+test('ほかの仕事と重なって止まったら、1 件だけで試し直してから相談する。判断の相談はすぐ出す', { timeout: 120_000 }, async () => {
+  const left = [true, false];
+  const ask = (title: string, kind: string) => [call('ask_human', { title, question: 'どうしますか。', kind })];
+  const stuck = await webJob([ask('1 度目', 'stuck'), ask('2 度目', 'stuck')], () => {}, async () => left.shift() ?? false);
+  assert.match(stuck.replies[1], /ここからは 1 件だけで動きます/);
+  assert.deepEqual(stuck.consults, ['2 度目']);
+  let asked = 0;
+  const decision = await webJob([ask('判断', 'decision')], () => {}, async () => { asked++; return true; });
+  assert.deepEqual(decision.consults, ['判断']);
+  assert.equal(asked, 0);
 });

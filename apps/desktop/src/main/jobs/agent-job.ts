@@ -1730,6 +1730,8 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
 
   /** 相談の返事を受けた直後で、次の一言を会話に出す番か */
   let ackPending = false;
+  /** 相談の代わりにログイン画面から開き直したか（1 回だけ。また出るなら手が原因かもしれないので人に聞く） */
+  let reopenedForLogin = false;
   const askHuman = async (input: Record<string, unknown>): Promise<ToolOutput> => {
     // 文の中に選択肢を書いてきても切り落とす（返事は文と操作で来る）
     const parsed = readQuestionInput(input.question, []);
@@ -1738,11 +1740,29 @@ export async function runAgentJob(job: Job, ctx: JobContext, deps: AgentJobDeps,
     if (!question) return t('❌ question が空です');
     const { session: s } = await need();
     const view = await s.look({ shot: true });
+    const kind = input.kind === 'missing' || input.kind === 'decision' ? input.kind : 'stuck';
+    const loginScreen = view.login && !desktopApp;
+    // 人に聞く前に: 同時に組み立てているほかの仕事（同じログイン・データを使う）のせいで止まったのかもしれない。1 件だけで試し直す
+    if (kind === 'stuck' || loginScreen) {
+      const t0 = Date.now();
+      const alone = await ctx.alone().finally(() => (pausedMs += Date.now() - t0));
+      const why = alone ? t('同時に組み立てていたほかの仕事と影響し合ったかもしれないので、ほかが終わるのを待ちました。ここからは 1 件だけで動きます。') : '';
+      if (loginScreen && !reopenedForLogin) {
+        reopenedForLogin = true;
+        // 開始画面がログイン画面なら、openStart が利用者にログインを頼んでから開き直す
+        const note = await reopen();
+        trace.note(t('相談の前に、ログインを確かめて開き直した: {note}', { note }));
+        return await screen(session!, [why, t('まだ利用者には相談していません。ログイン画面だったので、ログインを確かめて開き直しました: {note}', { note }), t('画面を見て続ける。それでも進めなければ、もう一度 ask_human で相談する。')].filter(Boolean).join('\n'));
+      }
+      if (alone) {
+        trace.note(t('相談の前に、1 件だけで試し直す'));
+        return await screen((await need()).session, `${why}\n${t('まだ利用者には相談していません。いまの画面を見て、止まった所をもう一度試す（画面が古い・自分がしていない変化があれば restart で開き直す）。それでも進めなければ、もう一度 ask_human で相談する。')}`);
+      }
+    }
     lastAria = view.aria;
     const mapLine = locate(view);
     const refs = Array.isArray(input.refs) ? input.refs.map(String) : [];
     const focus = refs.map((r) => boxOfRef(view.aria, r)).filter((b): b is NonNullable<typeof b> => Boolean(b));
-    const kind = input.kind === 'missing' || input.kind === 'decision' ? input.kind : 'stuck';
     const humanSteps: Step[] = [];
     let evicted = false;
     s.onHumanStep = (st) => {
