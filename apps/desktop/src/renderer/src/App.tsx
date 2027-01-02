@@ -100,7 +100,7 @@ import { RUN_STATE_LABEL, RUN_STATE_MARK } from './lib/run-state.js';
 import type { RowState, RunState } from './lib/run-state.js';
 import { ipcErrorMessage } from './lib/attachments.js';
 import { tidyUrlInput } from './lib/url-input.js';
-import { TRY_SECTIONS, trySectionOf } from './lib/tutorial.js';
+import { TRY_SECTIONS, isEchoSite, trySectionOf } from './lib/tutorial.js';
 import { readPrivacyNotice } from './lib/privacy-notice.js';
 import { sharedFailure } from './lib/shared-fail.js';
 import { OriginCheck, useOriginConfirmed } from './OriginCheck';
@@ -1148,7 +1148,12 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
   // サイトの「echo を開く」（招待を受け入れたあとの /joined/、#1405）: 設定 → アカウントのワークスペースの行を開く。
   // サインインするまでワークスペースの行は無いので、サインインの行を光らせる（#1655）
   useEffect(() => {
-    const go = (link: 'workspaces' | null) => {
+    const go = (link: Awaited<ReturnType<typeof window.echo.takeAppLink>>) => {
+      // はじめるページ（/start/）のボタン
+      if (link === 'setup/repo') return openSettings('repos', 'connections.github');
+      if (link === 'setup/ai') return openSettings('connections', 'ai.connections');
+      if (link === 'setup/account') return openSettings('account', 'signin.account');
+      if (link === 'setup/target') return setAdding('url');
       if (link !== 'workspaces') return;
       const open = (signedIn: boolean) => openSettings('account', signedIn ? 'signin.workspace' : 'signin.account');
       void window.echo.authStatus().then((s) => open(s.signedIn), () => open(false));
@@ -4705,7 +4710,7 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
 
       {adding === 'url' ? (
         <NewTargetScreen
-          initialUrl={bState?.open && /^https?:/.test(bState.url ?? '') ? (bState.url ?? '') : ''}
+          initialUrl={bState?.open && /^https?:/.test(bState.url ?? '') && !isEchoSite(bState.url) ? (bState.url ?? '') : ''}
           onDone={() => void afterAdd()}
           onCancel={() => setAdding(null)}
           onRepo={() => setAdding('repo')}
@@ -6884,6 +6889,8 @@ export function App({ privacyUpdated = false, onPrivacySeen, tutorial = false }:
                 <AiConnections flash={flashProps} startAdding={historyAiSetup} onSaved={historyAiSetup ? (id) => void resumeHistoryTest(id) : undefined} />
               </>}
 
+              {/* gh・glab の返事を待つ間（長いと 5 秒）、空の欄にしない */}
+              {(settingsTab === 'repos' || settingsTab === 'sources') && connections.length === 0 && <div className="add-wait">{t('読み込み中…')}</div>}
               {settingsTab === 'repos' && (
                 <ServiceConnections
                   key="repos"

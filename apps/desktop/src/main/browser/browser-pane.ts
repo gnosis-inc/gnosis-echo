@@ -255,6 +255,8 @@ export class SessionPane {
         else if (!this.suspended && host && host === this.host) this.deps.mirrorStep?.(step);
       },
       onKey: this.deps.onKey,
+      onPageLink: this.deps.onPageLink,
+      onPageReady: this.deps.onPageReady,
       onDevTools: this.deps.onDevTools,
       sharedLogins: this.deps.sharedLogins,
       loginsFor: this.deps.loginsFor,

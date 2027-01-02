@@ -395,6 +395,10 @@ export type BrowserHostDeps = {
   net?: NetDeps;
   /** ページに焦点があるときのキー（⌘F・⌘1〜9 など。アプリのショートカットと重なるのでメニューにできないもの） */
   onKey?: (key: PageKey, host: BrowserHost) => void;
+  /** ページで押されたリンクを、アプリが自分で受けるか（受けるならページは移らない）。ai = AI のタブ */
+  onPageLink?: (pageUrl: string, target: string, ai: boolean) => boolean;
+  /** ページの中身ができた（はじめるページに接続の状態を知らせる） */
+  onPageReady?: (wc: WebContents) => void;
   /** 開発者ツールを開く（右の欄に出す。at はその場所の要素を選ぶ） */
   onDevTools?: (host: BrowserHost, at?: { x: number; y: number }) => void;
   /** 共通のログイン（Google・Vercel など）。無ければ共通にしない */
@@ -1522,6 +1526,10 @@ export class BrowserHost {
         e.preventDefault();
         return;
       }
+      if (e.isMainFrame && this.deps.onPageLink?.(wc.getURL(), e.url, tab.ai !== null)) {
+        e.preventDefault();
+        return;
+      }
       const site = e.isMainFrame ? blockedSite(e.url) : null;
       if (!site) return;
       e.preventDefault();
@@ -1565,6 +1573,7 @@ export class BrowserHost {
     wc.on('did-finish-load', () => void wc.setVisualZoomLevelLimits(1, 3).catch(() => undefined));
     // eval を禁じるページでは preload が道具を入れられないので、main から入れ直す
     wc.on('dom-ready', () => void ensurePageTools(wc));
+    wc.on('dom-ready', () => this.deps.onPageReady?.(wc));
     wc.on('found-in-page', (_e, r) => {
       if (!r.finalUpdate && r.matches === 0) return;
       tab.find = { active: r.activeMatchOrdinal, matches: r.matches };

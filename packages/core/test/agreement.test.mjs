@@ -8,6 +8,7 @@ import {
   PRIVACY_VERSION,
   pendingSteps,
   TRY_PAGE_ORIGIN,
+  startPageUrl,
   tryPageUrl,
   TERMS_VERSION,
   acceptTerms,
@@ -115,4 +116,6 @@ test('tryPageUrl: 試すページは日本語なら /try/、英語なら /en/try
   assert.equal(tryPageUrl('ja'), 'https://gnosis-echo.com/try/');
   assert.equal(tryPageUrl('en'), 'https://gnosis-echo.com/en/try/');
   assert.equal(originOf(tryPageUrl('en')), TRY_PAGE_ORIGIN);
+  assert.equal(startPageUrl('ja'), 'https://gnosis-echo.com/start/');
+  assert.equal(startPageUrl('en'), 'https://gnosis-echo.com/en/start/');
 });

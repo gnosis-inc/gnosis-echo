@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppLinkInbox, parseAppLink } from './app-link.ts';
 
-test('parseAppLink: gnosis-echo://workspaces だけを受け、サインインの戻りやほかは受けない', () => {
+test('parseAppLink: 決めた行き先だけを受け、サインインの戻りやほかは受けない', () => {
   assert.equal(parseAppLink('gnosis-echo://workspaces'), 'workspaces');
   assert.equal(parseAppLink('gnosis-echo://workspaces/'), 'workspaces');
   assert.equal(parseAppLink('gnosis-echo://workspaces?x=1'), 'workspaces');
+  for (const id of ['repo', 'ai', 'account', 'target'] as const) assert.equal(parseAppLink(`gnosis-echo://setup/${id}`), `setup/${id}`);
+  assert.equal(parseAppLink('gnosis-echo://setup/other'), null);
   assert.equal(parseAppLink('gnosis-echo://auth/callback?code=c'), null);
   assert.equal(parseAppLink('gnosis-echo://other'), null);
   assert.equal(parseAppLink('https://workspaces'), null);

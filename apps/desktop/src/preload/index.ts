@@ -1,3 +1,4 @@
+import type { AppLink } from '../main/app/app-link';
 import type { GitTrackView } from '@gnosis-echo/core';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { PageAiView } from '../main/browser/tab-turns';
@@ -317,10 +318,10 @@ const api = {
       ipcRenderer.removeListener('mobile:changed', listener);
     };
   },
-  /** サイトの「echo を開く」などから届いたリンク（gnosis-echo://workspaces、#1405）。起動の途中に届いた分は takeAppLink で取る */
-  takeAppLink: (): Promise<'workspaces' | null> => ipcRenderer.invoke('app:takeLink'),
-  onAppLink: (handler: (link: 'workspaces') => void): (() => void) => {
-    const listener = (_e: unknown, link: 'workspaces') => handler(link);
+  /** サイトの「echo を開く」などから届いたリンク（app-link.ts）。起動の途中に届いた分は takeAppLink で取る */
+  takeAppLink: (): Promise<AppLink | null> => ipcRenderer.invoke('app:takeLink'),
+  onAppLink: (handler: (link: AppLink) => void): (() => void) => {
+    const listener = (_e: unknown, link: AppLink) => handler(link);
     ipcRenderer.on('app:link', listener);
     return () => {
       ipcRenderer.removeListener('app:link', listener);
