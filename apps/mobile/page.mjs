@@ -97,8 +97,8 @@ export function openPage(native, platform) {
       if (at.ok) { await native.tap({ x: at.x / at.w, y: at.y / at.w }); const miss = await landed(); if (miss) return { error: `押す間に画面が動き、「${miss}」に当たりました。読み直してください` }; }
       return at;
     }),
-    type: guard(async (ref, text, { enter = false } = {}) => {
-      const r = await call('type', { ref, text });
+    type: guard(async (ref, text, { enter = false, only } = {}) => {
+      const r = await call('type', { ref, text, only });
       if (r.error) return fail(r.error);
       if (enter) { const e = platform === 'android' ? (await native.enter(), {}) : await call('enter'); if (e.error) return fail(e.error); }
       return after({ name: r.name, ...(r.same || enter ? {} : { note: r.value === undefined ? '入れた文字のとおりには入りませんでした' : `欄の値は「${r.value}」になりました` }) });
