@@ -606,7 +606,17 @@ export default {
   '相談の答え「{choice}」を受けて、続きから組み立てます': 'Got the consult answer "{choice}"; continuing to build',
   '利用者の指摘: {note}': 'User feedback: {note}',
   '止めています…': 'Stopping…',
-  '作れなかった・止めた仕事だけやり直せます': 'Only failed or stopped jobs can be retried',
+  '作れなかった・止めた・保留にした仕事だけやり直せます': 'Only failed, stopped or held jobs can be retried',
+  'ほかの組み立てと影響し合ったかもしれないので、ほかが終わるのを待って 1 件だけで続けます': 'Other tests being built may have interfered, so this one waits for them to finish and continues on its own',
+  '同時に組み立てていたほかの仕事と影響し合ったかもしれないので、ほかが終わるのを待ちました。ここからは 1 件だけで動きます。':
+    'Other jobs being built at the same time may have interfered, so this job waited for them to finish. From here it runs on its own.',
+  '相談の前に、ログインを確かめて開き直した: {note}': 'Before consulting, checked the login and reopened: {note}',
+  'まだ利用者には相談していません。ログイン画面だったので、ログインを確かめて開き直しました: {note}':
+    'The user has not been consulted yet. This was the login screen, so the login was checked and the browser reopened: {note}',
+  '画面を見て続ける。それでも進めなければ、もう一度 ask_human で相談する。': 'Look at the screen and continue. If you still cannot proceed, consult with ask_human again.',
+  '相談の前に、1 件だけで試し直す': 'Before consulting, retry on its own',
+  'まだ利用者には相談していません。いまの画面を見て、止まった所をもう一度試す（画面が古い・自分がしていない変化があれば restart で開き直す）。それでも進めなければ、もう一度 ask_human で相談する。':
+    'The user has not been consulted yet. Look at the current screen and try again where you stopped (if the screen is stale or shows changes you did not make, reopen with restart). If you still cannot proceed, consult with ask_human again.',
   '直す仕事は、実行結果の「AI にテストを直させる」からやり直してください': 'Retry fixing jobs from "Fix Test with AI" in the run results',
   'やり直します': 'Retrying',
   '設計中の仕事があります。止めてから消してください': 'A job is being designed. Stop it before deleting',

@@ -305,6 +305,20 @@ export function fixtureSite(port = FIXTURE_SITE_PORT, tls = null) {
         response.choices[0].finish_reason = response.choices[0].message.tool_calls ? 'tool_calls' : 'stop';
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
       }
+      // 同時に組み立てる 2 件が、どちらも最初に行き詰まる（tests/chat-consult-after-alone.yaml）。1 件だけで試し直した後も止まれば、文を変えて相談する
+      if (body.model === 'fixture-stuck') {
+        const response = fakeChat(body, port).body;
+        const use = (name, args) => ({ role: 'assistant', content: null, tool_calls: [{ id: `${name}_${(body.messages ?? []).length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+        const planning = body.tools?.some((x) => x.function?.name === 'propose_plan');
+        const item = (title) => ({ no: '', title, request: title, purpose: title, features: [title], accounts: [], tags: [], exclusive: false });
+        response.choices[0].message = !planning
+          ? use('ask_human', asked.includes('まだ利用者には相談していません') ? { title: '1 件だけでも止まりました', question: '1 件だけで試しても進めません。', kind: 'stuck' } : { title: 'すぐに止まりました', question: '進めません。', kind: 'stuck' })
+          : (body.messages ?? []).some((m) => m.role === 'tool')
+            ? { role: 'assistant', content: '2 件の試験を始められます' }
+            : use('propose_plan', { tests: [item('取り込みの試験'), item('上書きの試験')], skipped: [], branch: '' });
+        response.choices[0].finish_reason = response.choices[0].message.tool_calls ? 'tool_calls' : 'stop';
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response));
+      }
       // テストがログインを待っている間の質問（tests/run-login-wait-ask.yaml #1725）。待っているテストが材料にあり、画面を動かす道具が無いときだけ答える
       if (asked.includes('求められているアカウントを持っていたか')) {
         const response = fakeChat(body, port).body;

@@ -511,3 +511,102 @@ test('開き直し: 止めている途中で閉じた仕事は再開しない（
   again.retry(j2.id);
   assert.equal(again.get(j2.id)?.stopRequested, undefined);
 });
+
+test('1 件だけで続ける: 同時に組み立てていた仕事は、ほかが席を空けるまで待ち、その間と続きの間は新しい仕事を始めない', async () => {
+  const h = harness(2);
+  h.runner.open();
+  h.runner.enqueue([h.mk('1'), h.mk('2'), h.mk('3')]);
+  const status = () => h.runner.list().map((j) => j.status);
+  let got: boolean | null = null;
+  void h.started[0].ctx.alone().then((v) => (got = v));
+  await h.tick();
+  // 席は返すが、3 件目は始めない（始めると順番が来ない）。人の手待ちでもない
+  assert.deepEqual(status(), ['queued', 'designing', 'queued']);
+  assert.equal(h.runner.isWaiting(h.started[0].job.id), false);
+  assert.equal(got, null);
+  // 待っているだけでもブラウザと続きを持っているので、会話ごとは消せない
+  h.started[1].job.chatId = 'c2';
+  assert.throws(() => h.runner.removeChat('c1'), /設計中の仕事があります/);
+  h.started[1].finish();
+  await h.tick();
+  assert.equal(got, true);
+  assert.deepEqual(status(), ['designing', 'passed', 'queued']);
+  assert.equal(h.started.length, 2, '続きを二重に始めない');
+  // 試し直しは 1 回だけ。できたテストに「1 件ずつ」の印は残さない
+  assert.equal(await h.started[0].ctx.alone(), false);
+  assert.equal(h.started[0].job.exclusive, false);
+  h.started[0].finish();
+  await h.tick();
+  assert.deepEqual(status(), ['passed', 'passed', 'designing']);
+  // 3 件目は誰とも重なっていない
+  assert.equal(await h.started[2].ctx.alone(), false);
+});
+
+test('1 件だけで続ける: 全部の仕事が待っても順に進み、待っている間に止められる', async () => {
+  const h = harness(3);
+  h.runner.open();
+  h.runner.enqueue([h.mk('1'), h.mk('2'), h.mk('3')]);
+  const got: string[] = [];
+  const ask = (i: number) => h.started[i].ctx.alone().then(() => got.push(`${i + 1}`), (e: unknown) => { got.push(`${i + 1}:${(e as Error).name}`); h.started[i].fail(e as Error); });
+  void ask(0);
+  void ask(1);
+  void ask(2);
+  await h.tick();
+  // 最後に待った仕事は、もう誰も動いていないのでそのまま続く
+  assert.deepEqual(got, ['3']);
+  h.runner.stop(h.started[1].job.id);
+  await h.tick();
+  assert.deepEqual(got, ['3', '2:JobStopped']);
+  assert.deepEqual(h.runner.list().map((j) => j.status), ['queued', 'stopped', 'designing']);
+  h.started[2].finish();
+  await h.tick();
+  assert.deepEqual(got, ['3', '2:JobStopped', '1']);
+});
+
+test('ログインは、同じアカウントを待つ仕事がまとめて 1 回だけ頼む。別のアカウントは前の分が終わってから', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-jobs-login-'));
+  const started: Handle[] = [];
+  const asked: string[] = [];
+  let finish: (v: { saved: boolean }) => void = () => undefined;
+  let cancelled = 0;
+  const runner = new JobRunner({
+    dir: () => dir, concurrency: 4, canStart: () => true, emit: () => undefined,
+    design: (job, ctx) => new Promise<DesignOutcome>((resolve, reject) => started.push({ job, ctx, finish: (o) => resolve(o ?? { status: 'passed' }), fail: reject })),
+    login: (account) => { asked.push(account); return new Promise((r) => (finish = r)); },
+    cancelLogin: () => { cancelled++; finish({ saved: false }); },
+  });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  runner.open();
+  runner.enqueue(['1', '2', '3', '4'].map((no) => newJob({ chatId: 'c1', chatTitle: '会話', item: { no, title: no, request: no }, accountId: 'admin' })));
+  const a = started[0].ctx.login('admin', '切れています');
+  const b = started[1].ctx.login('admin', '切れています');
+  const c = started[2].ctx.login('admin', '切れています');
+  const other = started[3].ctx.login('member', '切れています');
+  await tick();
+  assert.deepEqual(asked, ['admin']);
+  // 1 件を止めても、ほかが待っているログインはやめさせない
+  runner.stop(started[2].job.id);
+  await assert.rejects(c, JobStopped);
+  assert.equal(cancelled, 0);
+  finish({ saved: true });
+  assert.deepEqual(await Promise.all([a, b]), [{ saved: true }, { saved: true }]);
+  await tick();
+  assert.deepEqual(asked, ['admin', 'member']);
+  // 待っている仕事が無くなったらやめさせる
+  runner.stop(started[3].job.id);
+  await assert.rejects(other, JobStopped);
+  assert.equal(cancelled, 1);
+});
+
+test('保留にした仕事もやり直せる', async () => {
+  const h = harness(1);
+  h.runner.open();
+  h.runner.enqueue([h.mk('1')]);
+  h.started[0].finish({ status: 'held', note: '相談で保留にしました' });
+  await h.tick();
+  const id = h.started[0].job.id;
+  h.runner.retry(id);
+  assert.equal(h.runner.get(id)?.status, 'designing');
+  assert.equal(h.runner.get(id)?.note, undefined);
+  assert.equal(h.started.length, 2);
+});

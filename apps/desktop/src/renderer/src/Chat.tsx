@@ -968,7 +968,7 @@ function JobRow({ job, p }: { job: JobView; p: ChatPanelProps }) {
             {t('記録')}
           </button>
         )}
-        {(job.status === 'failed' || job.status === 'stopped') && (
+        {(job.status === 'failed' || job.status === 'stopped' || job.status === 'held') && job.kind !== 'fix' && (
           <button className="chat-link" onClick={() => p.onJobRetry(job.id)}>
             {t('やり直す')}
           </button>
