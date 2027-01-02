@@ -3,7 +3,11 @@
 //   python3 -m http.server 47127 --bind 127.0.0.1 --directory apps/mobile/dist
 //   (cd apps/mobile && node verify-pc.mjs [chromium|webkit])
 // PC の側は box.mjs で同じ形を作る（PC の実装 mobile-link.ts と同じ形であることは apps/desktop の mobile-link.test.ts で確かめている）。
+// 1 台の PC に 2 台をつなぐところ（#1820）だけは、PC の実装（MobileLink）をそのまま動かす。
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from 'node:http';
 import { createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
 import { chromium, webkit, devices } from 'playwright';
@@ -12,12 +16,15 @@ import { SCHEME, toB64u, fromB64u, seal, open } from './box.mjs';
 import { code, parse } from './otp.mjs';
 import { approvalText } from './approve.mjs';
 import protocol from '../../packages/protocol/dist/index.js';
+import { SyncClient } from '../desktop/src/main/app/account-sync.ts';
+import { MobileLink } from '../desktop/src/main/app/mobile-link.ts';
 
 const APP = 'http://127.0.0.1:47127';
 const PORT = 47128;
 // 書き込みを断るファイル（送り損ねの確かめ）と、断った回数
 let refuse = '', refused = 0;
 const SERVER = `http://127.0.0.1:${PORT}`;
+const SIGNED_IN = 'signed-in';
 const RFC_SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
 const blobs = new Map();
@@ -35,8 +42,22 @@ const server = http.createServer(async (req, res) => {
   const send = (status, body = '', headers = {}) => { res.writeHead(status, { ...cors, ...headers }); res.end(body); };
   if (req.method === 'OPTIONS') return send(204);
   const u = new URL(req.url, SERVER);
+  // サインインした PC（MobileLink）の要求
+  const signedIn = req.headers.authorization === `Bearer ${SIGNED_IN}`;
+  if (signedIn && u.pathname === '/v1/vault-tokens' && req.method === 'POST') {
+    let body = '';
+    for await (const c of req) body += c;
+    const { box } = JSON.parse(body);
+    const made = { id: toB64u(randomBytes(6)), token: 'echo_vault_' + toB64u(randomBytes(32)), box };
+    tokens.set(made.token, { box, id: made.id });
+    return send(201, JSON.stringify(made));
+  }
+  if (signedIn && u.pathname.startsWith('/v1/vault-tokens/') && req.method === 'DELETE') {
+    for (const [k, v] of tokens) if (v.id === u.pathname.split('/').pop()) tokens.delete(k);
+    return send(204);
+  }
   const vt = tokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''));
-  if (!vt || !protocol.vaultTokenAllows(req.method, u.pathname, u.searchParams.get('prefix'), vt.box, 'mobile')) return send(401);
+  if (!signedIn && (!vt || !protocol.vaultTokenAllows(req.method, u.pathname, u.searchParams.get('prefix'), vt.box, 'mobile'))) return send(401);
   if (u.pathname === '/v1/blobs') {
     const prefix = u.searchParams.get('prefix') + '/';
     return send(200, JSON.stringify({ items: [...blobs.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ name: k, generation: String(v.gen) })) }), { 'content-type': 'application/json' });
@@ -85,6 +106,106 @@ async function pcConfirm(start) {
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(name) }, key, new TextEncoder().encode(JSON.stringify({ v: 1, t: token, b: box, k: main.key })));
   blobs.set(name, { data: JSON.stringify({ v: 1, iv: toB64u(iv), data: toB64u(new Uint8Array(data)) }), gen: ++gen });
   return { main, phone };
+}
+
+/** 1 台の PC（本物の MobileLink）に 2 台をつなぐ（#1820）。前の版でつないだ 1 台も、つなぎ直さずに使える */
+async function twoPhones(browser, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-pc-'));
+  const client = new SyncClient({ serverUrl: SERVER, token: async () => SIGNED_IN, fetch });
+  const got = [];
+  let waiting = [];
+  const pc = () => new MobileLink({
+    dir, client: async () => client, user: () => 'user_1', pcName: () => '仕事の Mac',
+    crypt: { encrypt: s => Buffer.from(s), decrypt: b => b.toString() },
+    totps: () => [{ id: 'a1', site: 'GitHub', user: 'me@example.com', totp: RFC_SEED }],
+    calls: () => waiting.map(call => ({ call, answer: a => { got.push(a); } })),
+  });
+  let link = pc();
+  const until = async (what, f) => {
+    for (const end = Date.now() + 20_000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) {
+      await link.tick();
+      if (await f()) return;
+    }
+    assert.fail(what);
+  };
+  const open = async device => {
+    const page = await (await browser.newContext(devices[device])).newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', console.error);
+    await page.goto(APP + '/');
+    await page.fill('#password', 'demo-only-1820');
+    await page.fill('#confirm', 'demo-only-1820');
+    await page.click('#enter');
+    return page;
+  };
+  const join = async (page, phone) => {
+    const { link: text, id } = (await link.start()).devices.find(d => d.state === 'pending');
+    await page.click('#pair');
+    await page.fill('#phone-name', phone);
+    await page.fill('#pc-code', text);
+    await page.getByRole('button', { name: 'つなぐ', exact: true }).click();
+    await until(`${phone} が来る`, () => link.status().devices.find(d => d.id === id)?.state === 'found');
+    await link.confirm(id);
+    await until(`${phone} が受け取る`, () => !link.status().devices.find(d => d.id === id)?.waiting);
+    await page.locator('.pc article output:not(:empty)').waitFor();
+    return id;
+  };
+  const ask = async text => {
+    waiting = [{ id: 'q.' + toB64u(randomBytes(6)), kind: 'question', title: text, text, choices: ['本番', '検証'], at: Date.now() }];
+    await link.tick();
+    return waiting[0].id;
+  };
+  const call = (page, text) => page.locator('.calls > li', { hasText: text });
+  try {
+    const phone = await open('iPhone 13');
+    const a = await join(phone, 'テストの iPhone');
+    // 前の版の保存（1 台だけの形）に戻して PC を起動し直しても、つながったまま
+    const file = path.join(dir, 'mobile', 'link.json');
+    const { id: _id, ...old } = JSON.parse(fs.readFileSync(file, 'utf8')).devices[0];
+    fs.writeFileSync(file, JSON.stringify(old));
+    link = pc();
+    const [kept] = link.status().devices;
+    assert.equal(kept.phone.name, 'テストの iPhone');
+    assert.notEqual(kept.id, a);
+    const first = await ask('更新の後の質問');
+    await call(phone, '更新の後の質問').getByRole('button', { name: '検証' }).click({ timeout: 15000 });
+    await until('更新の後も答えが届く', () => got.some(x => x.id === first));
+    waiting = [];
+
+    // 2 台目。どちらにも認証コードと呼び出しが出る
+    const tablet = await open('iPad (gen 7)');
+    await join(tablet, 'テストの iPad');
+    assert.deepEqual(link.status().devices.map(d => [d.phone.name, d.state]), [['テストの iPhone', 'linked'], ['テストの iPad', 'linked']]);
+    assert.equal(await phone.textContent('.pc article output'), await tablet.textContent('.pc article output'), '同じコード');
+    const second = await ask('どちらで確かめますか');
+    for (const p of [phone, tablet]) await call(p, 'どちらで確かめますか').waitFor({ timeout: 15000 });
+    await tablet.screenshot({ path: `../../docs/screenshots/1820/${name}-tablet.png` });
+    // 片方で答えると、もう片方から消える
+    await call(tablet, 'どちらで確かめますか').getByRole('button', { name: '本番' }).click();
+    await until('答えが届く', () => got.some(x => x.id === second));
+    await link.tick();
+    await call(phone, 'どちらで確かめますか').waitFor({ state: 'detached', timeout: 15000 });
+
+    // ほぼ同時に答えても、受けるのは 1 つ
+    const third = await ask('同時に答える質問');
+    for (const p of [phone, tablet]) await call(p, '同時に答える質問').waitFor({ timeout: 15000 });
+    await Promise.all([call(phone, '同時に答える質問').getByRole('button', { name: '本番' }).click(), call(tablet, '同時に答える質問').getByRole('button', { name: '検証' }).click()]);
+    for (const p of [phone, tablet]) await call(p, '同時に答える質問').getByText('送りました').waitFor();
+    await link.tick();
+    await link.tick();
+    assert.equal(got.filter(x => x.id === third).length, 1);
+    waiting = [];
+
+    // 片方を外しても、もう片方はそのまま使える
+    await link.remove(kept.id);
+    await phone.getByText('仕事の Mac で外されました').waitFor({ timeout: 15000 });
+    const last = await ask('外した後の質問');
+    await call(tablet, '外した後の質問').getByRole('button', { name: '検証' }).click({ timeout: 15000 });
+    await until('残った端末の答えが届く', () => got.some(x => x.id === last));
+    await tablet.locator('.pc article output:not(:empty)').waitFor();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 try {
@@ -331,6 +452,7 @@ try {
       await page.fill('#pc-code', second.text.replace(SCHEME, '').length ? SCHEME + toB64u(new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(fromB64u(second.text.slice(SCHEME.length)))), s: 'https://evil.example' }))) : '');
       await page.getByRole('button', { name: 'つなぐ' }).click();
       await page.getByText('設定 → スマホ で出る QR を読んでください').waitFor();
+      await twoPhones(browser, engine.name());
       console.log(engine.name(), 'OK');
     } finally { await browser.close(); }
   }

@@ -8,7 +8,7 @@ import path from "node:path";
 import { vaultTokenAllows, type VaultTokenScope } from "@gnosis-echo/protocol";
 import { SyncClient, type SyncFetch } from "./account-sync.ts";
 import { fitAnswer, mobileCallId, type MobileAnswer, type MobileCall, type MobileCallSource } from "./mobile-calls.ts";
-import { MOBILE_LINK_SCHEME, MOBILE_PENDING_MS, MobileLink, grantKey, mobileBlob, openMobile, sealMobile, type MobileCallContext, type MobileTotp } from "./mobile-link.ts";
+import { MOBILE_LINK_SCHEME, MOBILE_PENDING_MS, MobileLink, grantKey, mobileBlob, openMobile, sealMobile, type MobileCallContext, type MobileDevice, type MobileStatus, type MobileTotp } from "./mobile-link.ts";
 
 const SIGNED_IN = "signed-in";
 
@@ -68,7 +68,7 @@ function fakeServer(features = ["blobs", "vault-tokens", "mobile"]) {
 /** 中身をそのまま「暗号化」したことにする OS の鍵 */
 const crypt = { encrypt: (s: string) => Buffer.from(`sealed:${s}`), decrypt: (b: Buffer) => b.toString().replace(/^sealed:/, "") };
 
-function setup(o: { features?: string[]; totps?: () => MobileTotp[]; calls?: (ctx: MobileCallContext) => MobileCallSource[] } = {}) {
+function setup(o: { tickWaitMs?: number; features?: string[]; totps?: () => MobileTotp[]; calls?: (ctx: MobileCallContext) => MobileCallSource[] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mobile-link-"));
   const server = fakeServer(o.features);
   let now = 1_000_000;
@@ -82,9 +82,32 @@ function setup(o: { features?: string[]; totps?: () => MobileTotp[]; calls?: (ct
     pcName: () => "仕事の Mac",
     totps: o.totps ?? (() => [{ id: "a1", site: "github.com", user: "me", totp: "JBSWY3DPEHPK3PXP" }]),
     ...(o.calls ? { calls: o.calls } : {}),
+    ...(o.tickWaitMs ? { tickWaitMs: o.tickWaitMs } : {}),
     now: () => now,
   });
-  return { dir, server, link, advance: (ms: number) => (now += ms), signIn: (u: string | null) => (user = u) };
+  return { dir, server, many: link, link: single(link), advance: (ms: number) => (now += ms), signIn: (u: string | null) => (user = u) };
+}
+
+/** 1 台だけつないでいるときの様子（無ければ state は none） */
+type One = Omit<MobileDevice, "state"> & { state: MobileDevice["state"] | "none" };
+function one(s: MobileStatus): One {
+  assert.ok(s.devices.length <= 1, "1 台だけ");
+  const d = s.devices[0];
+  const error = d?.error ?? s.error;
+  return d ? { ...d, ...(error ? { error } : {}) } : { id: "", state: "none", totp: true, ...(error ? { error } : {}) };
+}
+/** 1 台だけのテストで、id を渡さずに操作する */
+function single(link: MobileLink) {
+  const id = () => link.status().devices[0]?.id ?? "";
+  return {
+    start: async () => one(await link.start()),
+    tick: async () => one(await link.tick()),
+    confirm: async () => one(await link.confirm(id())),
+    remove: async () => one(await link.remove(id())),
+    setTotp: async (on: boolean) => one(await link.setTotp(id(), on)),
+    setApprove: async (on: boolean) => one(await link.setApprove(id(), on)),
+    interval: () => link.interval(),
+  };
 }
 
 type Box = { token: string; box: string; key: Buffer; client: SyncClient };
@@ -528,4 +551,232 @@ test("変更の判断: 写真が大きすぎて置けないときは写真を外
   const placed = await readCalls(env.main);
   assert.deepEqual(placed.map((c) => c.id).sort(), [change.id, q.id].sort());
   assert.equal(placed.find((c) => c.kind === "change")!.change!.after, undefined);
+});
+
+// ---- 何台でもつなぐ（#1820） ----
+
+type Env = ReturnType<typeof setup>;
+
+/** もう 1 台つなぎ、受け取って、PC が受付を片づけたところまで */
+async function add(env: Env, name: string): Promise<{ id: string; main: Box }> {
+  const s = await env.many.start();
+  assert.equal(s.error, undefined);
+  const { id, link } = s.devices.find((d) => d.state === "pending")!;
+  const j = await join(link!, env.server, name);
+  await env.many.tick();
+  await env.many.confirm(id);
+  const main = await pickUp(j, env.server);
+  await env.many.tick();
+  return { id, main };
+}
+
+async function two(o: Parameters<typeof setup>[0] = {}) {
+  const env = setup(o);
+  const a = await add(env, "iPhone");
+  const b = await add(env, "iPad");
+  return { ...env, a, b };
+}
+
+const device = (s: MobileStatus, id: string) => s.devices.find((d) => d.id === id);
+const question = (n: string): MobileCall => ({ id: mobileCallId("q", "chat", n), kind: "question", title: "t", text: n, choices: ["本番", "検証"], at: 1_000_000 });
+
+test("2 台: 名前つきで並び、箱・トークン・鍵は別々。両方に認証アプリの鍵が届く", async () => {
+  const { many, server, a, b } = await two();
+  assert.deepEqual(many.status().devices.map((d) => [d.phone?.name, d.state, d.totpCount]), [["iPhone", "linked", 1], ["iPad", "linked", 1]]);
+  assert.equal(server.tokens.size, 2, "受付のトークンは残らない");
+  assert.notEqual(a.main.box, b.main.box);
+  assert.notDeepEqual(a.main.key, b.main.key);
+  assert.ok(await readTotp(a.main));
+  assert.ok(await readTotp(b.main));
+  await assert.rejects(a.main.client.get(mobileBlob(b.main.box, "totp.json")), /サインイン/, "ほかの端末の箱は読めない");
+});
+
+test("2 台: 片方を外しても、もう片方はそのまま使える", async () => {
+  const h = callsHarness();
+  const { many, server, a, b } = await two({ calls: h.calls });
+  const s = await many.remove(a.id);
+  assert.deepEqual(s.devices.map((d) => d.id), [b.id]);
+  await assert.rejects(readTotp(a.main), /サインイン/);
+  assert.deepEqual([...server.blobs.keys()].filter((k) => k.startsWith(`mobile/${a.main.box}/`)), []);
+  const q = question("m1");
+  h.set([q]);
+  await many.tick();
+  assert.ok(await readTotp(b.main));
+  await answer(b.main, { id: q.id, choice: "検証" });
+  await many.tick();
+  assert.deepEqual(h.got, [{ id: q.id, choice: "検証" }]);
+});
+
+test("2 台: スマホの側で外した・QR の期限が切れた端末だけが消える", async () => {
+  const { many, a, b, advance } = await two();
+  await many.start();
+  assert.equal(many.status().devices.length, 3);
+  advance(MOBILE_PENDING_MS + 1);
+  assert.deepEqual((await many.tick()).devices.map((d) => d.id), [a.id, b.id], "期限切れの QR だけ");
+  const n = mobileBlob(a.main.box, "phone.json");
+  await a.main.client.del(n, (await a.main.client.get(n))!.generation);
+  advance(30_000);
+  assert.deepEqual((await many.tick()).devices.map((d) => d.id), [b.id]);
+  assert.ok(await readTotp(b.main));
+});
+
+test("QR を出し直すと前の QR だけが無効になり、つないだ端末は残る", async () => {
+  const env = setup();
+  const a = await add(env, "iPhone");
+  const first = (await env.many.start()).devices.find((d) => d.state === "pending")!;
+  const s = await env.many.start();
+  assert.equal(s.devices.length, 2);
+  assert.equal(device(s, first.id), undefined);
+  await assert.rejects(join(first.link!, env.server), /サインイン/);
+  assert.ok(await readTotp(a.main));
+});
+
+test("2 台: 呼び出しは両方に出て、片方で答えるともう片方から消える", async () => {
+  const h = callsHarness();
+  const { many, a, b } = await two({ calls: h.calls });
+  const q = question("m1");
+  h.set([q]);
+  await many.tick();
+  assert.deepEqual((await readCalls(a.main)).map((c) => c.id), [q.id]);
+  assert.deepEqual((await readCalls(b.main)).map((c) => c.id), [q.id]);
+  await answer(b.main, { id: q.id, choice: "本番" });
+  await many.tick();
+  await many.tick();
+  // 受け口がまだ片付けていなくても（h の並びに残っていても）消える
+  assert.deepEqual(await readCalls(a.main), []);
+  assert.deepEqual(await readCalls(b.main), []);
+  await answer(a.main, { id: q.id, choice: "検証" });
+  await many.tick();
+  assert.deepEqual(h.got, [{ id: q.id, choice: "本番" }], "後から届いた答えは受けない");
+});
+
+test("2 台: ほぼ同時に答えても、受けるのは 1 つだけ", async () => {
+  const h = callsHarness();
+  const { many, a, b } = await two({ calls: h.calls });
+  for (let i = 0; i < 5; i++) {
+    const q = question(`m${i}`);
+    h.set([q]);
+    await many.tick();
+    await Promise.all([answer(a.main, { id: q.id, choice: "本番" }), answer(b.main, { id: q.id, choice: "検証" })]);
+    await many.tick();
+    await many.tick();
+    assert.equal(h.got.length, i + 1);
+    assert.deepEqual([...(await readCalls(a.main)), ...(await readCalls(b.main))], []);
+    for (const m of [a.main, b.main]) assert.equal((await m.client.list(mobileBlob(m.box, "answers"))).length, 0, "受けなかった答えも消す");
+  }
+});
+
+test("答えを読む間に PC の画面で片付いた呼び出しには、答えを流さない", async () => {
+  const h = callsHarness();
+  const env = await linked({ calls: h.calls });
+  const q = question("m1");
+  h.set([q]);
+  await env.link.tick();
+  await answer(env.main, { id: q.id, choice: "本番" });
+  const real = env.server.fetch;
+  env.server.fetch = async (url, init) => {
+    if (String(url).includes("/answers/")) h.set([]);
+    return real(url, init);
+  };
+  await env.link.tick();
+  assert.deepEqual(h.got, []);
+});
+
+test("2 台: 片方の通信が失敗しても・返って来なくても、もう片方は動き続ける", async () => {
+  const h = callsHarness();
+  const { many, server, a, b } = await two({ calls: h.calls, tickWaitMs: 50 });
+  const real = server.fetch;
+  server.fetch = async (url, init) => {
+    if (String(url).includes(a.main.box)) throw new Error("offline");
+    return real(url, init);
+  };
+  const q = question("m1");
+  h.set([q]);
+  const s = await many.tick();
+  assert.match(device(s, a.id)?.error ?? "", /接続できません/);
+  assert.equal(device(s, b.id)?.error, undefined);
+  await answer(b.main, { id: q.id, choice: "検証" });
+  await many.tick();
+  assert.equal(h.got.length, 1);
+
+  // 片方の返事が止まったまま（人の操作ももう片方には効く）
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  server.fetch = async (url, init) => {
+    if (String(url).includes(a.main.box)) await held;
+    return real(url, init);
+  };
+  const q2 = question("m2");
+  h.set([q2]);
+  await many.tick();
+  await answer(b.main, { id: q2.id, choice: "本番" });
+  await many.tick();
+  assert.equal(h.got.length, 2, "止まっている端末を待たずに、もう片方の見回りが進む");
+  assert.equal(device(await many.setTotp(b.id, false), b.id)?.totp, false);
+  assert.equal(await readTotp(b.main), null);
+  release();
+  server.fetch = real;
+  await many.tick();
+  assert.equal(device(await many.tick(), a.id)?.error, undefined, "つながれば元どおり");
+  assert.deepEqual(many.status().devices.map((d) => d.id), [a.id, b.id]);
+});
+
+test("入/切は端末ごと。新しくつないだ端末の CI の承認は切から", async () => {
+  const seen = new Map<string, string | undefined>();
+  const env = setup({ calls: (ctx) => (seen.set(ctx.box, ctx.approver), []) });
+  const offer = async (main: Box) => {
+    const jwk = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
+    const pub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]).toString("base64url");
+    const n = mobileBlob(main.box, "approver.json");
+    await main.client.put(n, sealMobile(main.key, n, { v: 1, pub }), "0");
+    env.advance(30_000);
+    await env.many.tick();
+    return pub;
+  };
+  const a = await add(env, "iPhone");
+  const pub = await offer(a.main);
+  await env.many.setApprove(a.id, true);
+  const b = await add(env, "iPad");
+  await offer(b.main);
+  const s = await env.many.setTotp(b.id, false);
+  assert.deepEqual([device(s, a.id)?.approve, device(s, b.id)?.approver, device(s, b.id)?.approve], [true, true, undefined]);
+  assert.equal(seen.get(a.main.box), pub);
+  assert.equal(seen.get(b.main.box), undefined);
+  assert.ok(await readTotp(a.main));
+  assert.equal(await readTotp(b.main), null);
+});
+
+test("前の版でつないだ 1 台は、つなぎ直さずに使え、2 台目も足せる", async () => {
+  const env = await linked();
+  const file = path.join(env.dir, "mobile", "link.json");
+  // 前の版の形（1 台だけ・id なし）に書き戻す
+  const { id: _id, ...old } = (JSON.parse(fs.readFileSync(file, "utf8")) as { devices: Array<{ id: string }> }).devices[0]!;
+  fs.writeFileSync(file, JSON.stringify(old));
+  const before = env.many.status().devices;
+  assert.deepEqual(before.map((d) => [d.phone?.name, d.state, d.totpCount]), [["iPhone", "linked", 1]]);
+  env.advance(30_000);
+  await env.many.tick();
+  const b = await add(env, "iPad");
+  assert.deepEqual(env.many.status().devices.map((d) => d.id), [before[0]!.id, b.id], "保存し直しても同じ端末");
+  assert.ok(await readTotp(env.main));
+  await env.many.remove(before[0]!.id);
+  await assert.rejects(readTotp(env.main), /サインイン/);
+  assert.ok(await readTotp(b.main));
+});
+
+test("トークンの上限に当たったら理由を出し、つないだ端末は残す", async () => {
+  const env = setup();
+  const a = await add(env, "iPhone");
+  const real = env.server.fetch;
+  let held = 20;
+  env.server.fetch = async (url, init) => {
+    const body = (status: number, v: unknown) => ({ ok: status < 300, status, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0), json: async () => v });
+    if (!String(url).endsWith("/v1/vault-tokens")) return real(url, init);
+    return init?.method === "POST" ? body(403, { error: "not_available" }) : body(200, { items: Array.from({ length: held }, () => ({})) });
+  };
+  const s = await env.many.start();
+  assert.match(s.error ?? "", /上限.*20 個/);
+  assert.deepEqual(s.devices.map((d) => d.id), [a.id]);
+  held = 1;
+  assert.doesNotMatch((await env.many.start()).error ?? "", /上限/, "数のせいでない 403 は、そのままの理由");
 });

@@ -2502,6 +2502,10 @@ main h2 {
 .settings-body section > .set-list + .link {
   margin-top: 8px;
 }
+/* 設定の「スマホ」: つないだ端末を 1 台ずつ枠に分ける（#1820） */
+.settings-body .mobile-device {
+  margin-top: 12px;
+}
 /* 狭い窓では、ラベルを操作の上に置く */
 @container (max-width: 520px) {
   .settings-body :is(.set-rows, .set-list) > .set-row {

@@ -263,6 +263,13 @@ export class SyncClient {
     return b;
   }
 
+  /** いま持っているトークンの数（ci と mobile を合わせて）。読めなければ null */
+  async countVaultTokens(): Promise<number | null> {
+    const res = await this.call("/v1/vault-tokens");
+    const b = res.ok ? ((await res.json().catch(() => null)) as { items?: unknown } | null) : null;
+    return Array.isArray(b?.items) ? b.items.length : null;
+  }
+
   /** 共有を読むだけのトークンを消す。もう無ければ何もしない */
   async deleteVaultToken(id: string): Promise<void> {
     const res = await this.call(`/v1/vault-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });

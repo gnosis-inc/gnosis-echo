@@ -200,3 +200,23 @@ test("要約: 作れない変更を頼むのは 3 回まで", async () => {
   }
   assert.equal(asked, 3);
 });
+
+test("CI の承認: 2 台に別々の問いを出し、先に受けた 1 台の分だけ通す（#1820）", async () => {
+  const a = phoneKey();
+  const b = phoneKey();
+  const h = harness();
+  const ask = (box: string, key: ReturnType<typeof phoneKey>) => h.work.sources({ box, approver: key.pub }).filter((x) => x.call.kind === "approval");
+  ask("A", a);
+  await wait();
+  const [qa] = ask("A", a);
+  const [qb] = ask("B", b);
+  assert.notEqual(qa!.call.challenge, qb!.call.challenge);
+  assert.equal(ask("A", a)[0]!.call.id, qa!.call.id, "もう 1 台を数えても、問いは替わらない");
+  assert.equal(give(qb!, signed(a, qb!, false, "B")), false, "別の端末の鍵では通らない");
+  assert.equal(give(qa!, signed(a, qa!, false, "A")), true);
+  assert.equal(give(qb!, signed(b, qb!, false, "B")), false, "もう 1 台の署名は受けない");
+  assert.deepEqual([...ask("A", a), ...ask("B", b)], []);
+  await wait();
+  await wait();
+  assert.deepEqual(h.state.passed, [[7, false]]);
+});

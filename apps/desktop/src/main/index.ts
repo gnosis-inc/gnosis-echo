@@ -6143,7 +6143,7 @@ function registerIpc(): void {
     if (isVaultAction(a)) await accountSync?.vaultAction(a);
     return accountSync?.status() ?? null;
   });
-  // スマホとつなぐ（#1439）: 様子・つなぐ（QR を出す）・来たスマホを認める・外す・認証アプリの鍵を送るの入/切
+  // スマホとつなぐ（#1439）: 様子・端末を足す（QR を出す）・来たスマホを認める・1 台ずつ外す・端末ごとの入/切（#1820）
   const mobileAct = async (f: () => Promise<unknown>) => {
     await f();
     scheduleMobile();
@@ -6151,10 +6151,10 @@ function registerIpc(): void {
   };
   ipcMain.handle('mobile:status', () => mobileLink.status());
   ipcMain.handle('mobile:start', () => mobileAct(() => mobileLink.start()));
-  ipcMain.handle('mobile:confirm', () => mobileAct(() => mobileLink.confirm()));
-  ipcMain.handle('mobile:remove', () => mobileAct(() => mobileLink.remove()));
-  ipcMain.handle('mobile:setTotp', (_e, on: unknown) => mobileAct(() => mobileLink.setTotp(on === true)));
-  ipcMain.handle('mobile:setApprove', (_e, on: unknown) => mobileAct(() => mobileLink.setApprove(on === true)));
+  ipcMain.handle('mobile:confirm', (_e, id: unknown) => mobileAct(() => mobileLink.confirm(String(id))));
+  ipcMain.handle('mobile:remove', (_e, id: unknown) => mobileAct(() => mobileLink.remove(String(id))));
+  ipcMain.handle('mobile:setTotp', (_e, id: unknown, on: unknown) => mobileAct(() => mobileLink.setTotp(String(id), on === true)));
+  ipcMain.handle('mobile:setApprove', (_e, id: unknown, on: unknown) => mobileAct(() => mobileLink.setApprove(String(id), on === true)));
   ipcMain.handle('telemetry:get', () => telemetryView());
   ipcMain.handle('telemetry:set', (_e, optedIn: unknown, via: unknown) =>
     setTelemetryOptIn(optedIn === true, via === 'onboarding' ? 'onboarding' : 'settings'),
@@ -7069,9 +7069,9 @@ function registerIpc(): void {
     const w = win;
     if (!w || w.isDestroyed()) throw new Error(t('画面を写せませんでした'));
     // スマホとつなぐ QR（箱の鍵とトークン入り）が出ていたら、写す前にそのつなぎをやめてトークンを消す（写しに残っても使えないように。#1439）
-    if (mobileLink.status().state === 'pending') {
-      const s = await mobileLink.remove();
-      if (s.state !== 'none') throw new Error(t('スマホとつなぐ QR が出ているため、写せませんでした。設定 → スマホ で「やめる」を押してください'));
+    for (const { id } of mobileLink.status().devices.filter((d) => d.state === 'pending')) {
+      const s = await mobileLink.remove(id);
+      if (s.devices.some((d) => d.id === id && d.state === 'pending')) throw new Error(t('スマホとつなぐ QR が出ているため、写せませんでした。設定 → スマホ で「やめる」を押してください'));
     }
     // 写すのは見えているページ（テスト先の画面）だけ。echo の窓は写さない。2 つ並べているときは並びのまま 1 枚に
     const shown: { h: BrowserHost; rect: Electron.Rectangle }[] = [];
