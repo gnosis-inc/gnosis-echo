@@ -37,6 +37,19 @@ async function load(t) {
   return import(pathToFileURL(outfile).href);
 }
 
+test('gh・glab のログインは、使うと選ぶボタンと、やめるボタンが出る', async (t) => {
+  const ui = await load(t);
+  const list = [
+    { service: 'github', connected: false, via: null, cliLogin: 'gh', hint: '' },
+    { service: 'gitlab', connected: true, via: 'glab-cli', hint: '' },
+  ];
+  for (const [lang, use, stop] of [['ja', 'gh のログインを使う', '使うのをやめる'], ['en', 'Use gh login', 'Stop using']]) {
+    ui.setLang(lang);
+    const html = ui.renderToStaticMarkup(ui.createElement(ui.ServiceConnections, { only: ['github', 'gitlab'], list, onChange() {}, flash: (_id, base) => ({ className: base }) }));
+    assert.ok(html.includes(`>${use}</button>`) && html.includes(`>${stop}</button>`), `${lang}: ${html}`);
+  }
+});
+
 test('頼んだサービスだけが出て、つないでいるかが札で分かる', async (t) => {
   const ui = await load(t);
   const list = [

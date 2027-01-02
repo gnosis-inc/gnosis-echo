@@ -17,6 +17,8 @@ export type ConnectionStatus = {
   connected: boolean;
   via: 'keychain' | 'gh-cli' | 'glab-cli' | 'env' | null;
   broken?: boolean;
+  /** この PC の gh・glab でログイン済みだが、まだ使うと選んでいない */
+  cliLogin?: 'gh' | 'glab';
   hint: string;
 };
 
@@ -88,6 +90,11 @@ export function ServiceConnections({
       onChange((await (service === 'github' ? window.echo.githubSignIn() : window.echo.googleSignIn())) as ConnectionStatus[]);
       return '';
     });
+  const useCli = (service: 'github' | 'gitlab', on: boolean) =>
+    run(service, 'other', async () => {
+      onChange((await window.echo.useCliLogin(service, on)) as ConnectionStatus[]);
+      return '';
+    });
   const signOut = (service: Service) =>
     run(service, 'other', async () => {
       if (service === 'gdrive') {
@@ -127,6 +134,11 @@ export function ServiceConnections({
                 <span className={`pill ${c.connected ? 'passed' : ''}`}>{state(c)}</span>
                 <span className="set-v ai-conn-meta">{c.google?.email ?? ''}</span>
                 <span className="ai-conn-actions">
+                  {(s === 'github' || s === 'gitlab') && !waiting && (c.cliLogin || c.via === 'gh-cli' || c.via === 'glab-cli') && (
+                    <button disabled={busy !== null} onClick={() => useCli(s, c.cliLogin !== undefined)}>
+                      {c.cliLogin ? t('{cli} のログインを使う', { cli: c.cliLogin }) : t('使うのをやめる')}
+                    </button>
+                  )}
                   {waiting ? (
                     <button onClick={() => void (s === 'github' ? window.echo.githubSignInCancel() : window.echo.googleSignInCancel())}>{t('キャンセル')}</button>
                   ) : oauth?.signedIn ? (

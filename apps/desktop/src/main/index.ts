@@ -79,6 +79,7 @@ import {
   ProjectConfig,
   Reference,
   allConnectionStatuses,
+  setCliLoginAllowed,
   clearConnectionToken,
   fetchDriveFile,
   fetchRemoteDoc,
@@ -501,6 +502,8 @@ type Settings = EchoAiSettings & {
    * 未設定は DEFAULT_RUNS_QUOTA_MB、0 は消さない。ディスクの事情は PC ごとなので、プロジェクトには入れない。
    */
   runsQuotaMB?: number;
+  /** この PC の gh・glab のログインを使うか。新しく入れた人は本人が選ぶまで使わない（applyCliLogin） */
+  cliLogin?: { github: boolean; gitlab: boolean };
   /** ぜんぶ実行で同時に走らせるテストの数（既定 3。1 で直列） */
   runConcurrency?: number;
   /** テストを走らせるブラウザ。account = アカウントのブラウザ（既定）/ fresh = テストごとに新しいブラウザで、同じログイン情報でログインする */
@@ -3042,6 +3045,21 @@ const onboarding = new Onboarding({
     if (v.name && v.name.trim().length <= NAME_MAX && !loadOrCreateIdentity(app.getPath('userData')).name) saveMyName(v.name);
   },
 });
+
+/**
+ * この PC の gh・glab のログインを使ってよいかを、設定から core に伝える。まだ決めていなければここで決めて残す:
+ * もう使っている人（規約に同意したことがある・テスト先がある）は今までどおり使い、新しく入れた人は本人が選ぶまで使わない
+ */
+function applyCliLogin(): { github: boolean; gitlab: boolean } {
+  const st = readSettings();
+  const used = Boolean(st.currentProject) || (st.recent ?? []).length > 0 || readOnboarding(app.getPath('userData')).terms !== undefined;
+  const login = st.cliLogin ?? { github: used, gitlab: used };
+  if (!st.cliLogin) writeSettings({ cliLogin: login });
+  setCliLoginAllowed('github', login.github);
+  setCliLoginAllowed('gitlab', login.gitlab);
+  return login;
+}
+applyCliLogin();
 
 /** URL を対象にする前に、そのオリジンを「検証する権限があります」と確かめたか（画面で確かめてから書く） */
 function requireConfirmedOrigin(url: string | null | undefined): void {
@@ -7791,6 +7809,14 @@ function registerIpc(): void {
   ipcMain.handle('connections:status', () => allConnectionStatuses());
   ipcMain.handle('connections:set', (_e, service: ConnectionService, value: string) => {
     setConnectionToken(service, String(value ?? '').trim());
+    return allConnectionStatuses();
+  });
+  // この PC の gh・glab のログインを使う・やめる（トークンは保存しない）
+  ipcMain.handle('connections:cliLogin', (_e, service: unknown, on: unknown) => {
+    if (service === 'github' || service === 'gitlab') {
+      writeSettings({ cliLogin: { ...applyCliLogin(), [service]: on === true } });
+      applyCliLogin();
+    }
     return allConnectionStatuses();
   });
   ipcMain.handle('connections:test', (_e, service: ConnectionService) => testConnection(service));

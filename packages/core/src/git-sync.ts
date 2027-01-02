@@ -18,6 +18,7 @@ import { t, tc } from './i18n';
 import { maskSecrets, maskedCount } from './secret-scan';
 import { connectionToken } from './connections';
 import { glabHosts, glabToken } from './glab';
+import { cliLoginAllowed } from './service-cli';
 import { tokenServiceFor } from './refs';
 import { readIssueRepo, writeIssueRepo } from './issue-repo';
 import { cleanIssueFields, droppedIssueFields, issueFieldsForUrl, issueOptionsViaApi, resolveIssueFields, withRecentUse, type IssueFields, type IssueOptions, type ResolvedIssueFields } from './issue-fields';
@@ -1222,7 +1223,7 @@ function findTool(name: string): string | null {
 /** リモートと同じホストのトークン。gh / glab のログイン → git の credential helper → echo の「接続」。無ければ null。 */
 async function tokenFor(root: string, h: PrHost): Promise<string | null> {
   if (h.kind === 'github') {
-    const gh = findTool('gh');
+    const gh = cliLoginAllowed('github') ? findTool('gh') : null;
     if (gh) {
       try {
         const { stdout } = await execFileP(gh, ['auth', 'token', '--hostname', h.host], { timeout: LOCAL_TIMEOUT_MS, env: gitEnv() });

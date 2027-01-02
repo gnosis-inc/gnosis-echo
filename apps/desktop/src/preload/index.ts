@@ -1063,6 +1063,8 @@ const api = {
   setConnection: (service: string, value: string) =>
     ipcRenderer.invoke('connections:set', service, value),
   testConnection: (service: string) => ipcRenderer.invoke('connections:test', service),
+  /** この PC の gh（github）・glab（gitlab）のログインを使う・使うのをやめる */
+  useCliLogin: (service: 'github' | 'gitlab', on: boolean) => ipcRenderer.invoke('connections:cliLogin', service, on),
   removeConnection: (service: string) => ipcRenderer.invoke('connections:rm', service),
   secretsStatus: () => ipcRenderer.invoke('secrets:status'),
   /** 値は入れるだけで返らない */

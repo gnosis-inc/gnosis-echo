@@ -301,6 +301,8 @@ export default {
   "Google でログイン": "Sign in with Google",
   "トークン#button": "Token",
   "gh CLI のログインで引き続き接続しています": "Still connected through your gh CLI login",
+  "{cli} のログインを使う": "Use {cli} login",
+  "使うのをやめる": "Stop using",
   "GitHub でログイン": "Sign in with GitHub",
   "GitHub の画面に入れるコード": "Code to enter on GitHub",
   "ログアウトしました。GitHub 側の許可は、GitHub の Settings → Applications で外せます": "Signed out. To remove echo's access on GitHub, go to Settings → Applications on GitHub",

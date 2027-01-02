@@ -9,7 +9,7 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { findServiceCli } from './service-cli';
+import { cliLoginAllowed, findServiceCli } from './service-cli';
 
 const run = promisify(execFile);
 
@@ -59,8 +59,13 @@ export function glabHostsFromText(output: string): string[] {
   return hosts;
 }
 
-/** glab で HTTPS の API にログイン済みのホスト。glab が無い・読めない・timeout（ミリ秒）までに答えないときは空 */
+/** glab で HTTPS の API にログイン済みのホスト。glab が無い・読めない・timeout（ミリ秒）までに答えないとき、glab のログインを使わない設定のときは空 */
 export async function glabHosts(host?: string, timeout?: number): Promise<string[]> {
+  return cliLoginAllowed('gitlab') ? findGlabHosts(host, timeout) : [];
+}
+
+/** 使わない設定でも見る。「glab のログインを使う」を出すかを決めるときだけに使う */
+export async function findGlabHosts(host?: string, timeout?: number): Promise<string[]> {
   const args = ['auth', 'status', ...(host ? ['--hostname', host] : ['--all'])];
   const status = async (json: boolean) => {
     try {
