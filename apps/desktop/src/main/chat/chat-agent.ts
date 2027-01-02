@@ -109,6 +109,8 @@ export type ChatPage = {
   totp?: (key?: string) => Promise<{ result: ControlTotpResult; page: { url: string; title: string; outline: string } | null }>;
   /** 最後に読んだ・操作したタブの写し（JPEG の base64）。撮れなければ null か、理由を投げる */
   shot?: () => Promise<string | null>;
+  /** shot のタブが共通のログインのブラウザか（写真をチームへ送らない） */
+  shotIsCommon?: () => boolean;
 };
 
 /** 確かめの記録（agent-check.ts）に書く口。CLI から頼まれた会話だけにある */
@@ -242,7 +244,7 @@ export async function runChatAgent(input: ChatTurnInput, deps: ChatAgentDeps): P
   const take = async (shot?: () => Promise<string | null>): Promise<CheckLook> => {
     try {
       const data = await shot?.();
-      return data ? { shot: data } : { noShot: t('写真を撮れませんでした') };
+      return data ? { shot: data, ...(shot === deps.page?.shot && deps.page?.shotIsCommon?.() ? { common: true as const } : {}) } : { noShot: t('写真を撮れませんでした') };
     } catch (e) {
       return { noShot: e instanceof Error ? e.message : String(e) };
     }

@@ -236,6 +236,7 @@
     "secretsSet": {"how":"ask","args":"name: string, value: string, pages?: string[]","ja":"シークレットの値を登録する","en":"Register a secret value","secret":1},
     "secretsPages": {"how":"ask","args":"name: string, pages: string[]","ja":"シークレットを送ってよいサイトを変える","en":"Change which sites may receive a secret"},
     "resultsStatus": {"how":"do","args":"","ja":"結果の保存先と、この PC でつないであるかを見る","en":"Read the results store and whether this PC is connected"},
+    "resultsSend": {"how":"do","args":"","ja":"送れずに残った結果を、つないである保存先へ送り直す","en":"Send results that could not be sent to the connected store"},
     "resultsConnect": {"how":"other","args":"place: unknown, key: unknown, photos: boolean","ja":"結果の保存先につなぐ（人が設定で送り先を見て決める）","en":"Connect a results store (a person checks the destination in Settings)","use":"resultsStatus"},
     "resultsPhotos": {"how":"other","args":"on: boolean","ja":"写真も送るかを決める（人が設定で決める）","en":"Choose whether photos are sent (a person decides in Settings)","use":"resultsStatus"},
     "inboxesConnect": {"how":"ask","args":"id: string, origin: string","ja":"受信口を外部サービスにつなぐ","en":"Connect an inbox to an external service"},

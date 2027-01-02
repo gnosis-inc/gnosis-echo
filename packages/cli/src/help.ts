@@ -293,7 +293,7 @@ const HELP_PARTS = [
       unreachable（最初の goto から開けない）/ step-failed / expect-missing。ok 以外が 1 つでもあれば終了コード 1。
       配置された版は確かめない（--version をそのまま claimedVersion に記録する。無ければ不明。版の分からない結果を確認済みにしない）。--only で名前（先頭一致）を絞る。`),
   '  inbox probe <id> --json | inbox wait <id> [--to <address>] [--from <address>] [--subject <text>] [--contains <text>] [--since <ISO>] [--timeout-ms <ms>] --json | inbox connect <id> --origin <url> | inbox disconnect|status <id> | inbox workspaces | inbox check <workspace> google|microsoft [--json] | inbox address <id> [--json] (docs/mail-testing.md)',
-  t(`  accounts [list|add|update|rm|forget|logout] …  |  inbox [list|add|rm|try|probe|wait|connect|disconnect|status|workspaces|check] …  |  files [list|add|place|keep|rename|rm|track|pull|store] …  |  results [status|set|connect|disconnect|clear] …
+  t(`  accounts [list|add|update|rm|forget|logout] …  |  inbox [list|add|rm|try|probe|wait|connect|disconnect|status|workspaces|check] …  |  files [list|add|place|keep|rename|rm|track|pull|store] …  |  results [status|set|connect|send|disconnect|clear] …
       **プロジェクトの設定とファイル**（アプリの「アカウント」「受信口」「ファイル」と同じ。アプリ無しで扱える）。
         gnosis-echo accounts                           # アカウント（id・名前・ログインを保存してあるか）
         gnosis-echo accounts add member --label 一般のメンバー [--note 説明]   # update も同じ形。rm <id> は遷移図の参照を外して消す
@@ -308,6 +308,7 @@ const HELP_PARTS = [
         gnosis-echo results                            # 結果の保存先（場所・この PC でつないであるか）
         gnosis-echo results set s3 --bucket <名前> --region <リージョン> [--folder <フォルダ>] [--no-photos]   # echo --workspace <id> / gcs --bucket / azure --container <URL> も。project.yaml に書く
         gnosis-echo results connect --stdin  |  results disconnect  |  results clear   # 鍵は標準入力から渡し、この PC にだけ置く。人がつなぐまで、場所が変わったらつなぎ直すまで送らない
+        gnosis-echo results send                       # 送れずに残った結果を送り直す（実行が終わるたびに自動で送る）
       受信口のパスワード・トークンは secret の参照名だけを書く。CLI・画面・AI のどれで足しても、送り先には秘密を使わせない
       （人が gnosis-echo secret allow で送り先を確かめてから使える）。`),
   t(`  app [status|run|continue|input|cancel|explore|open|schedule|telemetry|side|prepare] …

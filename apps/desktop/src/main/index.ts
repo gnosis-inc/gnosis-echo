@@ -280,6 +280,7 @@ import { TaskAgents, type TaskPrompt } from '@gnosis-echo/core';
 import { diagnoseFailure, resolveDiagnosis } from '@gnosis-echo/ai';
 import { secretOnShot } from './browser/totp-qr';
 import { SqliteRunRecorder } from './run/record-writer';
+import { ResultSender } from './run/result-sender';
 import { Scheduler, nextFireOf, resolveTarget, scheduleBy, scheduleSelection, scheduleStorage, testsWithTags, type Schedule, type ScheduleBy, type ScheduleOutcome, type ScheduleTest } from './run/scheduler';
 import { pickDriveFiles } from './app/drive-picker.ts';
 import { inPromptedFolder, shortenHome } from './app/display-path';
@@ -2834,6 +2835,8 @@ function openProject(
       });
       win?.webContents.send('project:changed', { path: 'runs' });
     }
+    // 前に送れなかった結果を送り直す
+    void resultSender.send(dir);
     // 既定アカウントで探検した記録が無ければ裏で探検する（ログイン画面なら書かずに終わり、ログイン保存の直後に改めて走る）
     try {
       const project = new Project(dir);
@@ -3379,9 +3382,20 @@ ExploreSession.echoTabs = async ({ key, account, projectRoot, onPopup }) => {
  * 実行記録（誰が・どこで・いつ・どの定義で・どの環境に・どうだった）。userData の SQLite。
  * 画面操作の記録（アプリの中のブラウザの履歴）とは別物なので名前を変えてある。
  */
-const runRecords = new SqliteRunRecorder(app.getPath('userData'), (message) =>
-  win?.webContents.send('run:event', { type: 'log', message }),
+const runRecords = new SqliteRunRecorder(
+  app.getPath('userData'),
+  (message) => win?.webContents.send('run:event', { type: 'log', message }),
+  (ws) => void resultSender.send(ws.root),
 );
+/** 結果の保存先へのつなぎ方。公式はサインインで、どれも OS のプロキシ・VPN を通る net.fetch で */
+const resultAccess = () => ({
+  echo: { server: process.env.ECHO_SERVER_URL?.trim() || BUILTIN_SERVER_URL, token: () => auth.accessToken() },
+  fetch: (url: string, init: object) => net.fetch(url, init as RequestInit),
+});
+const resultSender = new ResultSender({
+  send: (root) => runRecords.sendResults(openProjectWithEvidence(root, app.getPath('userData')).project, resultAccess()),
+  onError: (_root, error) => win?.webContents.send('run:event', { type: 'log', message: t('結果を保存先へ送れませんでした: {error}', { error }) }),
+});
 
 /**
  * テストの実行も echo のタブで（AI のブラウザ = echo のタブ）。ランナーがブラウザ（アカウント×端末）ごとに頼み、
@@ -4766,6 +4780,8 @@ async function handleControl(req: ControlRequest): Promise<ControlReply> {
     if (req.phase === 'end' && projectPath && typeof req.dir === 'string' && targetKey(projectPath) === targetKey(req.dir)) {
       win?.webContents.send('project:changed', { path: 'runs' });
     }
+    // CLI は公式の保存先へ送れない（サインインが無い）ので、控えた分をアプリが送る
+    if (req.phase === 'end' && typeof req.dir === 'string') void resultSender.send(req.dir);
     return { ok: true, op: 'cli-run' };
   }
   if (req.op === 'logins') {
@@ -5528,6 +5544,7 @@ const chats = new ChatController({
         onlyShown();
         return pageDrive.totp(by, stopped, key, holdTab);
       },
+      shotIsCommon: () => !!readTab && !!browserHost.tabState(readTab)?.tabs.some((x) => x.id === readTab && x.common),
       end: () => {
         for (const id of used) pageDrive.end(id);
         pageDrive.endShown();
@@ -7863,8 +7880,9 @@ function registerIpc(): void {
   // 結果の保存先（project.yaml の results と、この PC の鍵）。鍵は画面へ返さない。つなぐのは人が見ている場所だけ（connectResults が照合する）
   const resultsView = async (): Promise<ResultsView> => {
     const s = withProject({ state: 'none', photos: true } as ResultsStatus, (p) => resultsStatus(p));
+    const unsent = withProject({ count: 0 }, (p) => runRecords.unsentResults(p));
     const w = await workspaces.status();
-    return { ...s, ...(s.place ? { where: resultPlaceText(s.place) } : {}), signedIn: w.signedIn, workspaces: w.items.map(({ id, name }) => ({ id, name })) };
+    return { ...s, unsent, ...(s.place ? { where: resultPlaceText(s.place) } : {}), signedIn: w.signedIn, workspaces: w.items.map(({ id, name }) => ({ id, name })) };
   };
   ipcMain.handle('results:status', resultsView);
   ipcMain.handle('results:connect', async (_e, rawPlace: unknown, rawKey: unknown, photos: unknown) => {
@@ -7873,13 +7891,19 @@ function registerIpc(): void {
     const key = parseResultKey(rawKey);
     await connectResults(p, parseResultPlace(rawPlace), key, {
       photos: photos !== false,
-      echo: { server: process.env.ECHO_SERVER_URL?.trim() || BUILTIN_SERVER_URL, token: () => auth.accessToken() },
-      fetch: (url, init) => net.fetch(url, init as RequestInit),
+      ...resultAccess(),
     });
+    void resultSender.send(p.root);
     return resultsView();
   });
   ipcMain.handle('results:photos', (_e, on: unknown) => {
     withProject(undefined, (p) => setResultPhotos(p, on === true, { byPerson: true }));
+    return resultsView();
+  });
+  // 送れずに残った分を送り直す
+  ipcMain.handle('results:send', async () => {
+    const p = currentProject();
+    if (p) await resultSender.send(p.root);
     return resultsView();
   });
   ipcMain.handle('results:disconnect', () => {

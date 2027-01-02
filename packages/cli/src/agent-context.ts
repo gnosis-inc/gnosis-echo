@@ -346,8 +346,8 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: 'results',
-    usage: 'gnosis-echo results [status] | set echo --workspace <id> | set gcs --bucket <name> | set s3 --bucket <name> --region <region> [--endpoint <url>] | set azure --container <url> [--folder <name>] [--no-photos] | connect --stdin | disconnect | clear',
-    summary: 'Where test results are stored for the team. set writes only the place to project.yaml (shared through git). connect is for a person: it reads the key from standard input, checks the store and keeps the key on this PC; never ask for the key in a conversation. echo itself is connected in the app. disconnect removes the key from this PC; clear also removes the place (stored results stay). Results are not sent yet.',
+    usage: 'gnosis-echo results [status] | set echo --workspace <id> | set gcs --bucket <name> | set s3 --bucket <name> --region <region> [--endpoint <url>] | set azure --container <url> [--folder <name>] [--no-photos] | connect --stdin | send | disconnect | clear',
+    summary: 'Where test results are stored for the team. set writes only the place to project.yaml (shared through git). connect is for a person: it reads the key from standard input, checks the store and keeps the key on this PC; never ask for the key in a conversation. echo itself is connected in the app. disconnect removes the key from this PC; clear also removes the place (stored results stay). Once connected, each run is sent when it ends: results and photos, never video or trace, with known secrets masked; runs that used the common login are sent without photos. send retries what is left (status shows unsent) and exits 1 if some remain; results for the echo store are sent by the app.',
     json: true,
     needsProject: true,
   },

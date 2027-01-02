@@ -468,6 +468,7 @@ gnosis-echo files place forms/a.pdf ./a.pdf        # テストが使うのに無
 gnosis-echo results                                   # 場所と、この PC でつないであるか
 gnosis-echo results set s3 --bucket team-results --region ap-northeast-1 --folder echo
 gnosis-echo results connect --stdin < key.json        # 人が送り先を見てつなぐ
+gnosis-echo results send                              # 送れずに残った結果を送り直す（残れば終了コード 1）
 gnosis-echo results disconnect                        # この PC の鍵だけを消す
 gnosis-echo results clear                             # 保存先をやめる（置いた結果は残る）
 ```
@@ -476,6 +477,10 @@ gnosis-echo results clear                             # 保存先をやめる（
 - 鍵は標準入力から渡し、この PC にだけ置く。gcs はサービスアカウントの鍵の JSON、s3 は `{"accessKeyId":"…","secretAccessKey":"…"}`、azure は SAS。echo の公式はサインインを使うので、アプリでつなぐ
 - 鍵に要る権限は、新しく置く・読む・一覧。つなぐときに小さいファイル（`echo-check/`）を 1 つ置いて確かめ、読めたときだけ場所と鍵を保存する
 - 人がつなぐまでは何も送らない。`project.yaml` の場所が変わったら、つなぎ直すまで止まる
+- つないだ後は、実行が終わるたびに自動で送る（アプリの実行・定期実行・`run`・`agent send` の確かめ）。つなぐ前の実行は送らない。送れなくてもテストの結果と終了コードは変わらない
+- 送るのは結果と写真。録画・trace・画面の文字・取り出した値・受け取ったファイルは送らない。文の中の登録した秘密・鍵の形をしたもの・手元のパスは伏せる。写真は写ったまま送る。共通のログインを使った記録と、読めた画面の文字に秘密があった画面の写真は送らない（記録の `noPhoto` に理由が入る）
+- 送れなかった分は手元に残り、次にテスト先を開いたとき・次の実行が終わったとき・`results send` で送り直す。`results` に未送信の数と理由が出る。公式の保存先へはサインインしたアプリが送る
+- 置く名前は `runs/<テスト先の id>-<実行の id>/` の `run.json`・`records/<記録の id>.json`・`evidence/<記録の id>/<番号>.png`。`run.json` を最後に置く。上書きも削除もしない
 - `--no-photos` で写真を送らない。もう一度送るようにするのは、アプリで人が入れるか、つなぎ直したとき
 
 ### app（動いているアプリに頼む）

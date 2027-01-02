@@ -1194,6 +1194,8 @@ export const CaseResult = z.object({
         url: z.string().optional(),
         shot: z.string().optional(),
         noShot: z.string().optional(),
+        /** 写真は共通のログインのタブのもの（チームへ送らない） */
+        common: z.literal(true).optional(),
         at: z.string().optional(),
       }),
     )

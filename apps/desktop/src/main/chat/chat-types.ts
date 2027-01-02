@@ -65,7 +65,7 @@ export type ChatCard =
       finishedAt?: string;
       cancelled?: true;
       error?: string;
-      items: Array<{ title: string; expected: string; result?: 'passed' | 'failed' | 'unverified'; observed?: string; url?: string; shot?: string; noShot?: string; at?: string }>;
+      items: Array<{ title: string; expected: string; result?: 'passed' | 'failed' | 'unverified'; observed?: string; url?: string; shot?: string; noShot?: string; common?: true; at?: string }>;
     }
   /** 払い出した仕事。中身（状態・相談）は仕事の一覧から描く */
   | { kind: 'jobs'; jobIds: string[]; startedAt: string }

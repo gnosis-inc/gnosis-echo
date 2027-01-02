@@ -15,7 +15,7 @@ import type { RunRecorder } from '../run/run-controller.ts';
  * electron に依存しない（node:test でそのまま走る）。
  */
 export type CheckCard = Extract<ChatCard, { kind: 'check' }>;
-export type CheckLook = { url?: string; /** JPEG の base64 */ shot?: string; noShot?: string };
+export type CheckLook = { url?: string; /** JPEG の base64 */ shot?: string; noShot?: string; /** 共通のログインのタブの写真 */ common?: true };
 
 export const checkCards = (chat: Pick<Chat, 'messages'>): CheckCard[] => chat.messages.flatMap((m) => (m.card?.kind === 'check' ? [m.card] : []));
 
@@ -59,7 +59,7 @@ export function putCheckResult(chat: Chat, project: Project, card: CheckCard, no
     result: r.result,
     observed: redactSecretText(r.observed),
     ...(r.url ? { url: redactSecretText(r.url) } : {}),
-    ...(shot ? { shot } : noShot ? { noShot } : {}),
+    ...(shot ? { shot, ...(r.common ? { common: true as const } : {}) } : noShot ? { noShot } : {}),
     at: new Date().toISOString(),
   };
   write(chat, project, card);

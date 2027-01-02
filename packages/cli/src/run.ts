@@ -7,6 +7,9 @@ import {
   DEFAULT_ACCOUNT,
   Project,
   RecordStore,
+  queueResults,
+  resultsStatus,
+  sendResults,
   actorOf,
   appUserDataDir,
   currentEdition,
@@ -569,9 +572,10 @@ export async function runCases(opts: RunOptions): Promise<RunSummary> {
     })),
   });
 
-  writeRunRecords(opts, runId, config.baseUrl, startedAt, finishedAt, cases, caseTimes, log);
+  const queued = writeRunRecords(opts, runId, config.baseUrl, startedAt, finishedAt, cases, caseTimes, log);
   // 記録を書き終えたので、開いているアプリに履歴を読み直させる
   await announceToApps(opts.project.root, 'end', runId);
+  if (queued) await sendRunResults(opts.project, log);
 
   return summary;
 }
@@ -601,6 +605,7 @@ async function announceToApps(projectRoot: string, phase: 'start' | 'end', runId
  * 実行記録（誰が・どこで・いつ・どの定義で・どの環境に・どうだった）をアプリと同じ
  * userData の SQLite に書く。「誰が」はアプリと共有する identity.json の名前、「どこで」は cli。
  * 書けなくても実行の結果には影響させない（ログに出すだけ）。
+ * 戻り値は、結果の保存先へ送る分として控えたか（つないでいなければ false）
  */
 function writeRunRecords(
   opts: RunOptions,
@@ -611,8 +616,9 @@ function writeRunRecords(
   cases: CaseOutcome[],
   caseTimes: Map<string, { startedAt: string; finishedAt: string }>,
   log: (message: string) => void,
-): void {
+): boolean {
   let store: RecordStore | null = null;
+  let queued = false;
   const key = projectKeyOf(opts.project.root);
   try {
     const userData = appUserDataDir();
@@ -653,6 +659,7 @@ function writeRunRecords(
         evidence: evidenceOfCaseDir(opts.project.caseResultDir(runId, c.caseId), runId, c.caseId, result, evidenceLocation(key)),
       });
     }
+    queued = queueResults(opts.project, store, run.id);
   } catch (e) {
     log(t('実行記録を書けませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
   }
@@ -662,6 +669,24 @@ function writeRunRecords(
     if (deleted.length > 0) store?.deleteEvidenceOfRunIds(key, deleted);
   } catch (e) {
     log(t('証拠の記録を更新できませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
+  } finally {
+    store?.close();
+  }
+  return queued;
+}
+
+/** 結果の保存先につないであれば、この実行と、前に送れずに残った分を送る。送れなくても実行の結果は変えない（控えに残り、アプリか results send が送り直す） */
+async function sendRunResults(project: Project, log: (message: string) => void): Promise<void> {
+  // 公式はサインインを持つアプリが送る
+  if (resultsStatus(project).place?.kind === 'echo') return;
+  let store: RecordStore | null = null;
+  try {
+    store = RecordStore.open(appUserDataDir());
+    const r = await sendResults(project, store);
+    if (r.sent) log(t('結果を保存先へ送りました'));
+    if (r.error) log(t('結果を保存先へ送れませんでした: {error}', { error: r.error }));
+  } catch (e) {
+    log(t('結果を保存先へ送れませんでした: {error}', { error: e instanceof Error ? e.message : String(e) }));
   } finally {
     store?.close();
   }

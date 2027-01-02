@@ -74,6 +74,18 @@ export function ResultsSection({ rowProps }: { rowProps: (id: string, base: stri
             <span className="results-where">{view.where}</span>
           </div>
         )}
+        {view.unsent.count > 0 && (
+          <div className="set-row">
+            <span className="set-k">{t('未送信')}</span>
+            <span className="pill">{t('{n} 件', { n: view.unsent.count })}</span>
+            {view.state === 'ready' && (
+              <button disabled={busy} onClick={() => void run(() => window.echo.resultsSend())}>
+                {t('送り直す')}
+              </button>
+            )}
+            {view.unsent.error && <span className="conn-result ng">{view.unsent.error}</span>}
+          </div>
+        )}
         {draft.kind === 'echo' && (
           <div className="set-row">
             <span className="set-k">{t('ワークスペース')}</span>

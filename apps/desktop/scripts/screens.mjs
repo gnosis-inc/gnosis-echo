@@ -642,9 +642,10 @@ export const SCENES = [
   ...[
     ['none', { state: 'none', photos: true }],
     ['ready', { state: 'ready', photos: true, place: { kind: 'echo', workspace: 'org_1' }, where: 'echo · org_1' }],
+    ['unsent', { state: 'ready', photos: true, unsent: { count: 3, error: '結果の保存先が鍵を受け付けませんでした（権限か期限を確かめてください）' }, place: { kind: 'gcs', bucket: 'team-results' }, where: 'gs://team-results' }, 640],
     ['waiting', { state: 'waiting', photos: false, place: { kind: 's3', bucket: 'team-results', region: 'ap-northeast-1', folder: 'echo' }, where: 's3://team-results/echo (ap-northeast-1)' }],
     ['waiting', { state: 'waiting', photos: true, place: { kind: 'azure', container: 'https://teamresults.blob.core.windows.net/echo-results' }, where: 'https://teamresults.blob.core.windows.net/echo-results' }, 640],
-  ].map(([name, view, width]) => ({ name: `settings-results-${name}${width ? `-${width}` : ''}`, width, echo: { ...TARGET, resultsStatus: { signedIn: true, workspaces: [{ id: 'org_1', name: 'デモのチーム' }], ...view } }, run: async (page) => {
+  ].map(([name, view, width]) => ({ name: `settings-results-${name}${width ? `-${width}` : ''}`, width, echo: { ...TARGET, resultsStatus: { signedIn: true, unsent: { count: 0 }, workspaces: [{ id: 'org_1', name: 'デモのチーム' }], ...view } }, run: async (page) => {
     await page.locator('.trail-account').click();
     await page.locator('.settings-nav-item').filter({ hasText: /^(結果の保存先|Results store)$/ }).click();
     await page.getByRole('combobox', { name: /^(保存先|Store)$/ }).waitFor();
